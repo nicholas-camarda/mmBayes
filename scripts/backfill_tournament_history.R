@@ -43,7 +43,7 @@ if (length(years) == 0) {
 logger::log_info("Backfilling tournament years {paste(years, collapse = ', ')}")
 
 built <- lapply(years, function(year) {
-    roster <- scrape_historical_tournament_roster(year)
+    roster <- scrape_tournament_roster(year)
     issues <- attr(roster, "refresh_issues", exact = TRUE)
     if (!is.null(issues) && nrow(issues) > 0) {
         stop_with_message(sprintf("Could not build the %s tournament field: %s", year, paste(issues$message, collapse = "; ")))

@@ -37,6 +37,30 @@ make_fixture_team_features <- function(current_year = 2025, history_years = 2022
 
     # Add duplicate-seed rows that exercise First Four paths.
     build_play_in_rows <- function(year) {
+        if (as.integer(year) >= 2027L) {
+            # Expanded 76-team field: twelve play-in slots, three per region.
+            return(
+                expand.grid(Region = fixture_regions, Seed = c(11L, 12L, 16L), stringsAsFactors = FALSE) %>%
+                    dplyr::as_tibble() %>%
+                    dplyr::mutate(
+                        Year = as.character(year),
+                        Team = sprintf("%s_%02d_%s_playin", Region, Seed, year),
+                        Conf = sprintf("Conf_%02d", ((Seed - 1) %% 8) + 1),
+                        Barthag = plogis(3.2 - (Seed / 4) - 0.1),
+                        AdjOE = 118 - Seed,
+                        AdjDE = 90 + (Seed / 2),
+                        WAB = (16 - Seed) / 2,
+                        TOR = 0.12 + (Seed / 500),
+                        TORD = 0.14 + ((17 - Seed) / 500),
+                        ORB = 0.27 + ((17 - Seed) / 400),
+                        DRB = 0.69 - (Seed / 500),
+                        `3P%` = 0.33 + ((17 - Seed) / 600),
+                        `3P%D` = 0.34 - ((17 - Seed) / 700),
+                        `Adj T.` = 67 + (Seed / 10)
+                    ) %>%
+                    add_safe_pre_tournament_features()
+            )
+        }
         dplyr::tribble(
             ~Region, ~Seed, ~Team, ~Conf, ~Barthag, ~AdjOE, ~AdjDE, ~WAB, ~TOR, ~TORD, ~ORB, ~DRB, ~`3P%`, ~`3P%D`, ~`Adj T.`,
             "East", 11L, sprintf("East_11_%s_playin", year), "Conf_04", plogis(2.1), 108, 94, 4.5, 0.132, 0.146, 0.285, 0.666, 0.347, 0.331, 68.4,

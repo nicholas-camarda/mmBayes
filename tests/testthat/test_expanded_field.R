@@ -1,0 +1,51 @@
+test_that("field size and play-in counts follow the year's format", {
+    expect_identical(tournament_field_size(c(2010, 2011, 2026, 2027, 2030)), c(65L, 68L, 68L, 76L, 76L))
+    expect_identical(expected_play_in_games(c(2010, 2026, 2027)), c(1L, 4L, 12L))
+    expect_identical(unname(expected_completed_round_counts(2027)[["First Four"]]), 12L)
+    expect_identical(ratings_cutoff_date(2027), as.Date("2027-03-14"))
+})
+
+test_that("ESPN Opening Round games map to the play-in round", {
+    expect_identical(extract_espn_tournament_round("Men's Basketball Championship - Opening Round"), "First Four")
+})
+
+test_that("a 76-team field resolves twelve play-in games into a 64-team bracket", {
+    team_data <- make_fixture_team_features(current_year = 2027, history_years = 2026)
+    current <- team_data %>% dplyr::filter(Year == "2027")
+    expect_equal(nrow(current), 76L)
+    expect_equal(nrow(current %>% dplyr::count(Region, Seed) %>% dplyr::filter(n == 2L)), 12L)
+
+    testthat::local_mocked_bindings(
+        final_four_pairings = function() {
+            tibble::tibble(Year = "2027", game1_a = "East", game1_b = "West", game2_a = "South", game2_b = "Midwest")
+        },
+        simulate_matchup = function(teamA, teamB, round_name, matchup_number, model_results, draws = 1000, deterministic = TRUE, log_matchup = TRUE, posterior_draw_index = NULL) {
+            winner <- if (teamA$Seed[1] <= teamB$Seed[1]) teamA else teamB
+            tibble::tibble(teamA = teamA$Team[1], teamB = teamB$Team[1], round = round_name, matchup_number = matchup_number, winner = winner$Team[1])
+        }
+    )
+    bracket <- simulate_full_bracket(normalize_team_features(current), list(engine = "fixed"), draws = 10, log_matchups = FALSE)
+    rounds <- dplyr::bind_rows(lapply(bracket$region_results, function(region) dplyr::bind_rows(region$results)))
+    play_in <- rounds %>% dplyr::filter(round == "First Four")
+    expect_equal(nrow(play_in), 12L)
+    expect_equal(nrow(rounds %>% dplyr::filter(round == "Round of 64")), 32L)
+})
+
+test_that("current-year quality gate accepts twelve completed play-in games", {
+    team_data <- make_fixture_team_features(current_year = 2027, history_years = 2025:2026)
+    results <- make_fixture_game_results(team_data, history_years = 2025:2026)
+    play_in_teams <- team_data %>%
+        dplyr::filter(Year == "2027") %>%
+        dplyr::group_by(Region, Seed) %>%
+        dplyr::filter(dplyr::n() == 2L) %>%
+        dplyr::arrange(Team, .by_group = TRUE) %>%
+        dplyr::summarise(teamA = dplyr::first(Team), teamB = dplyr::last(Team), .groups = "drop") %>%
+        dplyr::arrange(match(Region, bracket_region_levels()), Seed)
+    current_play_in <- play_in_teams %>%
+        dplyr::transmute(
+            Year = "2027", region = "First Four", round = "First Four", game_index = dplyr::row_number(),
+            teamA, teamB, teamA_seed = Seed, teamB_seed = Seed, teamA_score = 70L, teamB_score = 60L,
+            total_points = 130L, winner = teamA
+        )
+    expect_no_error(assert_canonical_data_quality(team_data, dplyr::bind_rows(results, current_play_in)))
+})

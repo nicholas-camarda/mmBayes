@@ -187,7 +187,7 @@ evaluate_canonical_data_quality <- function(team_features, game_results) {
     current_year_round_count_issues <- current_year_completed_results %>%
         dplyr::count(round, name = "games") %>%
         dplyr::mutate(
-            expected_games = unname(expected_completed_round_counts()[round]),
+            expected_games = unname(expected_completed_round_counts(current_year)[round]),
             exceeds_expected = !is.na(expected_games) & games > expected_games
         ) %>%
         dplyr::filter(exceeds_expected)
@@ -200,7 +200,7 @@ evaluate_canonical_data_quality <- function(team_features, game_results) {
             "Championship",
             "First Four"
         ),
-        max_game_index = c(rep(c(8L, 4L, 2L, 1L), times = length(bracket_region_levels())), 2L, 1L, 4L)
+        max_game_index = c(rep(c(8L, 4L, 2L, 1L), times = length(bracket_region_levels())), 2L, 1L, expected_play_in_games(current_year))
     )
 
     current_year_game_index_issues <- current_year_completed_results %>%

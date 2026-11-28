@@ -356,7 +356,7 @@ test_that("bracket HTML parser matches fixture results game for game", {
 
 test_that("historical Sports-Reference roster parsing yields canonical 68-team fields", {
     for (year in c(2018L, 2024L, 2025L)) {
-        parsed <- parse_historical_tournament_roster_lines(make_parser_fixture_html(year), year)
+        parsed <- parse_tournament_roster_lines(make_parser_fixture_html(year), year)
         duplicate_slots <- parsed %>%
             dplyr::count(Year, Region, Seed, name = "n") %>%
             dplyr::filter(n == 2L)
@@ -483,10 +483,7 @@ test_that("update_tournament_data returns success when refresh sources complete 
         compute_season_team_ratings = function(year, ...) {
             bart_ratings %>% dplyr::filter(Year == as.character(year))
         },
-        scrape_historical_tournament_roster = function(year) {
-            conf_assignments %>% dplyr::filter(Year == as.character(year))
-        },
-        scrape_conf_assignments = function(year) {
+        scrape_tournament_roster = function(year) {
             conf_assignments %>% dplyr::filter(Year == as.character(year))
         },
         scrape_tournament_results = function(year) {
@@ -528,10 +525,7 @@ test_that("update_tournament_data returns degraded success for optional fallback
         compute_season_team_ratings = function(year, ...) {
             bart_ratings %>% dplyr::filter(Year == as.character(year))
         },
-        scrape_historical_tournament_roster = function(year) {
-            conf_assignments %>% dplyr::filter(Year == as.character(year))
-        },
-        scrape_conf_assignments = function(year) {
+        scrape_tournament_roster = function(year) {
             conf_assignments %>% dplyr::filter(Year == as.character(year))
         },
         scrape_tournament_results = function(year) {
@@ -585,8 +579,7 @@ test_that("update_tournament_data reuses complete historical years, refreshes in
     )
 
     scraped_bart_years <- integer()
-    scraped_historical_roster_years <- integer()
-    scraped_current_roster_years <- integer()
+    scraped_roster_years <- integer()
     scraped_result_years <- integer()
 
     testthat::local_mocked_bindings(
@@ -594,12 +587,8 @@ test_that("update_tournament_data reuses complete historical years, refreshes in
             scraped_bart_years <<- c(scraped_bart_years, year)
             bart_ratings %>% dplyr::filter(Year == as.character(year))
         },
-        scrape_historical_tournament_roster = function(year) {
-            scraped_historical_roster_years <<- c(scraped_historical_roster_years, year)
-            conf_assignments %>% dplyr::filter(Year == as.character(year))
-        },
-        scrape_conf_assignments = function(year) {
-            scraped_current_roster_years <<- c(scraped_current_roster_years, year)
+        scrape_tournament_roster = function(year) {
+            scraped_roster_years <<- c(scraped_roster_years, year)
             conf_assignments %>% dplyr::filter(Year == as.character(year))
         },
         scrape_tournament_results = function(year) {
@@ -617,8 +606,7 @@ test_that("update_tournament_data reuses complete historical years, refreshes in
     )
 
     expect_identical(sort(unique(scraped_bart_years)), c(2018L, 2019L))
-    expect_identical(sort(unique(scraped_historical_roster_years)), 2018L)
-    expect_identical(sort(unique(scraped_current_roster_years)), 2019L)
+    expect_identical(sort(unique(scraped_roster_years)), c(2018L, 2019L))
     expect_identical(sort(unique(scraped_result_years)), 2018L)
     expect_true(file.exists(result$team_features))
     expect_true(file.exists(result$game_results))
@@ -692,13 +680,10 @@ test_that("update_tournament_data returns blocked without rewrite when a require
         compute_season_team_ratings = function(year, ...) {
             bart_ratings %>% dplyr::filter(Year == as.character(year))
         },
-        scrape_historical_tournament_roster = function(year) {
+        scrape_tournament_roster = function(year) {
             if (year %in% c(2016L, 2017L)) {
                 return(failed_historical_roster(year))
             }
-            conf_assignments %>% dplyr::filter(Year == as.character(year))
-        },
-        scrape_conf_assignments = function(year) {
             conf_assignments %>% dplyr::filter(Year == as.character(year))
         },
         scrape_tournament_results = function(year) {
@@ -782,13 +767,10 @@ test_that("update_tournament_data writes available years when the configured his
         compute_season_team_ratings = function(year, ...) {
             bart_ratings %>% dplyr::filter(Year == as.character(year))
         },
-        scrape_historical_tournament_roster = function(year) {
+        scrape_tournament_roster = function(year) {
             if (year == 2016L) {
                 return(failed_historical_roster(year))
             }
-            conf_assignments %>% dplyr::filter(Year == as.character(year))
-        },
-        scrape_conf_assignments = function(year) {
             conf_assignments %>% dplyr::filter(Year == as.character(year))
         },
         scrape_tournament_results = function(year) {
@@ -835,10 +817,7 @@ test_that("update_tournament_data degrades when current-year fallback is empty b
         compute_season_team_ratings = function(year, ...) {
             bart_ratings %>% dplyr::filter(Year == as.character(year))
         },
-        scrape_historical_tournament_roster = function(year) {
-            conf_assignments %>% dplyr::filter(Year == as.character(year))
-        },
-        scrape_conf_assignments = function(year) {
+        scrape_tournament_roster = function(year) {
             conf_assignments %>% dplyr::filter(Year == as.character(year))
         },
         scrape_tournament_results = function(year) {
@@ -891,7 +870,7 @@ test_that("update_tournament_data still fails on required source errors", {
 
 test_that("Selection Sunday table covers every supported year and only lists Sundays", {
     dates <- selection_sunday_dates()
-    expected_years <- as.character(setdiff(2008:2026, 2020))
+    expected_years <- as.character(setdiff(2008:2027, 2020))
 
     expect_setequal(dates$Year, expected_years)
     expect_false(anyNA(dates$selection_sunday))
