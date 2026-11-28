@@ -158,9 +158,20 @@ test_that("total-points model predicts totals on the scale of real games", {
     reference <- build_actual_game_reference(normalize_team_features(team_data), normalize_game_results(results_data))
     rows <- build_total_points_training_rows(reference)
 
-    old_options <- options(mmBayes.stan_chains = 1L, mmBayes.stan_iter = 200L, mmBayes.stan_refresh = 0L)
+    # A small, identifiable model: the check is that predictions keep the
+    # intercept's scale, not that the full collinear predictor set mixes in a
+    # short synthetic fit.
+    old_options <- options(mmBayes.stan_chains = 2L, mmBayes.stan_iter = 600L, mmBayes.stan_refresh = 0L)
     on.exit(options(old_options), add = TRUE)
-    model <- fit_total_points_model(rows, engine = "stan_glm", random_seed = 3, include_diagnostics = FALSE, use_cache = FALSE)
+    model <- fit_total_points_model(
+        rows,
+        predictor_columns = c("round", "AdjOE_sum", "AdjDE_sum"),
+        engine = "stan_glm",
+        random_seed = 3,
+        include_diagnostics = FALSE,
+        use_cache = FALSE
+    )
+    expect_lt(max(rstan::summary(model$model$stanfit)$summary[, "Rhat"], na.rm = TRUE), 1.05)
     predicted <- colMeans(predict_total_points_rows(rows[1:10, , drop = FALSE], model, draws = 50))
     expect_lt(abs(mean(predicted) - mean(rows$total_points)), 0.25 * mean(rows$total_points))
 })
