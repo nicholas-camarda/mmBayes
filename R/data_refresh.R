@@ -1592,10 +1592,8 @@ scrape_espn_tournament_results <- function(bracket_year, team_features, date_val
             round = factor(round, levels = round_levels()),
             region = factor(region, levels = c(bracket_region_levels(), "National", "First Four"))
         ) %>%
-        dplyr::arrange(completed_at, round, region, teamA, teamB) %>%
-        dplyr::group_by(Year, region, round) %>%
-        dplyr::mutate(game_index = dplyr::row_number()) %>%
-        dplyr::ungroup() %>%
+        assign_bracket_game_index(team_features %>% dplyr::filter(Year == as.character(bracket_year)), bracket_year) %>%
+        dplyr::arrange(round, region, game_index) %>%
         dplyr::select(
             Year,
             region,
@@ -1647,6 +1645,79 @@ scrape_espn_first_four_results <- function(bracket_year, team_features, date_val
 #' @return The game-results table with missing current-year rows filled when
 #'   fallback results are available.
 #' @keywords internal
+#' Assign each current-year game its bracket slot
+#'
+#' Slots come from the bracket, not from when games finish, so a game keeps
+#' its `game_index` however the feed is ordered or batched (#26). Regional
+#' games use the team's seed position in [standard_bracket_order()]: a team in
+#' position `p` (1-16) plays game `ceiling(p / 2^r)` of regional round `r`
+#' (Round of 64 = 1). Final Four games follow [final_four_pairing()], the
+#' championship is game 1, and First Four games are numbered by the field's
+#' play-in slots in region order, then seed (within the region when a row is
+#' filed under its bracket region).
+#'
+#' @param rows Current-year result rows with `round`, `teamA` and `teamB`.
+#' @param current_teams The current year's field with `Team`, `Region` and
+#'   `Seed`.
+#' @param bracket_year The active bracket year.
+#'
+#' @return `rows` with `game_index` set from the bracket slot.
+#' @keywords internal
+assign_bracket_game_index <- function(rows, current_teams, bracket_year) {
+    if (nrow(rows) == 0) {
+        return(rows %>% dplyr::mutate(game_index = integer()))
+    }
+    field <- current_teams %>%
+        dplyr::transmute(team_key = normalize_team_key(Team), Region = as.character(Region), Seed = as.integer(Seed)) %>%
+        dplyr::distinct(team_key, .keep_all = TRUE)
+    play_in_slots <- field %>%
+        dplyr::count(Region, Seed) %>%
+        dplyr::filter(n == 2L) %>%
+        dplyr::arrange(match(Region, bracket_region_levels()), Seed) %>%
+        dplyr::mutate(slot = dplyr::row_number()) %>%
+        dplyr::group_by(Region) %>%
+        dplyr::mutate(region_slot = dplyr::row_number()) %>%
+        dplyr::ungroup()
+    regional_rounds <- c("Round of 64", "Round of 32", "Sweet 16", "Elite 8")
+    a <- field[match(normalize_team_key(rows$teamA), field$team_key), ]
+    round_name <- as.character(rows$round)
+    position <- match(a$Seed, standard_bracket_order())
+    regional_index <- ceiling(position / 2^match(round_name, regional_rounds))
+    final_four_index <- if (any(round_name == "Final Four")) {
+        pairing <- final_four_pairing(bracket_year)
+        vapply(a$Region, function(region) {
+            which(vapply(pairing, function(pair) region %in% pair, logical(1)))[1] %||% NA_integer_
+        }, integer(1), USE.NAMES = FALSE)
+    } else {
+        rep(NA_integer_, nrow(rows))
+    }
+    play_in_row <- match(paste(a$Region, a$Seed), paste(play_in_slots$Region, play_in_slots$Seed))
+    # Rows filed under a "First Four" region are numbered across the field;
+    # rows filed under their bracket region are numbered within it.
+    play_in_index <- dplyr::if_else(
+        as.character(rows$region) == "First Four",
+        play_in_slots$slot[play_in_row],
+        play_in_slots$region_slot[play_in_row]
+    )
+    index <- dplyr::case_when(
+        round_name %in% regional_rounds ~ as.integer(regional_index),
+        round_name == "Final Four" ~ as.integer(final_four_index),
+        round_name == "Championship" ~ 1L,
+        round_name == "First Four" ~ as.integer(play_in_index),
+        TRUE ~ NA_integer_
+    )
+    unresolved <- rows[is.na(index), , drop = FALSE]
+    if (nrow(unresolved) > 0) {
+        stop_with_message(sprintf(
+            "Could not place %d current-year game(s) in a bracket slot: %s",
+            nrow(unresolved),
+            paste(sprintf("%s %s vs %s", unresolved$round, unresolved$teamA, unresolved$teamB), collapse = "; ")
+        ))
+    }
+    rows$game_index <- index
+    rows
+}
+
 merge_current_year_tournament_results <- function(game_results, team_features, bracket_year, fallback_results = NULL, round_filter = NULL) {
     bracket_year <- as.character(bracket_year)
     current_teams <- team_features %>%
@@ -1757,9 +1828,7 @@ merge_current_year_tournament_results <- function(game_results, team_features, b
         dplyr::group_by(Year, round, game_pair_key) %>%
         dplyr::slice(1) %>%
         dplyr::ungroup() %>%
-        dplyr::group_by(Year, round, region) %>%
-        dplyr::mutate(game_index = dplyr::row_number()) %>%
-        dplyr::ungroup() %>%
+        assign_bracket_game_index(current_teams, bracket_year) %>%
         dplyr::arrange(round, region, game_index) %>%
         dplyr::select(
             Year,

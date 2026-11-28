@@ -938,3 +938,30 @@ test_that("historical cache is not reused when stored ratings lack the Selection
     expect_false(stale$reusable)
     expect_match(stale$completeness_issue, "ratings not cut off at Selection Sunday")
 })
+
+test_that("live results keep their bracket slot however the feed is ordered or batched", {
+    team_data <- make_fixture_team_features(current_year = 2024, history_years = 2022:2023)
+    results_data <- make_fixture_game_results(team_data, history_years = 2022:2024)
+    truth <- results_data %>% dplyr::filter(Year == "2024", round != "Championship")
+    historical <- results_data %>% dplyr::filter(Year != "2024")
+    key <- function(tbl) {
+        tbl %>%
+            dplyr::filter(Year == "2024") %>%
+            dplyr::transmute(round = as.character(round), region = as.character(region), game_index, teamA, teamB) %>%
+            dplyr::arrange(round, region, game_index)
+    }
+    feed <- truth %>% dplyr::mutate(completed_at = format(as.POSIXct("2024-03-20", tz = "UTC") + sample(seq_len(dplyr::n())) * 3600), source = "espn_scoreboard")
+    expected <- key(truth)
+
+    set.seed(11)
+    shuffled <- merge_current_year_tournament_results(historical, team_data, 2024, fallback_results = feed[sample(nrow(feed)), ])
+    expect_equal(key(shuffled), expected)
+
+    # A later slot finishing first must not take slot 1, and adding the rest
+    # later must not renumber the first batch.
+    late_slot_first <- feed %>% dplyr::filter(round == "Round of 64", region == "East", game_index %in% c(5, 8))
+    partial <- merge_current_year_tournament_results(historical, team_data, 2024, fallback_results = late_slot_first)
+    expect_equal(sort(key(partial)$game_index), c(5L, 8L))
+    full <- merge_current_year_tournament_results(partial, team_data, 2024, fallback_results = feed)
+    expect_equal(key(full), expected)
+})
