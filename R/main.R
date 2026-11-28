@@ -368,19 +368,21 @@ run_tournament_simulation <- function(config = NULL) {
     logger::log_info(
         "Deterministic simulation complete: champion={simulation_results$final_four$champion$Team[[1]]}; final_four={deterministic_final_four}"
     )
-    candidate_simulations <- 50L
-    n_candidates <- 2L
-    logger::log_info("Generating {n_candidates} bracket candidates from {candidate_simulations} stochastic simulations")
-    candidate_results <- generate_bracket_candidates(
+    pool_settings <- resolve_pool_settings(config)
+    logger::log_info("Choosing {pool_settings$entries} pool entries by expected score")
+    candidate_results <- generate_pool_entries(
         all_teams = data$current_teams,
         model_results = model_results,
         draws = draws_budget,
         actual_play_in_results = data$current_play_in_results,
-        n_candidates = n_candidates,
-        n_simulations = candidate_simulations,
-        random_seed = config$model$random_seed
+        n_entries = pool_settings$entries,
+        round_weights = pool_settings$round_points,
+        champion_margin = pool_settings$champion_margin_points
     )
-    decision_sheet <- build_decision_sheet(candidate_results)
+    for (entry in candidate_results) {
+        logger::log_info("Entry {entry$candidate_id}: champion={entry$champion}; final_four={entry$final_four}; expected_score={round(entry$expected_score, 1)}; cost_vs_best={round(entry$cost_vs_best, 1)}")
+    }
+    decision_sheet <- build_decision_sheet(candidate_results, round_weights = pool_settings$round_points)
     logger::log_info("Decision sheet built with {nrow(decision_sheet)} matchup row(s)")
     logger::log_info("Predicting candidate championship tiebreakers and matchup totals")
     total_points_predictions <- predict_candidate_total_points(

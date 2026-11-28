@@ -145,9 +145,12 @@ create_matchup_result <- function(teamA, teamB, round_name, matchup_number, win_
 #' @param posterior_draw_index The posterior draw index reused across the
 #'   bracket, if any.
 #'
+#' @param picks Optional named list of chosen winners by round (team names);
+#'   when given, each game's winner is the picked team instead of the model's
+#'   favorite.
 #' @return A one-row tibble describing the matchup result.
 #' @export
-simulate_matchup <- function(teamA, teamB, round_name, matchup_number, model_results, draws = 1000, deterministic = TRUE, log_matchup = TRUE, posterior_draw_index = NULL) {
+simulate_matchup <- function(teamA, teamB, round_name, matchup_number, model_results, draws = 1000, deterministic = TRUE, log_matchup = TRUE, posterior_draw_index = NULL, picks = NULL) {
     if (isTRUE(log_matchup)) {
         logger::log_debug("Evaluating matchup: {teamA$Team[1]} vs {teamB$Team[1]} ({round_name})")
     }
@@ -164,7 +167,13 @@ simulate_matchup <- function(teamA, teamB, round_name, matchup_number, model_res
         draw_index <- ((as.integer(posterior_draw_index) - 1L) %% draw_count) + 1L
         win_probs$draws[[draw_index]]
     }
-    team_a_wins <- if (isTRUE(deterministic)) {
+    team_a_wins <- if (!is.null(picks)) {
+        picked <- c(teamA$Team[1], teamB$Team[1]) %in% picks[[round_name]]
+        if (sum(picked) != 1L) {
+            stop_with_message(sprintf("Picks for %s must name exactly one of %s and %s", round_name, teamA$Team[1], teamB$Team[1]))
+        }
+        picked[[1]]
+    } else if (isTRUE(deterministic)) {
         win_probs$mean >= 0.5
     } else {
         stats::rbinom(1L, 1L, prob = decision_prob_A) == 1L
@@ -195,9 +204,12 @@ simulate_matchup <- function(teamA, teamB, round_name, matchup_number, model_res
 #' @param posterior_draw_index The posterior draw index reused across the
 #'   bracket, if any.
 #'
+#' @param picks Optional named list of chosen winners by round (team names);
+#'   when given, each game's winner is the picked team instead of the model's
+#'   favorite.
 #' @return A list containing round results and advancing teams.
 #' @keywords internal
-simulate_round <- function(teams, round_name, model_results, draws, deterministic = TRUE, log_matchups = TRUE, posterior_draw_index = NULL) {
+simulate_round <- function(teams, round_name, model_results, draws, deterministic = TRUE, log_matchups = TRUE, posterior_draw_index = NULL, picks = NULL) {
     if (nrow(teams) %% 2 != 0) {
         stop_with_message(sprintf("%s received an odd number of teams", round_name))
     }
@@ -211,7 +223,7 @@ simulate_round <- function(teams, round_name, model_results, draws, deterministi
         team_a <- teams[team_a_idx, , drop = FALSE]
         team_b <- teams[team_b_idx, , drop = FALSE]
 
-        matchup <- simulate_matchup(team_a, team_b, round_name, i, model_results, draws, deterministic = deterministic, log_matchup = log_matchups, posterior_draw_index = posterior_draw_index)
+        matchup <- simulate_matchup(team_a, team_b, round_name, i, model_results, draws, deterministic = deterministic, log_matchup = log_matchups, posterior_draw_index = posterior_draw_index, picks = picks)
         round_results[[i]] <- matchup
         advancing_teams[[i]] <- if (matchup$winner[1] == team_a$Team[1]) team_a else team_b
     }
@@ -235,9 +247,12 @@ simulate_round <- function(teams, round_name, model_results, draws, deterministi
 #' @param posterior_draw_index The posterior draw index reused across the
 #'   bracket, if any.
 #'
+#' @param picks Optional named list of chosen winners by round (team names);
+#'   when given, each game's winner is the picked team instead of the model's
+#'   favorite.
 #' @return A list containing resolved teams and optional First Four results.
 #' @keywords internal
-resolve_play_in_games <- function(region_teams, model_results, draws, actual_play_in_results = NULL, deterministic = TRUE, log_matchups = TRUE, posterior_draw_index = NULL) {
+resolve_play_in_games <- function(region_teams, model_results, draws, actual_play_in_results = NULL, deterministic = TRUE, log_matchups = TRUE, posterior_draw_index = NULL, picks = NULL) {
     region_name <- unique(region_teams$Region)[1]
     duplicate_counts <- table(region_teams$Seed)
     dup_seeds <- as.integer(names(duplicate_counts[duplicate_counts > 1]))
@@ -313,7 +328,8 @@ resolve_play_in_games <- function(region_teams, model_results, draws, actual_pla
                 draws,
                 deterministic = deterministic,
                 log_matchup = log_matchups,
-                posterior_draw_index = posterior_draw_index
+                posterior_draw_index = posterior_draw_index,
+                picks = picks
             )
         }
         play_in_results[[i]] <- matchup
@@ -343,9 +359,12 @@ resolve_play_in_games <- function(region_teams, model_results, draws, actual_pla
 #' @param posterior_draw_index The posterior draw index reused across the
 #'   bracket, if any.
 #'
+#' @param picks Optional named list of chosen winners by round (team names);
+#'   when given, each game's winner is the picked team instead of the model's
+#'   favorite.
 #' @return A list containing regional round results and the region champion.
 #' @export
-simulate_region_bayesian <- function(region_teams, model_results, draws = 1000, actual_play_in_results = NULL, deterministic = TRUE, log_matchups = TRUE, log_stage_progress = NULL, posterior_draw_index = NULL) {
+simulate_region_bayesian <- function(region_teams, model_results, draws = 1000, actual_play_in_results = NULL, deterministic = TRUE, log_matchups = TRUE, log_stage_progress = NULL, posterior_draw_index = NULL, picks = NULL) {
     region_name <- unique(region_teams$Region)[1]
     if (is.null(log_stage_progress)) {
         log_stage_progress <- !isTRUE(log_matchups)
@@ -360,7 +379,8 @@ simulate_region_bayesian <- function(region_teams, model_results, draws = 1000, 
         actual_play_in_results = actual_play_in_results,
         deterministic = deterministic,
         log_matchups = log_matchups,
-        posterior_draw_index = posterior_draw_index
+        posterior_draw_index = posterior_draw_index,
+        picks = picks
     )
     region_teams <- play_in$teams
 
@@ -383,7 +403,7 @@ simulate_region_bayesian <- function(region_teams, model_results, draws = 1000, 
         if (isTRUE(log_stage_progress)) {
             logger::log_info("Simulating {round_name} in {region_name}")
         }
-        simulated_round <- simulate_round(remaining, round_name, model_results, draws, deterministic = deterministic, log_matchups = log_matchups, posterior_draw_index = posterior_draw_index)
+        simulated_round <- simulate_round(remaining, round_name, model_results, draws, deterministic = deterministic, log_matchups = log_matchups, posterior_draw_index = posterior_draw_index, picks = picks)
         round_results[[round_name]] <- simulated_round$results
         remaining <- simulated_round$winners
     }
@@ -445,6 +465,9 @@ final_four_pairings <- function() {
 #'
 #' @param year Tournament year.
 #'
+#' @param picks Optional named list of chosen winners by round (team names);
+#'   when given, each game's winner is the picked team instead of the model's
+#'   favorite.
 #' @return A list of two character vectors, the regions meeting in semifinal 1
 #'   and semifinal 2.
 #' @keywords internal
@@ -459,7 +482,7 @@ final_four_pairing <- function(year) {
     list(c(row$game1_a, row$game1_b), c(row$game2_a, row$game2_b))
 }
 
-simulate_final_four <- function(region_champions, model_results, draws = 1000, deterministic = TRUE, log_matchups = TRUE, log_stage_progress = NULL, posterior_draw_index = NULL) {
+simulate_final_four <- function(region_champions, model_results, draws = 1000, deterministic = TRUE, log_matchups = TRUE, log_stage_progress = NULL, posterior_draw_index = NULL, picks = NULL) {
     if (is.null(log_stage_progress)) {
         log_stage_progress <- !isTRUE(log_matchups)
     }
@@ -477,7 +500,8 @@ simulate_final_four <- function(region_champions, model_results, draws = 1000, d
         draws,
         deterministic = deterministic,
         log_matchup = log_matchups,
-        posterior_draw_index = posterior_draw_index
+        posterior_draw_index = posterior_draw_index,
+        picks = picks
     )
     semifinal2 <- simulate_matchup(
         region_champions[[pairing[[2]][[1]]]],
@@ -488,7 +512,8 @@ simulate_final_four <- function(region_champions, model_results, draws = 1000, d
         draws,
         deterministic = deterministic,
         log_matchup = log_matchups,
-        posterior_draw_index = posterior_draw_index
+        posterior_draw_index = posterior_draw_index,
+        picks = picks
     )
 
     championship_team_a <- if (semifinal1$winner[1] == region_champions[[pairing[[1]][[1]]]]$Team[1]) {
@@ -511,7 +536,8 @@ simulate_final_four <- function(region_champions, model_results, draws = 1000, d
         draws,
         deterministic = deterministic,
         log_matchup = log_matchups,
-        posterior_draw_index = posterior_draw_index
+        posterior_draw_index = posterior_draw_index,
+        picks = picks
     )
 
     champion <- if (championship$winner[1] == championship_team_a$Team[1]) {
@@ -541,9 +567,12 @@ simulate_final_four <- function(region_champions, model_results, draws = 1000, d
 #' @param posterior_draw_index The posterior draw index reused across the
 #'   bracket, if any.
 #'
+#' @param picks Optional named list of chosen winners by round (team names);
+#'   when given, each game's winner is the picked team instead of the model's
+#'   favorite.
 #' @return A list containing regional results and Final Four results.
 #' @export
-simulate_full_bracket <- function(all_teams, model_results, draws = 1000, actual_play_in_results = NULL, deterministic = TRUE, log_matchups = TRUE, log_stage_progress = NULL, posterior_draw_index = NULL) {
+simulate_full_bracket <- function(all_teams, model_results, draws = 1000, actual_play_in_results = NULL, deterministic = TRUE, log_matchups = TRUE, log_stage_progress = NULL, posterior_draw_index = NULL, picks = NULL) {
     regions <- unlist(final_four_pairing(all_teams$Year[[1]]))
     region_counts <- table(all_teams$Region)
     if (is.null(log_stage_progress)) {
@@ -567,7 +596,8 @@ simulate_full_bracket <- function(all_teams, model_results, draws = 1000, actual
                 deterministic = deterministic,
                 log_matchups = log_matchups,
                 log_stage_progress = log_stage_progress,
-                posterior_draw_index = posterior_draw_index
+                posterior_draw_index = posterior_draw_index,
+                picks = picks
             )
         }
     )
@@ -580,7 +610,8 @@ simulate_full_bracket <- function(all_teams, model_results, draws = 1000, actual
         deterministic = deterministic,
         log_matchups = log_matchups,
         log_stage_progress = log_stage_progress,
-        posterior_draw_index = posterior_draw_index
+        posterior_draw_index = posterior_draw_index,
+        picks = picks
     )
 
     list(

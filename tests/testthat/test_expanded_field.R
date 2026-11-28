@@ -19,7 +19,7 @@ test_that("a 76-team field resolves twelve play-in games into a 64-team bracket"
         final_four_pairings = function() {
             tibble::tibble(Year = "2027", game1_a = "East", game1_b = "West", game2_a = "South", game2_b = "Midwest")
         },
-        simulate_matchup = function(teamA, teamB, round_name, matchup_number, model_results, draws = 1000, deterministic = TRUE, log_matchup = TRUE, posterior_draw_index = NULL) {
+        simulate_matchup = function(teamA, teamB, round_name, matchup_number, model_results, draws = 1000, deterministic = TRUE, log_matchup = TRUE, posterior_draw_index = NULL, picks = NULL) {
             winner <- if (teamA$Seed[1] <= teamB$Seed[1]) teamA else teamB
             tibble::tibble(teamA = teamA$Team[1], teamB = teamB$Team[1], round = round_name, matchup_number = matchup_number, winner = winner$Team[1])
         }

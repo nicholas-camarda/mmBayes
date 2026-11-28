@@ -25,6 +25,7 @@ Imports:
     stringr,
     tibble,
     tidyr,
+    withr,
     writexl,
     yaml
 Suggests:
@@ -33,6 +34,5 @@ Suggests:
     pkgload,
     readr,
     roxygen2,
-    testthat (>= 3.0.0),
-    withr
+    testthat (>= 3.0.0)
 Config/testthat/edition: 3

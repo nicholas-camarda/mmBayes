@@ -53,7 +53,7 @@ override_candidate_matchup <- function(matchups, slot_key, values) {
 
 #' Prepare deterministic bracket-tree test candidates
 #'
-#' @param candidates Candidate list returned by [generate_bracket_candidates()].
+#' @param candidates Candidate list returned by [generate_pool_entries()].
 #'
 #' @return The candidate list with deterministic East-region divergence applied.
 #' @keywords internal
@@ -210,13 +210,11 @@ build_bracket_tree_test_context <- function() {
         include_diagnostics = FALSE
     )
 
-    candidates <- generate_bracket_candidates(
+    candidates <- generate_pool_entries(
         all_teams = loaded$current_teams,
         model_results = model_results,
         draws = 25L,
-        n_candidates = 2L,
-        n_simulations = 8L,
-        random_seed = 123
+        n_entries = 2L
     )
     candidates <- prepare_bracket_tree_test_candidates(candidates)
 
