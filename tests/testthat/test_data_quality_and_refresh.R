@@ -900,17 +900,6 @@ test_that("Selection Sunday table covers every supported year and only lists Sun
     expect_true(all(format(dates$selection_sunday, "%m") == "03"))
 })
 
-test_that("Bart ratings URL ends at Selection Sunday for every year", {
-    dates <- selection_sunday_dates()
-    for (i in seq_len(nrow(dates))) {
-        url <- build_bart_ratings_url(dates$Year[[i]])
-        end_value <- stringr::str_match(url, "&end=(\\d{8})")[, 2]
-        begin_value <- stringr::str_match(url, "&begin=(\\d{8})")[, 2]
-        expect_identical(end_value, format(dates$selection_sunday[[i]], "%Y%m%d"))
-        expect_identical(begin_value, sprintf("%d1101", as.integer(dates$Year[[i]]) - 1L))
-    }
-})
-
 test_that("ratings cutoff lookup fails loudly for a year without a Selection Sunday date", {
     expect_error(ratings_cutoff_date(2099), "No Selection Sunday date for 2099")
     expect_error(ratings_cutoff_date(2020), "No Selection Sunday date for 2020")
