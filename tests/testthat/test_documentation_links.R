@@ -122,5 +122,5 @@ test_that("runtime and methods docs describe current artifact and model contract
     expect_match(methods_text, "globalScale")
     expect_match(methods_text, "effective_historical_years")
     expect_match(methods_text, "coherent shared posterior draws")
-    expect_match(methods_text, "predictive diagnostics")
+    expect_match(methods_text, "One row per game, either side first")
 })

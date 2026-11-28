@@ -1020,7 +1020,7 @@ test_that("dashboard warning tracks unresolved versus completed First Four slots
 })
 
 test_that("Final Four semifinals follow the year's pairing, not a fixed one", {
-    expect_identical(final_four_pairing(2026), list(c("West", "Midwest"), c("East", "South")))
+    expect_identical(final_four_pairing(2026), list(c("East", "South"), c("Midwest", "West")))
     expect_identical(final_four_pairing(2019), list(c("East", "West"), c("Midwest", "South")))
     expect_error(final_four_pairing(2099), "No Final Four pairing for 2099")
 
@@ -1038,9 +1038,9 @@ test_that("Final Four semifinals follow the year's pairing, not a fixed one", {
         }
     )
     result <- simulate_final_four(champions, fake_model, draws = 10, log_matchups = FALSE)
-    expect_identical(c(result$semifinals[[1]]$teamA, result$semifinals[[1]]$teamB), c("W", "M"))
-    expect_identical(c(result$semifinals[[2]]$teamA, result$semifinals[[2]]$teamB), c("E", "S"))
-    expect_identical(c(result$championship$teamA, result$championship$teamB), c("W", "E"))
+    expect_identical(c(result$semifinals[[1]]$teamA, result$semifinals[[1]]$teamB), c("E", "S"))
+    expect_identical(c(result$semifinals[[2]]$teamA, result$semifinals[[2]]$teamB), c("M", "W"))
+    expect_identical(c(result$championship$teamA, result$championship$teamB), c("E", "M"))
 })
 
 test_that("quality gate rejects Final Four games that contradict the pairing table", {
