@@ -8,8 +8,8 @@
 # games. Candidates:
 #   seed     - seed difference only
 #   barthag  - Barthag logit difference only
-#   full     - all difference predictors and their round interactions, fit
-#              by maximum likelihood
+# The full feature set is compared only in stage 2, with priors: unregularized
+# maximum-likelihood fits on it separate in some holdout years.
 # plus the fixed log5 baseline (Barthag logit difference with slope 1).
 #
 # Stage 2: the Bayesian candidates, trained on every earlier season with equal
@@ -48,8 +48,7 @@ matchups <- build_explicit_matchup_history(features, results) %>% dplyr::mutate(
 holdout_years <- setdiff(2016:2026, 2020)
 formulas <- list(
     seed = actual_outcome ~ 0 + seed_diff,
-    barthag = actual_outcome ~ 0 + barthag_logit_diff,
-    full = build_model_formula(selection_full_feature_set()$predictors, interaction_terms = selection_full_feature_set()$interaction_terms)
+    barthag = actual_outcome ~ 0 + barthag_logit_diff
 )
 
 grid <- evaluate_logistic_history_grid(matchups, holdout_years, formulas, windows = c(8, 12, Inf), half_lives = c(Inf, 3, 5, 8))
@@ -63,9 +62,12 @@ log5 <- purrr::map_dfr(as.character(holdout_years), function(year) {
 })
 all_results <- dplyr::bind_rows(grid, log5)
 summary_tbl <- summarise_history_grid(all_results)
+# The originally agreed 2021-2026 holdouts, reported alongside the expanded set.
+summary_recent <- summarise_history_grid(all_results %>% dplyr::filter(as.integer(holdout_year) >= 2021L))
 
 readr::write_csv(all_results %>% dplyr::select(-predictions), file.path(out_dir, "history_grid_by_year.csv"))
 readr::write_csv(summary_tbl, file.path(out_dir, "history_grid_summary.csv"))
+readr::write_csv(summary_recent, file.path(out_dir, "history_grid_summary_2021_2026.csv"))
 
 fmt <- function(x) ifelse(is.infinite(x), "all", ifelse(is.na(x), "-", as.character(x)))
 cat("\nHeld-out main-bracket games, holdouts", paste(range(holdout_years), collapse = "-"), "(", length(holdout_years), "tournaments )\n")

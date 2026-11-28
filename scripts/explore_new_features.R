@@ -92,7 +92,6 @@ team_extras <- features %>%
     dplyr::left_join(previous, by = c("Year", "team_key"))
 missing <- team_extras %>% dplyr::filter(dplyr::if_any(c(form, three_rate, ft_rate, prev_barthag_logit), is.na))
 cat("Tournament team-seasons missing an exploratory feature:", nrow(missing), "of", nrow(team_extras), "\n")
-team_extras <- team_extras %>% dplyr::mutate(dplyr::across(c(form, three_rate, ft_rate, prev_barthag_logit), ~ dplyr::coalesce(.x, stats::median(.x, na.rm = TRUE))))
 
 matchups <- build_explicit_matchup_history(features, results) %>%
     dplyr::mutate(Year = as.character(Year), a = normalize_team_key(teamA), b = normalize_team_key(teamB)) %>%
@@ -117,6 +116,14 @@ formulas <- list(
 rows <- purrr::map_dfr(as.character(holdout_years), function(h) {
     train <- matchups %>% dplyr::filter(Year < h)
     test <- matchups %>% dplyr::filter(Year == h, as.character(round) != "First Four")
+    # Missing exploratory differences take the training seasons' median, so no
+    # holdout-year value informs the fill.
+    fill_columns <- c("form_diff", "prev_barthag_diff", "three_rate_diff", "ft_rate_diff")
+    medians <- vapply(fill_columns, function(column) stats::median(train[[column]], na.rm = TRUE), numeric(1))
+    for (column in fill_columns) {
+        train[[column]] <- dplyr::coalesce(train[[column]], medians[[column]])
+        test[[column]] <- dplyr::coalesce(test[[column]], medians[[column]])
+    }
     purrr::imap_dfr(formulas, function(formula, name) {
         fit <- stats::glm(formula, family = stats::binomial(), data = train)
         p <- stats::predict(fit, newdata = test, type = "response")
