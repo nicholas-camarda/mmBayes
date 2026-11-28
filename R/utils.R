@@ -1509,7 +1509,7 @@ augment_matchup_decisions <- function(matchups, round_weights = default_round_we
     augmented %>%
         dplyr::left_join(ranking, by = "slot_key") %>%
         dplyr::mutate(
-            region = factor(region, levels = bracket_region_levels()),
+            region = factor(region, levels = c(bracket_region_levels(), "National")),
             round = factor(round, levels = round_levels())
         ) %>%
         dplyr::arrange(region, round, matchup_number)
@@ -3081,7 +3081,12 @@ score_bracket_against_results <- function(predicted_matchups, actual_results, ro
         stop_with_message("Actual tournament results are ambiguous; duplicate game identities detected")
     }
 
+    unplaced <- predicted_matchups %>% dplyr::filter(is.na(region) | is.na(round) | is.na(matchup_number))
+    if (nrow(unplaced) > 0L) {
+        stop_with_message(sprintf("%d predicted game(s) have no region, round or game number and cannot be scored", nrow(unplaced)))
+    }
     predicted_lookup <- predicted_matchups %>%
+        dplyr::mutate(region = as.character(region), round = as.character(round)) %>%
         dplyr::select(dplyr::any_of("Year"), region, round, matchup_number, predicted_winner = winner)
     if (!"Year" %in% names(predicted_lookup)) {
         actual_years <- unique(actual_lookup$Year)

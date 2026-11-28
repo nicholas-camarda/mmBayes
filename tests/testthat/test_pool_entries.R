@@ -112,3 +112,18 @@ test_that("picks force each game's winner in the simulated bracket", {
         "Picks for"
     )
 })
+
+test_that("augmented brackets keep national games and score like the raw bracket", {
+    local_fake_model()
+    teams <- current_fixture_teams()
+    raw <- flatten_matchup_results(simulate_full_bracket(teams, list(engine = "fake"), draws = 10, log_matchups = FALSE))
+    augmented <- augment_matchup_decisions(raw)
+    expect_false(anyNA(augmented$region))
+    expect_identical(as.character(augmented$region[augmented$round %in% c("Final Four", "Championship")]), rep("National", 3))
+    actual <- raw %>% dplyr::transmute(Year = "2025", region, round, game_index = matchup_number, winner)
+    expect_equal(
+        score_bracket_against_results(augmented, actual)$summary$bracket_score,
+        score_bracket_against_results(raw, actual)$summary$bracket_score
+    )
+    expect_error(score_bracket_against_results(raw %>% dplyr::mutate(region = NA_character_), actual), "cannot be scored")
+})

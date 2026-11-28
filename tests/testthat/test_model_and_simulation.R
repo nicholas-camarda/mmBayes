@@ -271,8 +271,8 @@ test_that("candidate generation adds decision metadata and an alternate bracket"
     expect_true(all(c("decision_rank", "confidence_tier", "upset_leverage", "inspection_flag", "inspection_level") %in% names(candidates[[1]]$matchups)))
     expect_true(all(c("candidate_1_pick", "candidate_2_pick", "candidate_diff_flag", "decision_score", "inspection_flag", "inspection_level") %in% names(decision_sheet)))
     expect_equal(
-        as.character(unique(decision_sheet$region[!is.na(decision_sheet$region)])),
-        c("East", "South", "Midwest", "West")
+        as.character(unique(decision_sheet$region)),
+        c("East", "South", "Midwest", "West", "National")
     )
     expect_true(all(decision_sheet$confidence_tier %in% c("Lock", "Lean", "Toss-up", "Volatile")))
     expect_true(nrow(total_predictions$candidate_summaries) >= 1)
