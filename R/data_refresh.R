@@ -519,180 +519,6 @@ format_refresh_status_summary <- function(refresh_result, log_path) {
     lines
 }
 
-#' Read HTML with a simple verification fallback
-#'
-#' @param url A URL to request and parse as HTML.
-#'
-#' @return An `xml_document` parsed from the response body.
-#' @keywords internal
-read_html_verified <- function(url) {
-    parsed_url <- httr::parse_url(url)
-    base_url <- sprintf("%s://%s", parsed_url$scheme, parsed_url$hostname)
-    handle <- httr::handle(base_url)
-
-    for (attempt in seq_len(3L)) {
-        initial_response <- httr::GET(url, handle = handle, httr::user_agent("mmBayes-data-refresh/0.1"))
-        httr::stop_for_status(initial_response)
-
-        html_text <- httr::content(initial_response, as = "text", encoding = "UTF-8")
-        if (stringr::str_detect(html_text, "Verifying Browser")) {
-            verified_response <- httr::POST(
-                url,
-                body = list(js_test_submitted = "1"),
-                encode = "form",
-                handle = handle,
-                httr::add_headers(Referer = url),
-                httr::user_agent("mmBayes-data-refresh/0.1")
-            )
-            httr::stop_for_status(verified_response)
-            html_text <- httr::content(verified_response, as = "text", encoding = "UTF-8")
-        }
-
-        if (!stringr::str_detect(html_text, "Verifying Browser")) {
-            return(rvest::read_html(html_text))
-        }
-
-        Sys.sleep(0.5 * attempt)
-    }
-
-    stop_with_message(sprintf("Could not pass browser verification for %s", url))
-}
-
-#' Extract the primary HTML table from a page
-#'
-#' @param page An `xml_document` returned by `rvest::read_html()`.
-#' @param url The source URL, used for error reporting.
-#' @param expected_header_tokens Optional header tokens used to identify the
-#'   intended table.
-#'
-#' @return A parsed data frame representing the selected HTML table.
-#' @keywords internal
-extract_primary_table <- function(page, url, expected_header_tokens = character()) {
-    table_nodes <- rvest::html_elements(page, "table")
-    if (length(table_nodes) == 0) {
-        stop_with_message(sprintf("No HTML tables found at %s", url))
-    }
-
-    parsed_tables <- purrr::map(table_nodes, ~ rvest::html_table(.x, fill = TRUE))
-    if (length(expected_header_tokens) == 0) {
-        return(parsed_tables[[1]])
-    }
-
-    matching_table <- purrr::detect(parsed_tables, function(tbl) {
-        if (nrow(tbl) == 0) {
-            return(FALSE)
-        }
-        first_row_tokens <- as.character(tbl[1, ])
-        all(expected_header_tokens %in% first_row_tokens)
-    })
-
-    if (is.null(matching_table)) {
-        matching_table <- purrr::detect(parsed_tables, function(tbl) {
-            all(expected_header_tokens %in% names(tbl))
-        })
-    }
-
-    if (is.null(matching_table)) {
-        stop_with_message(sprintf(
-            "Could not find expected table headers (%s) at %s",
-            paste(expected_header_tokens, collapse = ", "),
-            url
-        ))
-    }
-
-    matching_table
-}
-
-#' Scrape conference assignments for a tournament year
-#'
-#' @param year The tournament year to scrape.
-#'
-#' @return A data frame mapping tournament teams to conferences.
-#' @keywords internal
-scrape_conf_assignments <- function(year) {
-    url <- sprintf(
-        "https://barttorvik.com/tourneytime.php?year=%s&sort=7&conlimit=All",
-        year
-    )
-    logger::log_info("Scraping conference assignments from {url}")
-
-    retry_delays <- c(5, 15, 30)
-    page_result <- NULL
-    last_error <- NULL
-    for (attempt in seq_len(length(retry_delays) + 1L)) {
-        page_result <- tryCatch(
-            list(
-                page = read_html_verified(url),
-                issues = empty_refresh_issues_table()
-            ),
-            error = function(error) {
-                last_error <<- error
-                NULL
-            }
-        )
-        if (!is.null(page_result)) {
-            break
-        }
-
-        is_verification_error <- !is.null(last_error) &&
-            grepl("Could not pass browser verification", last_error$message, fixed = TRUE)
-        if (!is_verification_error || attempt > length(retry_delays)) {
-            break
-        }
-
-        delay_seconds <- retry_delays[[attempt]]
-        logger::log_warn(
-            "Conference assignments for year {year} hit browser verification on attempt {attempt}; retrying in {delay_seconds} seconds"
-        )
-        Sys.sleep(delay_seconds)
-    }
-
-    if (is.null(page_result)) {
-        issue_message <- sprintf(
-            "Skipping conference assignments for year %s: %s",
-            year,
-            last_error$message
-        )
-        logger::log_warn(issue_message)
-        issue_table <- empty_refresh_issues_table() %>%
-            append_refresh_issue(
-                step = "conference_assignments",
-                source = "Bart Torvik Tourney Time",
-                severity = "warning",
-                message = issue_message
-            )
-        page_result <- list(page = NULL, issues = issue_table)
-    }
-    if (is.null(page_result$page)) {
-        empty_tbl <- tibble::tibble(
-            Year = character(),
-            Team = character(),
-            Seed = integer(),
-            Region = character(),
-            Conf = character()
-        )
-        attr(empty_tbl, "refresh_issues") <- page_result$issues %||% empty_refresh_issues_table()
-        return(empty_tbl)
-    }
-    page <- page_result$page
-
-    table <- extract_primary_table(page, url, expected_header_tokens = c("Seed", "Region", "Team", "Conf"))
-
-    dplyr::mutate(
-        table,
-        Year = as.character(year),
-        Region = as.character(Region),
-        Seed = as.integer(Seed),
-        Team = canonicalize_team_name(stringr::str_trim(Team))
-    ) %>%
-        dplyr::filter(
-            stringr::str_squish(Region) != "",
-            stringr::str_squish(Team) != ""
-        ) %>%
-        dplyr::distinct(Year, Team, Region, .keep_all = TRUE) %>%
-        dplyr::select(Year, Team, Seed, Region, Conf)
-}
-
 #' Selection Sunday dates by tournament year
 #'
 #' The day the NCAA men's bracket is announced. Team ratings use only games
@@ -721,7 +547,8 @@ selection_sunday_dates <- function() {
         "2023", "2023-03-12",
         "2024", "2024-03-17",
         "2025", "2025-03-16",
-        "2026", "2026-03-15"
+        "2026", "2026-03-15",
+        "2027", "2027-03-14"
     ) %>%
         dplyr::mutate(selection_sunday = as.Date(selection_sunday))
 }
@@ -1167,45 +994,66 @@ parse_tournament_bracket_games <- function(lines, year) {
         )
 }
 
-#' Parse historical Sports-Reference bracket text into canonical roster rows
+#' Parse a Sports-Reference bracket page into the tournament field
 #'
-#' @param lines A character vector of bracket text lines.
+#' Reads the field from the bracket itself, so it works on Selection Sunday
+#' before any game is played as well as for completed tournaments: every
+#' seeded team in each region's first-round column, plus both teams of each
+#' play-in game listed in the region's play-in paragraph (with or without
+#' scores). Play-in slots show as "tbd" until decided and are skipped.
+#'
+#' @param lines A character vector of bracket page lines.
 #' @param year The tournament year represented by `lines`.
 #'
 #' @return A canonical roster table with year, team, seed, region, and `Conf`.
 #' @keywords internal
-parse_historical_tournament_roster_lines <- function(lines, year) {
-    parsed_games <- parse_tournament_bracket_games(lines, year)
+parse_tournament_roster_lines <- function(lines, year) {
+    page <- rvest::read_html(paste(lines, collapse = "\n"))
+    region_nodes <- rvest::html_elements(page, xpath = "//div[@id='brackets']/div[@id]")
+    region_nodes <- region_nodes[rvest::html_attr(region_nodes, "id") != "national"]
+    if (length(region_nodes) == 0) {
+        stop_with_message(sprintf("No bracket regions found on the Sports-Reference page for %s", year))
+    }
+    side_pattern <- "^\\(?([0-9]{1,2})\\)?\\s+(.+?)(?:\\s+\\d+)?$"
 
-    unresolved_first_four <- parsed_games %>%
-        dplyr::filter(region == "First Four", is.na(play_in_region))
-    if (nrow(unresolved_first_four) > 0) {
-        stop_with_message(
-            sprintf("Historical First Four games were missing region assignments for year %s", year)
-        )
+    rows <- list()
+    for (region_node in region_nodes) {
+        region_name <- stringr::str_to_title(stringr::str_replace_all(rvest::html_attr(region_node, "id"), "-", " "))
+        first_round <- rvest::html_elements(region_node, xpath = ".//div[@id='bracket']/div[contains(concat(' ', normalize-space(@class), ' '), ' round ')]")
+        if (length(first_round) > 0) {
+            for (team_node in rvest::html_elements(first_round[[1]], xpath = "./div/div")) {
+                seed <- suppressWarnings(as.integer(stringr::str_squish(rvest::html_text2(rvest::html_element(team_node, xpath = "./span")))))
+                link <- rvest::html_element(team_node, xpath = "./a")
+                if (is.na(seed) || is.na(link)) {
+                    next
+                }
+                rows[[length(rows) + 1L]] <- tibble::tibble(Team = stringr::str_squish(rvest::html_text2(link)), Seed = seed, Region = region_name)
+            }
+        }
+
+        play_in_paragraphs <- rvest::html_elements(region_node, xpath = "./p[strong[contains(., 'First Four') or contains(., 'Play-In') or contains(., 'Opening Round')]]")
+        for (paragraph in play_in_paragraphs) {
+            play_in_lines <- rvest::html_text2(paragraph) %>%
+                stringr::str_replace_all("\u00a0", " ") %>%
+                stringr::str_split("\n") %>%
+                purrr::pluck(1) %>%
+                stringr::str_squish() %>%
+                stringr::str_remove("\\s+at\\s+.*$")
+            for (line in play_in_lines[stringr::str_detect(play_in_lines, ",")]) {
+                sides <- stringr::str_split_fixed(line, "\\s*,\\s*", 2)
+                matched <- stringr::str_match(stringr::str_squish(sides[1, ]), side_pattern)
+                if (anyNA(matched[, 2])) {
+                    next
+                }
+                rows[[length(rows) + 1L]] <- tibble::tibble(Team = stringr::str_trim(matched[, 3]), Seed = as.integer(matched[, 2]), Region = region_name)
+            }
+        }
     }
 
-    roster <- dplyr::bind_rows(
-        parsed_games %>%
-            dplyr::transmute(
-                Year,
-                Team = teamA,
-                Seed = teamA_seed,
-                Region = dplyr::if_else(region == "First Four", play_in_region, region),
-                Conf = NA_character_
-            ),
-        parsed_games %>%
-            dplyr::transmute(
-                Year,
-                Team = teamB,
-                Seed = teamB_seed,
-                Region = dplyr::if_else(region == "First Four", play_in_region, region),
-                Conf = NA_character_
-            )
-    ) %>%
-        dplyr::filter(!Region %in% c("National", "First Four")) %>%
+    roster <- dplyr::bind_rows(rows) %>%
+        dplyr::transmute(Year = as.character(year), Team = canonicalize_team_name(Team), Seed, Region, Conf = NA_character_) %>%
         dplyr::distinct(Year, Team, Seed, Region, .keep_all = TRUE) %>%
-        dplyr::arrange(suppressWarnings(as.integer(Year)), Region, Seed, Team)
+        dplyr::arrange(Region, Seed, Team)
 
     validate_tournament_roster(roster, require_seed = TRUE)
 }
@@ -1247,23 +1095,23 @@ parse_tournament_results_lines <- function(lines, year) {
 #'   postseason page. Refresh issues are attached via the `refresh_issues`
 #'   attribute when the source cannot be parsed.
 #' @keywords internal
-scrape_historical_tournament_roster <- function(year) {
+scrape_tournament_roster <- function(year) {
     refresh_issues <- empty_refresh_issues_table()
     roster <- tryCatch(
         {
             lines <- read_sports_reference_page_lines(year, allow_empty = FALSE)
-            parse_historical_tournament_roster_lines(lines, year)
+            parse_tournament_roster_lines(lines, year)
         },
         error = function(err) {
             issue_message <- sprintf(
-                "Skipping historical tournament roster for year %s: %s",
+                "Skipping tournament roster for year %s: %s",
                 year,
                 err$message
             )
             logger::log_warn(issue_message)
             refresh_issues <<- append_refresh_issue(
                 refresh_issues,
-                step = "historical_tournament_roster",
+                step = "tournament_roster",
                 source = "Sports-Reference postseason page",
                 severity = "warning",
                 message = issue_message
@@ -1365,7 +1213,7 @@ extract_espn_tournament_round <- function(headline, event_name = "", short_name 
     }
 
     round_patterns <- list(
-        "First Four" = c("First Four", "Play-In"),
+        "First Four" = c("First Four", "Opening Round", "Play-In"),
         "Round of 64" = c("Round of 64", "Round 1", "1st Round", "First Round"),
         "Round of 32" = c("Round of 32", "Round 2", "2nd Round", "Second Round"),
         "Sweet 16" = c("Sweet 16", "Regional Semifinal"),
@@ -1980,19 +1828,12 @@ update_tournament_data <- function(config = NULL, start_year = NULL, bracket_yea
     })
     ratings_counts <- count_rows_by_year(team_ratings, count_name = "rating_rows")
 
-    historical_rosters <- purrr::map_dfr(scrape_years[scrape_years < bracket_year], function(year) {
-        logger::log_info("Refreshing historical tournament roster for {year}")
-        roster_tbl <- scrape_historical_tournament_roster(year)
+    tournament_rosters <- purrr::map_dfr(scrape_years, function(year) {
+        logger::log_info("Refreshing tournament roster for {year}")
+        roster_tbl <- scrape_tournament_roster(year)
         register_refresh_issues(attr(roster_tbl, "refresh_issues", exact = TRUE))
         roster_tbl
     })
-    current_roster <- purrr::map_dfr(scrape_years[scrape_years == bracket_year], function(year) {
-        logger::log_info("Refreshing tournament roster for {year}")
-        conf_tbl <- scrape_conf_assignments(year)
-        register_refresh_issues(attr(conf_tbl, "refresh_issues", exact = TRUE))
-        conf_tbl
-    })
-    tournament_rosters <- dplyr::bind_rows(historical_rosters, current_roster)
     roster_counts <- count_rows_by_year(tournament_rosters, count_name = "roster_rows")
 
     logger::log_info("Joining tournament rosters to year-wide team ratings")

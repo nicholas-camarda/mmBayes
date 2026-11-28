@@ -41,6 +41,32 @@ Then review `bracket_decision_sheet.csv` in your runtime output directory — it
 
 ---
 
+## Selection Sunday runbook
+
+Brackets lock before the first Round of 64 game (Thursday after Selection Sunday). From 2027 the field has 76 teams and twelve Opening Round games, played Tuesday and Wednesday; the 64-team bracket and its scoring are unchanged. A replay of steps 3 and 4 for 2026 took under 2 minutes once the ESPN files were downloaded.
+
+1. **Before Selection Sunday.** Confirm the year's date is in `selection_sunday_dates()` in `R/data_refresh.R` (2027: March 14).
+2. **When the bracket is announced.** Add the year's Final Four semifinal pairing (which regions meet) to `final_four_pairings()` in `R/simulation_functions.R`; the NCAA bracket shows it.
+3. **Once Sports-Reference posts the bracket** (`https://www.sports-reference.com/cbb/postseason/men/{year}-ncaa.html`), refresh the data. This downloads the season's ESPN box scores, rebuilds ratings through Selection Sunday and reads the field:
+
+    ```sh
+    Rscript scripts/update_data.R
+    ```
+
+    The refresh stops if the field does not have the year's size (76 from 2027) or a rating is missing.
+4. **Run the pipeline** and open the dashboard:
+
+    ```sh
+    Rscript scripts/run_simulation.R
+    ```
+
+5. **After the Opening Round** (Wednesday night), rerun steps 3 and 4 so play-in winners are resolved from completed games.
+6. **Submit and record.** Enter the brackets and save what was entered as `submitted_entries.csv` (pool, entry, round, region, game, pick) in the dated release folder in the Project Vault.
+
+During the tournament, `Rscript scripts/update_data.R` adds completed games from the ESPN scoreboard; each game keeps its bracket slot however the feed is ordered.
+
+---
+
 ## Outputs
 
 All artifacts are written to your configured runtime output directory. The repository tracks the dashboard app under `output/app/` for GitHub Pages.

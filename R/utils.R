@@ -964,25 +964,31 @@ history_window_label <- function(history_window) {
 
 #' Number of teams in the NCAA men's tournament field
 #'
-#' The field had 65 teams (one play-in game) through 2010 and 68 teams (four
-#' First Four games) from 2011.
+#' The field had 65 teams (one play-in game) through 2010, 68 teams (four
+#' First Four games) from 2011 to 2026, and 76 teams (twelve Opening Round
+#' games) from 2027.
 #'
 #' @param year Tournament year(s).
 #'
 #' @return An integer vector of field sizes.
 #' @keywords internal
 tournament_field_size <- function(year) {
-    ifelse(suppressWarnings(as.integer(year)) <= 2010L, 65L, 68L)
+    year <- suppressWarnings(as.integer(year))
+    dplyr::case_when(year <= 2010L ~ 65L, year <= 2026L ~ 68L, TRUE ~ 76L)
 }
 
-#' Number of play-in (First Four) games in a tournament year
+#' Number of play-in games in a tournament year
+#'
+#' Play-in games are stored under the round label "First Four" in every year,
+#' including the twelve-game Opening Round from 2027.
 #'
 #' @param year Tournament year(s).
 #'
 #' @return An integer vector of play-in game counts.
 #' @keywords internal
 expected_play_in_games <- function(year) {
-    ifelse(suppressWarnings(as.integer(year)) <= 2010L, 1L, 4L)
+    year <- suppressWarnings(as.integer(year))
+    dplyr::case_when(year <= 2010L ~ 1L, year <= 2026L ~ 4L, TRUE ~ 12L)
 }
 
 #' Return expected historical teams without a completed game
