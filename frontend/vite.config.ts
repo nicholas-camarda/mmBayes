@@ -44,7 +44,12 @@ export default defineConfig(({ command }) => {
               format: "iife",
               entryFileNames: "assets/[name].js",
               chunkFileNames: "assets/[name].js",
-              assetFileNames: "assets/[name][extname]",
+              // One stylesheet per page: both builds share dist/, so a shared
+              // name would let the second build overwrite the first page's CSS.
+              assetFileNames: (asset) =>
+                asset.names?.some((name) => name.endsWith(".css"))
+                  ? `assets/${buildPage}.css`
+                  : "assets/[name][extname]",
             },
           },
         }

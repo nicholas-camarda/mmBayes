@@ -71,14 +71,24 @@ quality_signature <- build_model_quality_signature(list(
     data = data
 ))
 
+pool_settings <- resolve_pool_settings(config)
 candidates <- generate_pool_entries(
     all_teams = data$current_teams,
     model_results = model_results,
     draws = draws_budget,
     actual_play_in_results = data$current_play_in_results,
-    n_entries = resolve_pool_settings(config)$entries,
-    round_weights = resolve_pool_settings(config)$round_points,
-    champion_margin = resolve_pool_settings(config)$champion_margin_points
+    n_entries = pool_settings$entries,
+    round_weights = pool_settings$round_points,
+    champion_margin = pool_settings$champion_margin_points
+)
+attr(candidates, "builder") <- build_bracket_builder(
+    candidates = candidates,
+    current_teams = data$current_teams,
+    model_results = model_results,
+    total_points_model = total_points_model,
+    data = data,
+    pool_settings = pool_settings,
+    draws = draws_budget
 )
 total_points_predictions <- predict_candidate_total_points(
     candidates = candidates,

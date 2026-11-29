@@ -91,6 +91,10 @@ build_bracket_dashboard_payload <- function(bracket_year,
     bracket_tree <- serialize_bracket_tree_payload(dashboard_context$bracket_tree_data)
     divergence_map <- dashboard_context$divergence_map_rows
     watchlist <- dashboard_context$watchlist_rows
+    builder <- attr(candidates, "builder")
+    if (is.null(builder)) {
+        stop_with_message("Pool entries are missing the bracket-builder bundle; rerun the pipeline so build_bracket_builder() attaches it")
+    }
 
     compact_payload(list(
         dashboard_schema_version = dashboard_payload_schema_version("bracket"),
@@ -105,7 +109,8 @@ build_bracket_dashboard_payload <- function(bracket_year,
         play_in_resolution = if (is.data.frame(play_in_resolution) && nrow(play_in_resolution) > 0) as.data.frame(play_in_resolution) else NULL,
         bracket_tree = bracket_tree,
         divergence_map = if (is.data.frame(divergence_map) && nrow(divergence_map) > 0) as.data.frame(divergence_map) else NULL,
-        watchlist = if (is.data.frame(watchlist) && nrow(watchlist) > 0) as.data.frame(watchlist) else NULL
+        watchlist = if (is.data.frame(watchlist) && nrow(watchlist) > 0) as.data.frame(watchlist) else NULL,
+        builder = builder
     ))
 }
 

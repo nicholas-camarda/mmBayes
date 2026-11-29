@@ -394,6 +394,16 @@ run_tournament_simulation <- function(config = NULL) {
     if (!is.null(total_points_predictions$candidate_summaries)) {
         logger::log_info("Tiebreaker summaries built for {nrow(total_points_predictions$candidate_summaries)} candidate(s)")
     }
+    logger::log_info("Building bracket-builder data for the dashboard")
+    attr(candidate_results, "builder") <- build_bracket_builder(
+        candidates = candidate_results,
+        current_teams = data$current_teams,
+        model_results = model_results,
+        total_points_model = total_points_model,
+        data = data,
+        pool_settings = pool_settings,
+        draws = draws_budget
+    )
     live_performance <- summarize_live_tournament_performance(
         data = data,
         model_results = model_results,

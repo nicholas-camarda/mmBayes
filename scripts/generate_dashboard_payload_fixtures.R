@@ -38,7 +38,24 @@ candidates <- generate_pool_entries(
     draws = 25L,
     n_entries = 2L
 )
+total_points_model <- fit_total_points_model(
+    build_total_points_training_rows(loaded$historical_actual_results),
+    predictor_columns = c("round", "AdjOE_sum", "AdjDE_sum"),
+    random_seed = 123,
+    include_diagnostics = FALSE,
+    use_cache = FALSE
+)
+builder <- build_bracket_builder(
+    candidates = candidates,
+    current_teams = loaded$current_teams,
+    model_results = model_results,
+    total_points_model = total_points_model,
+    data = loaded,
+    pool_settings = resolve_pool_settings(config),
+    draws = 25L
+)
 candidates <- prepare_bracket_tree_fixture_candidates(candidates)
+attr(candidates, "builder") <- builder
 decision_sheet <- build_decision_sheet(candidates)
 play_in_resolution <- summarize_play_in_resolution(
     current_teams = loaded$current_teams,

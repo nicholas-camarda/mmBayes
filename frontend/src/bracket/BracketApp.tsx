@@ -1,168 +1,176 @@
-import { useState } from "react";
-import type { BracketPayload, DivergenceMapRow } from "../types/payload";
-import { CandidateSummaryPanel } from "../components/CandidateSummaryPanel";
-import { DashboardHero } from "../components/DashboardHero";
-import { DashboardSection } from "../components/DashboardSection";
-import { DecisionSheetTable } from "../components/DecisionSheetTable";
-import { MissingSection } from "../components/MissingSection";
-import { BracketTree } from "../components/bracket/BracketTree";
-import { DivergenceMap } from "../components/bracket/DivergenceMap";
-import { EvidencePanel } from "../components/bracket/EvidencePanel";
-import { JumpNav } from "../components/bracket/JumpNav";
-import { StatusPanel } from "../components/bracket/StatusPanel";
-import { NextActionPanel } from "../components/bracket/NextActionPanel";
-import { CandidateComparisonPanel } from "../components/bracket/CandidateComparisonPanel";
-import { EntryWorkspace } from "../components/bracket/EntryWorkspace";
-import { WatchlistPanel } from "../components/bracket/WatchlistPanel";
-import { CandidatePathsPanel } from "../components/bracket/CandidatePathsPanel";
-import { PlayInStatusPanel } from "../components/bracket/PlayInStatusPanel";
-import { ReadingGuidePanel } from "../components/bracket/ReadingGuidePanel";
-import { ConfidenceLegend } from "../components/bracket/ConfidenceLegend";
+import { useMemo, useState } from "react";
+import type { BracketPayload } from "../types/payload";
+import { buildBracketModel, matchup, solve } from "../lib/bracketModel";
+import { BracketBoard } from "../components/builder/BracketBoard";
+import { DecisionPanel } from "../components/builder/DecisionPanel";
+import { ModelViews } from "../components/builder/ModelViews";
+import { useEntries } from "../components/builder/useEntries";
+import { signed } from "../components/builder/format";
+import "../styles/builder.css";
 
 export function BracketApp({ payload }: { payload: BracketPayload }) {
-  const [openEvidenceId, setOpenEvidenceId] = useState<string | null>(null);
-  const [divergenceFilter, setDivergenceFilter] = useState<{
-    round: string;
-    region: string;
-  } | null>(null);
+  const builder = payload.builder;
+  const model = useMemo(() => buildBracketModel(builder), [builder]);
+  const teams = useMemo(() => Object.fromEntries(builder.teams.map((t) => [t.team, t])), [builder]);
+  const best = useMemo(() => solve(model, {})!, [model]);
+  const { entries, active, setActiveId, pick, undo, reset, addEntry, removeEntry, notice } =
+    useEntries(builder, model);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [view, setView] = useState<"bracket" | "model">("bracket");
+  const [panelOpen, setPanelOpen] = useState(false);
 
-  const openEvidence = (evidenceId: string) => {
-    setOpenEvidenceId(evidenceId);
-    const target = document.getElementById("evidence");
-    target?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  const startPicks = useMemo(
+    () => solve(model, { [model.root.id]: active.startChampion })!.picks,
+    [model, active.startChampion],
+  );
+  const [finalA, finalB] = matchup(model.root, active.solution.picks);
+  const tiebreaker = builder.title_tiebreakers.find(
+    (t) => (t.a === finalA && t.b === finalB) || (t.a === finalB && t.b === finalA),
+  )?.tiebreaker;
+
+  const select = (gameId: string | null) => {
+    setSelected(gameId);
+    setPanelOpen(gameId !== null);
   };
 
-  const openEvidenceFromDivergence = (evidenceId: string, row: DivergenceMapRow) => {
-    if (row.all_in_watchlist) {
-      setDivergenceFilter({ round: String(row.round), region: String(row.region) });
-    } else {
-      setDivergenceFilter(null);
-    }
-    openEvidence(evidenceId);
+  const downloadPicks = () => {
+    const rows = model.games
+      .filter((g) => g.round !== "First Four")
+      .map((g) => [
+        g.round,
+        g.region,
+        g.index,
+        ...matchup(g, active.solution.picks),
+        active.solution.picks[g.id],
+      ]);
+    const csv = [["round", "region", "game", "team_a", "team_b", "pick"], ...rows]
+      .map((row) => row.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))
+      .concat(`"tiebreaker","","","","","${tiebreaker ?? ""}"`)
+      .join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `mmbayes_${payload.bracket_year}_entry_${active.id}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
   };
 
   return (
-    <main className="dashboard page">
-      <DashboardHero
-        eyebrow={`${payload.bracket_year} mmBayes bracket dashboard`}
-        title="Bracket entry workspace"
-        lede={`Enter Candidate 1 like a bracket sheet, pause on review picks, then inspect the alternate route and evidence before you lock in your ${payload.bracket_year} entry.`}
-        metadata={payload.build_metadata}
-        nav={<JumpNav />}
-      />
-
-      <StatusPanel playInResolution={payload.play_in_resolution} />
-
-      <ReadingGuidePanel />
-
-      <DashboardSection
-        id="build"
-        roleTone="action"
-        kicker="Enter bracket"
-        title="Candidate Recommendations"
-        note="Use this section like a bracket sheet: choose Candidate 1 or Candidate 2, copy winners by region and round, then enter the champion and tiebreaker. Review markers show the picks worth pausing on."
-      >
-        <NextActionPanel
-          candidates={payload.candidates}
-          candidateSummaries={payload.candidate_summaries}
-          watchlist={payload.watchlist}
-        />
-        <CandidateComparisonPanel
-          candidates={payload.candidates}
-          decisionSheet={payload.decision_sheet}
-        />
-        <div className="candidate-grid candidate-grid--detail">
-          <CandidateSummaryPanel candidates={payload.candidates} />
+    <div className="bb-root">
+      <header className="bb-header">
+        <div className="bb-title">
+          <h1>{payload.bracket_year} bracket</h1>
+          <nav className="bb-viewtabs" aria-label="View">
+            <button
+              type="button"
+              aria-pressed={view === "bracket"}
+              onClick={() => setView("bracket")}
+            >
+              Bracket
+            </button>
+            <button type="button" aria-pressed={view === "model"} onClick={() => setView("model")}>
+              How the model sees it
+            </button>
+            <a href="technical.html">Diagnostics</a>
+          </nav>
         </div>
-        <EntryWorkspace
-          candidates={payload.candidates}
-          decisionSheet={payload.decision_sheet}
-          candidateSummaries={payload.candidate_summaries}
-          onOpenEvidence={openEvidence}
-        />
-      </DashboardSection>
+        <div className="bb-entries" role="tablist" aria-label="Entries">
+          {entries.map((entry) => (
+            <span
+              key={entry.id}
+              className={`bb-entrytab${entry.id === active.id ? " is-active" : ""}`}
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={entry.id === active.id}
+                onClick={() => setActiveId(entry.id)}
+              >
+                Entry {entry.id}: {entry.solution.champion}
+              </button>
+              {entries.length > 1 && (
+                <button
+                  type="button"
+                  className="bb-remove"
+                  aria-label={`Remove entry ${entry.id}`}
+                  onClick={() => removeEntry(entry.id)}
+                >
+                  ×
+                </button>
+              )}
+            </span>
+          ))}
+          <button type="button" className="bb-add" onClick={addEntry}>
+            + Add entry
+          </button>
+        </div>
+        <div className="bb-kpis bb-headkpis">
+          <div>
+            <strong>{active.solution.score.toFixed(1)}</strong>
+            <span>expected pts</span>
+          </div>
+          <div>
+            <strong>{signed(active.solution.score - best.score)}</strong>
+            <span>vs best possible</span>
+          </div>
+          <div>
+            <strong>{active.ownPicks}</strong>
+            <span>your changes</span>
+          </div>
+          <div>
+            <strong>{tiebreaker ?? "–"}</strong>
+            <span>tiebreaker</span>
+          </div>
+        </div>
+        <div className="bb-actions">
+          <button type="button" onClick={undo} disabled={!active.history.length}>
+            Undo
+          </button>
+          <button type="button" onClick={reset} disabled={!active.ownPicks}>
+            Reset entry
+          </button>
+          <button type="button" onClick={downloadPicks}>
+            Download picks
+          </button>
+        </div>
+      </header>
 
-      <DashboardSection
-        id="review-queue"
-        roleTone="action"
-        kicker="Decide now"
-        title="Review Queue"
-        note="Use this after the fill-in view. Read the divergence route map to see where Candidate 2 actually splits, then work the queue for bracket-changing disagreements, upset pivots, and fragile favorites that deserve manual attention."
-      >
-        <ConfidenceLegend />
-        {payload.divergence_map && payload.divergence_map.length > 0 ? (
-          <DivergenceMap
-            rows={payload.divergence_map}
-            activeEvidenceId={openEvidenceId}
-            onOpenEvidence={openEvidenceFromDivergence}
-          />
-        ) : (
-          <MissingSection label="Divergence map" />
-        )}
-        {payload.watchlist && payload.watchlist.length > 0 ? (
-          <WatchlistPanel
-            watchlist={payload.watchlist}
-            decisionSheet={payload.decision_sheet}
-            activeEvidenceId={openEvidenceId}
-            divergenceFilter={divergenceFilter}
-            onOpenEvidence={openEvidence}
-          />
-        ) : (
-          <MissingSection label="Review queue" />
-        )}
-      </DashboardSection>
-
-      {payload.bracket_tree?.trees?.length ? (
-        <DashboardSection
-          roleTone="evidence"
-          kicker="Understand why"
-          title="Bracket Tree"
-          note="Each node is a game in the selected candidate path. Color shows confidence tier. Click or hover for context, then open the evidence drawer for the full matchup summary."
-        >
-          <BracketTree trees={payload.bracket_tree.trees} onOpenEvidence={openEvidence} />
-        </DashboardSection>
+      {view === "bracket" ? (
+        <div className="bb-layout">
+          <main>
+            <p className="bb-intro">
+              The bracket is filled with the model's picks. Click any game to see the evidence and
+              change the pick; games that depended on it refill with the best remaining choices.
+              Bold is the pick; purple marks your changes; an amber dot marks a close call.
+            </p>
+            <BracketBoard
+              model={model}
+              picks={active.solution.picks}
+              locks={active.locks}
+              startPicks={startPicks}
+              selected={selected}
+              onSelect={select}
+            />
+          </main>
+          <div className={panelOpen ? "bb-panel-wrap is-open" : "bb-panel-wrap"}>
+            <DecisionPanel
+              model={model}
+              teams={teams}
+              picks={active.solution.picks}
+              locks={active.locks}
+              score={active.solution.score}
+              bestPick={startPicks}
+              selected={selected}
+              notice={notice}
+              onSelect={select}
+              onPick={pick}
+              onClose={() => setPanelOpen(false)}
+            />
+          </div>
+        </div>
       ) : (
-        <MissingSection label="Bracket tree" />
+        <ModelViews builder={builder} model={model} teams={teams} />
       )}
-
-      <EvidencePanel
-        rows={payload.matchup_context ?? []}
-        watchlist={payload.watchlist}
-        openEvidenceId={openEvidenceId}
-        onClose={() => {
-          setOpenEvidenceId(null);
-          setDivergenceFilter(null);
-        }}
-      />
-
-      <CandidatePathsPanel candidates={payload.candidates} />
-
-      <DashboardSection
-        id="technical-appendix"
-        roleTone="reference"
-        kicker="Reference"
-        title="Technical appendix"
-        note="Decision sheet, play-in resolution, and candidate summaries for offline reference."
-      >
-        <div className="diagnostic-callout">
-          <strong>Need more diagnostics?</strong>
-          <p>
-            The technical dashboard keeps calibration, backtest, and model diagnostics separate from
-            the bracket workflow.
-          </p>
-          <p>
-            <a href="technical.html">Open technical dashboard</a>
-          </p>
-        </div>
-        <h3>Key decisions</h3>
-        <DecisionSheetTable rows={payload.decision_sheet} />
-        <h3>Play-in status</h3>
-        {payload.play_in_resolution && payload.play_in_resolution.length > 0 ? (
-          <PlayInStatusPanel rows={payload.play_in_resolution} />
-        ) : (
-          <MissingSection label="Play-in resolution" />
-        )}
-      </DashboardSection>
-    </main>
+    </div>
   );
 }

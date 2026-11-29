@@ -696,3 +696,24 @@ prepare_bracket_tree_fixture_candidates <- function(candidates) {
 
     candidates
 }
+
+#' Bracket-builder bundle from the checked-in dashboard fixture
+#'
+#' For tests about payload plumbing rather than the builder's contents, which
+#' have their own tests.
+#'
+#' @return The `builder` list from tests/fixtures/dashboard_payload_bracket.json.
+fixture_builder_bundle <- function() {
+    path <- testthat::test_path("..", "fixtures", "dashboard_payload_bracket.json")
+    jsonlite::fromJSON(path, simplifyVector = FALSE)$builder
+}
+
+#' Attach the fixture builder bundle to a list of candidates
+#'
+#' @param candidates Candidate bracket list.
+#'
+#' @return `candidates` with the `builder` attribute set.
+with_fixture_builder <- function(candidates) {
+    attr(candidates, "builder") <- fixture_builder_bundle()
+    candidates
+}

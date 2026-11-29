@@ -35,7 +35,7 @@ test.describe("frontend visual regression", () => {
     const stageDir = stageApp();
     await page.setViewportSize({ width: 1320, height: 960 });
     await page.goto(`file://${path.join(stageDir, "index.html")}`, { waitUntil: "domcontentloaded" });
-    await expect(page.getByRole("heading", { name: /bracket entry workspace/i })).toBeVisible();
+    await expect(page.locator(".bb-game").first()).toBeVisible();
     await waitForFonts(page);
     await expect(page).toHaveScreenshot("bracket-desktop.png", {
       maxDiffPixelRatio: 0.02,
@@ -46,7 +46,7 @@ test.describe("frontend visual regression", () => {
     const stageDir = stageApp();
     await page.setViewportSize({ width: 390, height: 900 });
     await page.goto(`file://${path.join(stageDir, "index.html")}`, { waitUntil: "domcontentloaded" });
-    await expect(page.getByRole("heading", { name: /bracket entry workspace/i })).toBeVisible();
+    await expect(page.locator(".bb-game").first()).toBeVisible();
     await waitForFonts(page);
     await expect(page).toHaveScreenshot("bracket-mobile.png", {
       maxDiffPixelRatio: 0.02,

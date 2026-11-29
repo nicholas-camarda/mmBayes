@@ -49,36 +49,26 @@ test_that("methods guide documents that betting work is parked off master", {
     repo_root <- normalizePath(file.path(testthat::test_path(), "..", ".."))
     methods_text <- paste(readLines(file.path(repo_root, "docs", "methods-and-interpretation.md"), warn = FALSE), collapse = "\n")
 
-    expect_match(methods_text, "betting-line experimentation is not part of the supported workflow")
-    expect_match(methods_text, "betting-lines-spike")
+    expect_match(methods_text, "Betting lines are not part of the winner model")
+    expect_match(methods_text, "issues/25")
 })
 
-test_that("README documents the dashboard regeneration workflow and command roles", {
+test_that("README documents the app, its commands and where outputs go", {
     repo_root <- normalizePath(file.path(testthat::test_path(), "..", ".."))
     readme_text <- paste(readLines(file.path(repo_root, "README.md"), warn = FALSE), collapse = "\n")
 
+    expect_match(readme_text, "nicholas-camarda\\.github\\.io/mmBayes/output/app/index\\.html")
+    expect_match(readme_text, "open `output/app/index\\.html` in a browser")
     expect_match(readme_text, "scripts/regenerate_and_sync_dashboards\\.R")
-    expect_match(readme_text, "Full pipeline: fit.*backtest.*simulate.*export")
-    expect_match(readme_text, "Lighter run: model fit.*candidates, no full backtest")
-    expect_match(readme_text, "configured runtime output directory")
-    expect_match(readme_text, "React dashboard app")
-    expect_no_match(readme_text, "Legacy HTML")
-    expect_no_match(readme_text, "legacy R-rendered")
-    expect_no_match(readme_text, "backward compatibility")
+    expect_match(readme_text, "scripts/run_simulation\\.R")
+    expect_match(readme_text, "runtime/output/app/")
+    expect_match(readme_text, "Selection Sunday runbook")
+    for (figure in regmatches(readme_text, gregexpr("docs/figures/[a-z-]+\\.png", readme_text))[[1]]) {
+        expect_true(file.exists(file.path(repo_root, figure)), info = figure)
+    }
+    expect_no_match(readme_text, "ensemble")
     expect_no_match(readme_text, "bracket_dashboard\\.html")
     expect_no_match(readme_text, "technical_dashboard\\.html")
-    expect_match(readme_text, "Decision Artifacts.*CSV")
-    expect_match(readme_text, "Summaries.*TXT")
-    expect_match(readme_text, "Runtime Artifacts")
-})
-
-test_that("README quick start explains the runtime output bundle and browser launch step", {
-    repo_root <- normalizePath(file.path(testthat::test_path(), "..", ".."))
-    readme_text <- paste(readLines(file.path(repo_root, "README.md"), warn = FALSE), collapse = "\n")
-
-    expect_match(readme_text, "Open `output/app/index\\.html` in your browser")
-    expect_match(readme_text, "dashboard loads the latest simulation payload automatically")
-    expect_match(readme_text, "dashboard-only iteration when models haven't changed")
 })
 
 test_that("methods guide documents operational entrypoint roles", {

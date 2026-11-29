@@ -1,0 +1,4 @@
+/* The bracket builder page styles itself in builder.css; this resets the page. */
+body {
+  margin: 0;
+}

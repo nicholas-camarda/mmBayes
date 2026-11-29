@@ -1,45 +1,58 @@
 # mmBayes
 
-Bayesian NCAA tournament bracket prediction and decision-support toolkit.
+Bayesian NCAA men's tournament predictions and a bracket builder for small office pools.
 
-Turns pre-tournament team data and historical game results into win probabilities, ranked bracket candidates, and an interactive dashboard for reviewing the hardest decisions before you lock in your entry.
+mmBayes rates every team from game results through Selection Sunday, turns the rating gap between two teams into a win probability with a Bayesian logistic model, and fills in the bracket with the highest expected pool score. For example, in 2026 it opened with Duke as champion at 95.5 expected points (of 192), and a second entry with Michigan for a second pool. You can click any game, see the evidence, change the pick, and the rest of the bracket refills around your choice.
 
----
+**[Open the 2026 bracket builder](https://nicholas-camarda.github.io/mmBayes/output/app/index.html)** · [Model diagnostics](https://nicholas-camarda.github.io/mmBayes/output/app/technical.html)
 
-## Preview
+![Bracket builder with the 2026 field](docs/figures/dashboard-bracket.png)
 
-**[Open the bracket dashboard](https://nicholas-camarda.github.io/mmBayes/output/app/index.html)**
-&nbsp;·&nbsp;
-**[Technical diagnostics](https://nicholas-camarda.github.io/mmBayes/output/app/technical.html)**
+## Using the app
 
-The dashboard answers three questions fast:
-1. What are Candidate 1 and Candidate 2?
-2. Which evidence drives the key decisions?
-3. Which matchups deserve another look before you trust the entries?
+- **Open it** from the link above (GitHub Pages serves the latest committed run), or open `output/app/index.html` in a browser from a clone. It needs no server or login and works offline.
+- **The bracket starts filled** with the model's picks. Bold is the pick; a percentage is that team's chance to win the game; an amber dot marks a close call (45–55%).
+- **Click a game** to see both teams' win chances with their uncertainty, each team's chances in later rounds, the rating gap the model uses, and context statistics. Each pick button shows what choosing it does to the bracket's expected points before you click.
+- **Change a pick** and only the games that depended on it refill with the best remaining choices; your changes are marked in purple. If a change makes an earlier pick of yours impossible, a note says which one was replaced. Undo and Reset are in the header.
+- **Add entry** creates another bracket whose champion no other entry uses, for another pool. Entries and changes are saved in your browser.
+- **Download picks** writes the current entry as a CSV, with the recommended championship tiebreaker.
+- **How the model sees it** shows the rating-to-probability curve against past tournaments, each team's chance of reaching each round, where the model disagrees with seeding, how hard each contender's road is, and how the entries differ from picking the favorite in every game.
 
----
+| Evidence for a game | After changing a pick | On a phone |
+|---|---|---|
+| ![Decision panel](docs/figures/dashboard-decision-panel.png) | ![Bracket after a change](docs/figures/dashboard-after-change.png) | ![Phone layout](docs/figures/dashboard-phone.png) |
 
-## Quick Start
+![Model views](docs/figures/dashboard-model-views.png)
+
+## How it works
+
+1. **Ratings through Selection Sunday.** Offense, defense, tempo, Barthag and wins above bubble are rebuilt from ESPN box scores of games played on or before Selection Sunday, so no tournament game leaks into a team's rating.
+2. **One game, one row.** Each past tournament game (2008–2025, no 2020) is one training row with a fixed, arbitrary side first; predictions are made symmetric, so swapping the teams gives the complementary probability.
+3. **Winner model.** A Bayesian logistic regression on the Barthag gap alone. It beat a full twelve-feature model, BART and seed-only baselines on held-out log loss over ten past tournaments.
+4. **Pool entries.** Each team's chance of winning each round is computed exactly from the posterior draws. A bracket's expected score is the sum of round points times the picked team's chance of winning that round; a dynamic program finds the best bracket for each champion. Entry 1 takes the best champion (a less common seed breaks near-ties); each later entry takes the best bracket with a different champion.
+5. **Tiebreaker.** A separate Bayesian model predicts the championship game's total points.
+
+The [methods guide](docs/methods-and-interpretation.md) has the details, the evidence for each choice, and how to read every chart.
+
+## Requirements and first run
+
+R with the packages in `DESCRIPTION` (including `rstanarm`, `dplyr`, `logger` and `withr`), and Node.js (CI uses version 24) to build the dashboard.
 
 ```sh
-# 1. Refresh canonical data
-Rscript scripts/update_data.R
+git clone https://github.com/nicholas-camarda/mmBayes.git
+cd mmBayes
+Rscript -e 'install.packages("pak"); pak::local_install_deps()'
+```
 
-# 2. Run the full pipeline (fit models, backtest, simulate, export)
+```sh
+cd frontend && npm ci && npm run build && cd ..
+```
+
+```sh
 Rscript scripts/run_simulation.R
 ```
 
-Open `output/app/index.html` in your browser. The dashboard loads the latest simulation payload automatically.
-
-For dashboard-only iteration when models haven't changed:
-
-```sh
-Rscript scripts/regenerate_and_sync_dashboards.R
-```
-
-Then review `bracket_decision_sheet.csv` in your runtime output directory — it ranks picks by leverage so you can focus on the highest-impact decisions first.
-
----
+The pipeline reads the canonical workbooks named in `config.yml` (kept in a synced Project Vault folder, not in the repository) and writes outputs to `runtime/output/`, including the dashboard app at `runtime/output/app/`.
 
 ## Selection Sunday runbook
 
@@ -54,171 +67,52 @@ Brackets lock before the first Round of 64 game (Thursday after Selection Sunday
     ```
 
     The refresh stops if the field does not have the year's size (76 from 2027) or a rating is missing.
-4. **Run the pipeline** and open the dashboard:
+4. **Run the pipeline** and open the app:
 
     ```sh
     Rscript scripts/run_simulation.R
     ```
 
 5. **After the Opening Round** (Wednesday night), rerun steps 3 and 4 so play-in winners are resolved from completed games.
-6. **Submit and record.** Enter the brackets and save what was entered as `submitted_entries.csv` (pool, entry, round, region, game, pick) in the dated release folder in the Project Vault.
+6. **Publish to GitHub Pages** by committing the synced `output/app/` folder to `master`.
+7. **Submit and record.** Enter the brackets and save what was entered as `submitted_entries.csv` (pool, entry, round, region, game, pick) in the dated release folder in the Project Vault.
 
 During the tournament, `Rscript scripts/update_data.R` adds completed games from the ESPN scoreboard; each game keeps its bracket slot however the feed is ordered.
-
----
-
-## Outputs
-
-All artifacts are written to your configured runtime output directory. The repository tracks the dashboard app under `output/app/` for GitHub Pages.
-
-### Dashboard
-
-| File | Description |
-|------|-------------|
-| [`output/app/index.html`](https://nicholas-camarda.github.io/mmBayes/output/app/index.html) | Bracket entry workspace |
-| [`output/app/technical.html`](https://nicholas-camarda.github.io/mmBayes/output/app/technical.html) | Compare boards, calibration, backtest, and ensemble diagnostics |
-
-### Decision Artifacts (CSV)
-
-| File | Description |
-|------|-------------|
-| `bracket_decision_sheet.csv` | Ranked picks by leverage — start here |
-| `bracket_matchup_context.csv` | Enriched matchup evidence |
-| `bracket_candidate_{id}.csv` | One CSV per bracket candidate |
-| `candidate_matchup_total_points.csv` | Matchup-level total-points support |
-| `championship_tiebreaker_summary.csv` | Championship tiebreaker summary |
-| `championship_tiebreaker_distribution.csv` | Full tiebreaker score distribution |
-
-### Summaries (TXT)
-
-| File | Description |
-|------|-------------|
-| `tournament_sim_candidate_brackets.txt` | All candidate brackets |
-| `tournament_sim_model_summary.txt` | Fitted model coefficients |
-| `tournament_sim_backtest_summary.txt` | Rolling backtest accuracy |
-| `bracket_candidates.txt` | Concise candidate listing |
-
-### Runtime Artifacts
-
-These are generated in the runtime output directory and git-ignored:
-`tournament_sim.rds`, `bracket_candidates.rds`, `model_cache/`, `model_quality/`, and run logs.
-
-### Directory Roots
-
-- Source: `~/Workspaces/mmbayes`
-- Runtime: `~/Workspaces/mmbayes/runtime`
-- Cloud data and published releases: `~/Library/CloudStorage/OneDrive-Personal/Project Vault/Personal Projects/mmbayes`
-
----
 
 ## Commands
 
 | Command | Purpose |
-|---------|---------|
-| `Rscript scripts/update_data.R` | Refresh canonical data from source |
-| `Rscript scripts/run_simulation.R` | Full pipeline: fit → backtest → simulate → export |
-| `Rscript scripts/regenerate_and_sync_dashboards.R` | Rebuild dashboard from cached results (no model refit) |
-| `Rscript scripts/run_bracket_candidates.R` | Lighter run: model fit + candidates, no full backtest |
-| `Rscript scripts/data_quality_check.R` | Validate input data |
-| `Rscript scripts/publish_release.R` | Copy deliverables to dated release folder |
-| `Rscript tests/testthat.R` | Run all R package tests |
+|---|---|
+| `Rscript scripts/update_data.R` | Refresh ratings, the tournament field and results |
+| `Rscript scripts/run_simulation.R` | Full pipeline: fit, backtest, choose entries, export, sync the app |
+| `Rscript scripts/regenerate_and_sync_dashboards.R` | Rebuild the app from the saved run without refitting |
+| `Rscript scripts/run_bracket_candidates.R` | Refit and choose entries without the full backtest |
+| `Rscript scripts/evaluate_model_selection.R` | Forward-in-time comparison of winner models |
+| `Rscript scripts/backtest_pool_entries.R` | Score past entries against actual results |
+| `Rscript scripts/publish_release.R` | Copy deliverables to a dated release folder |
 
----
+Outputs in `runtime/output/` include `bracket_candidate_{id}.csv` (one per entry), `bracket_decision_sheet.csv`, the championship tiebreaker summaries, `model_selection/` and `pool_entries_backtest/`.
 
-## How It Works
+## Limits
 
-The pipeline runs in six steps:
+The model sees only team-strength ratings: injuries, suspensions and late news after Selection Sunday are not in it (betting lines may add that; see [#25](https://github.com/nicholas-camarda/mmBayes/issues/25)). Expected score is the right target for small pools; for large pools where only first place pays, the target would be the chance of winning the pool, which is not modeled. One tournament's bracket score varies by about 20 points from luck alone, so a single year says little about the method.
 
-1. Load `config.yml` and read team features plus historical results from the configured data workbook paths
-2. Build ordered matchup-level training rows from historical tournament games
-3. Fit Stan GLM and BART component winner models
-4. Learn the constrained logit-scale ensemble combiner from rolling held-out predictions
-5. Simulate the current bracket forward round by round using posterior draws
-6. Export dashboards, the decision sheet, and candidate bracket files
+## Development
 
-The primary bracket picker estimates game-by-game win probabilities by combining Stan GLM and BART component probabilities on the logit scale. Posterior draws surface those probabilities as ranked picks, uncertainty intervals, and alternate bracket paths, so the dashboard shows where the bracket is settled and where it is still sensitive to unresolved play-in games.
-
-Data sources:
-
-- Canonical team-features workbook in the configured synced project home - Bart Torvik pre-tournament season metrics and tournament-field construction
-- Canonical game-results workbook in the configured synced project home - historical tournament game results plus current-year monitoring rows
-
-Current-year monitoring rows are not used to retrain the bracket model or alter the pre-tournament matchup features. They exist so the live performance panels can report how the model is doing as the tournament unfolds.
-
-The default configuration requests the eight most recent completed tournaments and skips 2020. The dashboard reports the effective historical seasons actually available in the canonical workbooks; the current 2026 data state uses seven completed seasons, 2018, 2019, and 2021-2025.
-
----
-
-## Model Details
-
-### Winner Model
-
-The supported winner workflow is an ensemble bracket picker:
-
-- `stan_glm` supplies a Bayesian logistic-regression component with explicit priors
-- `bart` supplies a Bayesian additive-regression-tree component
-- the primary bracket probabilities combine the two on the logit scale with learned constrained weights
-
-There is no neural-network engine in this repo today.
-
-`interaction_terms` are a `stan_glm`-only formula option in this repo. BART component fits use the same base predictors but omit explicit interaction terms by design, because BART learns interaction structure implicitly through tree splits.
-
-The ensemble combiner has the form:
-
-$$
-\Pr(\text{team A wins}) = \text{logit}^{-1}(\delta + w \cdot \text{logit}(p_{\text{Stan}}) + (1-w) \cdot \text{logit}(p_{\text{BART}}))
-$$
-
-where `0 <= w <= 1`. The primary ensemble fit runs rolling real-data validation before fitting the current tournament model; if the learned ensemble fails the configured bracket-score and calibration guardrails, the production ensemble run stops.
-
-A Bayesian logistic regression with a logit link:
-
-$$
-\Pr(\text{team A wins}) = \text{logit}^{-1}(\alpha + \beta_{round} + \beta_{same\_conf} + \beta_{seed} + \beta_{barthag} + \cdots)
-$$
-
-Matchup predictors (differences between the two teams):
-
-| Predictor | Description |
-|-----------|-------------|
-| `round` | Tournament round |
-| `same_conf` | Conference matchup indicator |
-| `seed_diff` | Seed difference |
-| `barthag_logit_diff` | Logit-transformed Barthag rating difference |
-| `AdjOE_diff` | Adjusted offensive efficiency difference |
-| `AdjDE_diff` | Adjusted defensive efficiency difference |
-| `WAB_diff` | Wins Above Bubble difference |
-| `TOR_diff` / `TORD_diff` | Turnover rate (off / def) difference |
-| `ORB_diff` / `DRB_diff` | Rebounding rate (off / def) difference |
-| `3P%_diff` / `3P%D_diff` | Three-point shooting / defense difference |
-| `Adj T._diff` | Adjusted tempo difference |
-
-The seed and efficiency terms (`seed_diff`, `barthag_logit_diff`, `AdjOE_diff`, `AdjDE_diff`, `WAB_diff`) tend to carry the most posterior weight in the core model. Historical games are expanded into forward and reversed ordered matchup rows for prediction, so coefficient summaries are predictive diagnostics rather than independent scientific effects.
-
-### Tiebreaker Model
-
-A separate total-points model estimates championship points, powering the tiebreaker outputs in the dashboard. It stays betting-free in the core pipeline.
-
----
-
-## Repository Layout
-
-```
-mmBayes/
-├── R/                  # Active package runtime
-├── scripts/            # Command-line entry points
-├── tests/              # Automated tests and fixtures
-├── data/               # Checked-in reference inputs; live canonical data live in the configured synced project home
-├── output/             # Checked-in React dashboard app; active runs use the configured runtime output directory
-├── docs/               # Methods guide and reference material
-├── archive/            # Historical material no longer in the active workflow
-└── config.yml          # Pipeline configuration
+```sh
+Rscript tests/testthat.R
 ```
 
-Local runtime artifacts such as transient logs and scratch caches live under the configured runtime output directory. The canonical data live under the configured synced project home, and published release bundles are written there as dated releases.
+```sh
+cd frontend && npm test && npm run lint && npm run typecheck
+```
 
----
+```sh
+npm test
+```
 
-## Documentation
+The R and frontend suites run on synthetic fixtures in GitHub Actions; the last command runs the Playwright interaction tests. See the [frontend architecture note](docs/dashboard-frontend-architecture.md) and [runtime roots](docs/runtime-roots.md).
 
-- [Methods and Interpretation Guide](docs/methods-and-interpretation.md) - data sources, feature engineering, Bayesian likelihoods and priors, posterior summaries, bracket decision logic
+## License
+
+MIT. Questions and issues: [GitHub issues](https://github.com/nicholas-camarda/mmBayes/issues).
