@@ -22,7 +22,7 @@
 - [Model Views](#model-views)
 - [Results View](#results-view)
 - [Diagnostics Page](#diagnostics-page)
-- [How Bracket Probability Is Scored](#how-bracket-probability-is-scored)
+- [Mean Picked-Game Probability](#mean-picked-game-probability)
 - [Decision Sheet Logic](#decision-sheet-logic)
 - [Output Files and What They Mean](#output-files-and-what-they-mean)
 - [Practical Reading Guide](#practical-reading-guide)
@@ -41,7 +41,8 @@ This document describes the active `mmBayes` runtime as implemented in:
 - `R/simulation_functions.R` (bracket structure)
 - `R/pool_entries.R` (expected-score entries)
 - `R/bracket_builder.R` and `frontend/src/lib/bracketModel.ts` (the interactive bracket builder)
-- `R/utils.R`, `R/model_quality.R`, `R/dashboard_payloads.R` (outputs)
+- `R/decision_sheet.R`, `R/outputs.R`, `R/model_quality.R`, `R/dashboard_payloads.R` (outputs and dashboard payloads)
+- `R/betting_lines.R` (historical betting lines, used only in evaluation)
 
 It is meant to answer five questions clearly:
 
@@ -49,7 +50,7 @@ It is meant to answer five questions clearly:
 2. how raw scraped data are turned into modeling tables
 3. what the Bayesian models actually are, including priors and notation
 4. how posterior draws become pool entries and exported files
-5. how to read the bracket builder and its model views
+5. how to read the bracket builder, its model views and results view, and the diagnostics page
 
 ## Decisions
 
@@ -64,9 +65,10 @@ The choices below were made on the linked issues, with the evidence recorded the
 | Live results | Each live game takes its bracket slot from seeds, the year's pairing and the play-in slots, not finish order | Every 2024-2026 main-bracket game lands in its canonical slot | [#26](https://github.com/nicholas-camarda/mmBayes/issues/26) |
 | 2027 field | 76 teams and twelve Opening Round games from 2027; every year's field read from the Sports-Reference bracket | The roster parser matches the stored field for 2008-2026 and a Selection-week page | [#15](https://github.com/nicholas-camarda/mmBayes/issues/15) |
 | Pool entries | Maximize expected score; entry 1 takes the best champion (a higher seed number breaks near-ties within 1 point); each later entry has a different champion | Ten-year backtest: entry 1 averaged 86.6 points, the favorite-in-every-game bracket 85.6 | [#13](https://github.com/nicholas-camarda/mmBayes/issues/13) |
-| Dashboard | A bracket builder that opens filled with the model's picks and refills after any change, plus model views | Chosen from three rendered options | [#14](https://github.com/nicholas-camarda/mmBayes/issues/14), [#18](https://github.com/nicholas-camarda/mmBayes/issues/18) |
+| Dashboard | A bracket builder that opens filled with the model's picks and refills after any change, with model views and, once games are played, a results view; a separate diagnostics page holds the model comparison, calibration and backtest | Design chosen from three rendered options | [#14](https://github.com/nicholas-camarda/mmBayes/issues/14), [#18](https://github.com/nicholas-camarda/mmBayes/issues/18) |
 | Tiebreaker | Keep the total-points model | Held-out error 13.1 points per game against 13.3 for a four-term baseline | [#15](https://github.com/nicholas-camarda/mmBayes/issues/15) |
-| Betting lines | Not yet in the model; free historical lines cover 2008-2026 and the evaluation design is agreed | Pending | [#25](https://github.com/nicholas-camarda/mmBayes/issues/25) |
+| Betting lines | Not used: a first-game market adjustment added nothing measurable to Barthag | Held-out log loss change -0.0011 (SE 0.0032), better in 5 of 10 tournaments; the market alone matched Barthag on first-round games | [#25](https://github.com/nicholas-camarda/mmBayes/issues/25) |
+| Ratings method | Unchanged: a preseason prior, recency weighting and a blowout cap were each tested and none met the adoption rule (better by more than 2 SE) | Best: prior weighted as 6 games, -0.0023 (SE 0.0040), better in 3 of 10 | [#24](https://github.com/nicholas-camarda/mmBayes/issues/24) |
 
 ## Operational Entrypoints
 
@@ -92,17 +94,17 @@ At a high level, the workflow is:
 7. draw posterior predictions for each matchup in the current bracket
 8. simulate the bracket forward round by round
 9. choose and export pool entries plus review artifacts
-10. score any completed current-year games for live monitoring only, without feeding those outcomes back into model fitting or bracket generation
+10. attach completed current-year games to the dashboard for the [Results View](#results-view), without feeding them back into model fitting or bracket generation
 
 The project is matchup-based. It does not fit a team-level "who wins the title?" target directly. Instead, it estimates game-level probabilities and then propagates them through the bracket.
 
 The core winner model and championship total-points model do not use betting inputs.
-Current-year monitoring outcomes are deliberately separated from prediction-time inputs: only First Four results affect bracket-path resolution, while completed Round of 64+ games are used for live evaluation and commentary only.
+Completed current-year games are kept apart from prediction-time inputs: only First Four results affect bracket-path resolution, while completed Round of 64+ games are used only to score entries and check this year's probabilities in the Results View.
 Runtime artifacts that are not explicitly listed by `release_deliverable_manifest()` are scratch outputs rather than part of the release contract.
 
 ## Betting Status
 
-Betting lines are not part of the winner model. Free historical closing lines covering every tournament from 2008 to 2026 have been matched to the results, and the evaluation design is agreed on [#25](https://github.com/nicholas-camarda/mmBayes/issues/25): each team gets an adjustment from its first-round line, carried into later rounds, and the market input is kept only if it improves held-out log loss over the same holdouts as the winner model.
+Betting lines are not part of the winner model. Free historical lines cover every tournament from 2008 to 2026, and the agreed test on [#25](https://github.com/nicholas-camarda/mmBayes/issues/25) (each team adjusted by its first-game line, carried into later rounds) did not improve held-out log loss over Barthag alone. `scripts/evaluate_betting_lines.R` reruns the test; see [Model Comparison and Verification](#model-comparison-and-verification).
 
 ## Source Data
 
@@ -829,11 +831,9 @@ The rolling backtest refits the production model for each past tournament on ear
 
 How to read it: look at the spread across years as much as the mean. One tournament's bracket score moves by about 20 points from luck alone, so a single bad year is not evidence that the model got worse.
 
-## How Bracket Probability Is Scored
+## Mean Picked-Game Probability
 
-### Chosen-game probability
-
-For a completed candidate bracket, each picked game contributes:
+For an entry, each picked game contributes the model's chance that the picked team wins that game:
 
 $$
 q_j =
@@ -843,27 +843,7 @@ q_j =
 \end{cases}
 $$
 
-### Bracket log probability
-
-The code then computes:
-
-$$
-\text{bracketLogProb} = \sum_j \log(q_j)
-$$
-
-This is a log probability, not a log-odds.
-
-You should generally expect this value to be negative, because it is the sum of logs of probabilities between 0 and 1. Each additional game multiplies another probability into the bracket path, so the total usually moves farther below zero as the bracket gets longer.
-
-Higher $\text{bracketLogProb}$ values are better. Because each $q_j$ is a probability between 0 and 1, each $\log(q_j)$ term is typically zero or negative, so the total is usually a negative number. Less negative means the bracket is more probable under the model.
-
-The main use of this value is comparison between brackets, not standalone interpretation. For example, a bracket with $\text{bracketLogProb} = -10$ is more probable than one with $-12$, and the difference of 2 log units means about $\mathrm{e}^2$ times higher probability under the model.
-
-The relevant forms are:
-
-- $\text{logit}(p) = \log\!\bigl(p / (1 - p)\bigr)$, the log-odds transform for one event
-- $\log(p)$, the log of a probability
-- $\text{bracketLogProb} = \sum_j \log(q_j)$, the log of the implied probability of the entire chosen bracket path under the model
+`bracket_candidates.txt` reports the mean of $q_j$ over an entry's picks. It describes how often and how strongly the entry backs favorites, not how many points it will score: an entry that takes a slight underdog likelier to win later rounds can have a lower mean and a higher expected score. Worked example: an entry whose 63 picks average 0.74 picks a team the model gives about a 74% chance in a typical game.
 
 ## Decision Sheet Logic
 
@@ -1015,7 +995,7 @@ The current system does not do all possible things:
 - it is not hierarchical by team, conference, or season
 - it does not explicitly model dependence across games beyond bracket path conditioning
 - it does not optimize against a specific pool's opponent behavior
-- it does not use market prices, injuries, or late-breaking news
+- it does not use injuries or late-breaking news; market prices were tested and added nothing measurable (#25)
 - it does not fit a joint winner-plus-score model
 
 What it does do is keep the end-to-end chain auditable:
@@ -1049,7 +1029,6 @@ How to read them: prefer the model with the lower mean held-out log loss, look a
 - `credible interval`: an interval summarizing posterior uncertainty
 - `posterior_epred`: posterior draws of expected outcome probabilities
 - `posterior_predict`: posterior predictive draws of realized outcomes
-- `bracket_log_prob`: sum of log picked-game probabilities across one bracket path
 
 ## Best Current Reading Order
 
@@ -1064,4 +1043,6 @@ If you are trying to understand a run from raw data to final outputs, read in th
 7. Pool Entries
 8. Bracket Builder
 9. Model Views
-10. Decision Sheet Logic
+10. Results View
+11. Diagnostics Page
+12. Decision Sheet Logic
