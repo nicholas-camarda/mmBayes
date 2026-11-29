@@ -258,10 +258,16 @@ build_espn_team_games <- function(team_box, schedule, min_games = 15L) {
 #' @param weights Observation weights.
 #' @param same_effect Whether `first` and `second` share one effect vector
 #'   (used for tempo, where both teams contribute the same way).
+#' @param prior_a,prior_b Optional prior values of `mu + a` and `mu + b` for
+#'   each team (NA for no prior), added as pseudo-observations against an
+#'   average opponent at a neutral site.
+#' @param prior_weight Weight of each pseudo-observation (in the same units as
+#'   `weights`).
 #'
 #' @return A list with `mu`, `a`, `b` and `h`.
 #' @keywords internal
-fit_additive_team_effects <- function(y, first, second, n_teams, location = NULL, weights = rep(1, length(y)), same_effect = FALSE) {
+fit_additive_team_effects <- function(y, first, second, n_teams, location = NULL, weights = rep(1, length(y)), same_effect = FALSE,
+                                      prior_a = NULL, prior_b = NULL, prior_weight = 0) {
     n <- length(y)
     a_block <- matrix(0, n, n_teams)
     a_block[cbind(seq_len(n), first)] <- 1
@@ -275,6 +281,23 @@ fit_additive_team_effects <- function(y, first, second, n_teams, location = NULL
     }
     if (!is.null(location)) {
         design <- cbind(design, location)
+    }
+    if (prior_weight > 0 && !same_effect) {
+        # Each prior is one row: y = mu + a_i (or mu + b_i), opponent average, neutral site.
+        prior_rows <- function(values, offset) {
+            teams <- which(!is.na(values))
+            rows <- matrix(0, length(teams), ncol(design))
+            rows[, 1] <- 1
+            for (k in seq_along(teams)) {
+                if (teams[[k]] > 1L) rows[k, offset + teams[[k]] - 1L] <- 1
+            }
+            list(design = rows, y = values[teams])
+        }
+        pa <- prior_rows(prior_a %||% rep(NA_real_, n_teams), 1L)
+        pb <- prior_rows(prior_b %||% rep(NA_real_, n_teams), n_teams)
+        design <- rbind(design, pa$design, pb$design)
+        y <- c(y, pa$y, pb$y)
+        weights <- c(weights, rep(prior_weight, length(pa$y) + length(pb$y)))
     }
 
     fit <- stats::lm.wfit(design, y, weights)
@@ -310,12 +333,23 @@ fit_additive_team_effects <- function(y, first, second, n_teams, location = NULL
 #' @param conference_names Lookup with `conference_id` and `Conf`.
 #' @param bubble_rank Barthag rank of the reference "bubble" team for WAB.
 #' @param pythag_exponent Exponent for Barthag and game win probabilities.
+#' @param half_life_days Recency half-life in days: a game this many days
+#'   before the cutoff counts half as much (`Inf`, the default, weights every
+#'   game equally).
+#' @param margin_cap Largest scoring margin, in points per 100 possessions,
+#'   that a game contributes; larger margins are shrunk to the cap
+#'   symmetrically around the game's average efficiency (`Inf` = no cap).
+#' @param prior Optional tibble with `espn_team_id`, `prior_oe` and `prior_de`
+#'   (for example last season's ratings regressed toward the mean).
+#' @param prior_games Weight of each team's prior in games (one game = that
+#'   season's average possessions per game); 0 means no prior.
 #'
 #' @return A tibble with one row per Division I team: `espn_team_id`, `Team`,
 #'   `Conf`, `G`, `ratings_cutoff`, `Barthag`, `AdjOE`, `AdjDE`, `WAB`, `TOR`,
 #'   `TORD`, `ORB`, `DRB`, `3P%`, `3P%D`, `Adj T.`.
 #' @keywords internal
-compute_team_ratings <- function(games, cutoff_date, conference_names = NULL, bubble_rank = 45L, pythag_exponent = 11.5) {
+compute_team_ratings <- function(games, cutoff_date, conference_names = NULL, bubble_rank = 45L, pythag_exponent = 11.5,
+                                 half_life_days = Inf, margin_cap = Inf, prior = NULL, prior_games = 0) {
     cutoff_date <- as.Date(cutoff_date)
     window <- games %>% dplyr::filter(game_date <= cutoff_date)
     if (nrow(window) == 0) {
@@ -336,13 +370,27 @@ compute_team_ratings <- function(games, cutoff_date, conference_names = NULL, bu
             opp_index = match(opponent_team_id, team_ids)
         )
 
+    # Efficiency per game, with margins beyond the cap shrunk symmetrically.
+    average_eff <- 50 * (window$team_score + window$opponent_team_score) / window$poss
+    margin <- 100 * (window$team_score - window$opponent_team_score) / window$poss
+    capped_margin <- pmax(pmin(margin, margin_cap), -margin_cap)
+    days_before <- as.numeric(cutoff_date - window$game_date)
+    recency <- if (is.finite(half_life_days)) 0.5^(days_before / half_life_days) else 1
+    prior_oe <- prior_de <- NULL
+    if (!is.null(prior) && prior_games > 0) {
+        prior_oe <- prior$prior_oe[match(team_ids, prior$espn_team_id)]
+        prior_de <- prior$prior_de[match(team_ids, prior$espn_team_id)]
+    }
     efficiency <- fit_additive_team_effects(
-        y = 100 * window$team_score / window$poss,
+        y = average_eff + capped_margin / 2,
         first = window$team_index,
         second = window$opp_index,
         n_teams = n_teams,
         location = window$location,
-        weights = window$poss
+        weights = window$poss * recency,
+        prior_a = prior_oe,
+        prior_b = prior_de,
+        prior_weight = prior_games * mean(window$poss)
     )
 
     one_row_per_game <- window %>% dplyr::filter(team_id < opponent_team_id)

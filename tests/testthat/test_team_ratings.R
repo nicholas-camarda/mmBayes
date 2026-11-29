@@ -206,3 +206,75 @@ test_that("WAB needs at least as many rated teams as the bubble rank", {
     games <- build_espn_team_games(season$team_box, season$schedule, min_games = 5L)
     expect_error(compute_team_ratings(games, as.Date("2025-05-01"), bubble_rank = 45L), "cannot use rank 45")
 })
+
+#' Add points to one team's score in selected games (both rows of each game)
+#'
+#' @param games Team-game rows from [build_espn_team_games()].
+#' @param team ESPN team id.
+#' @param game_ids Games to change.
+#' @param points Points to add to that team's score.
+#'
+#' @return `games` with the scores changed.
+boost_team_scores <- function(games, team, game_ids, points) {
+    games %>%
+        dplyr::mutate(
+            team_score = team_score + ifelse(team_id == team & game_id %in% game_ids, points, 0),
+            opponent_team_score = opponent_team_score + ifelse(opponent_team_id == team & game_id %in% game_ids, points, 0)
+        )
+}
+
+test_that("the default ratings options leave ratings unchanged", {
+    season <- make_synthetic_espn_season()
+    games <- build_espn_team_games(season$team_box, season$schedule, min_games = 5L)
+    cutoff <- as.Date("2025-05-01")
+    base <- compute_team_ratings(games, cutoff, bubble_rank = 6L)
+    explicit <- compute_team_ratings(games, cutoff, bubble_rank = 6L, half_life_days = Inf, margin_cap = Inf, prior = NULL, prior_games = 0)
+    expect_identical(base, explicit)
+})
+
+test_that("recency weighting counts a team's late form more", {
+    season <- make_synthetic_espn_season()
+    games <- build_espn_team_games(season$team_box, season$schedule, min_games = 5L)
+    team <- season$team_ids[[1]]
+    late <- games %>% dplyr::filter(team_id == team) %>% dplyr::slice_max(game_date, n = 3) %>% dplyr::pull(game_id)
+    games <- boost_team_scores(games, team, late, 12)
+    cutoff <- max(games$game_date)
+    oe <- function(...) {
+        r <- compute_team_ratings(games, cutoff, bubble_rank = 6L, ...)
+        r$AdjOE[r$espn_team_id == team]
+    }
+    expect_gt(oe(half_life_days = 30), oe())
+})
+
+test_that("a margin cap limits what one blowout adds", {
+    season <- make_synthetic_espn_season()
+    games <- build_espn_team_games(season$team_box, season$schedule, min_games = 5L)
+    team <- season$team_ids[[1]]
+    one_game <- games %>% dplyr::filter(team_id == team) %>% dplyr::slice_min(game_date, n = 1) %>% dplyr::pull(game_id)
+    blowout <- boost_team_scores(games, team, one_game, 60)
+    cutoff <- as.Date("2025-05-01")
+    margin_of <- function(g, ...) {
+        r <- compute_team_ratings(g, cutoff, bubble_rank = 6L, ...)
+        r$AdjOE[r$espn_team_id == team] - r$AdjDE[r$espn_team_id == team]
+    }
+    truth <- margin_of(games)
+    expect_lt(margin_of(blowout, margin_cap = 20) - truth, margin_of(blowout) - truth)
+    # A cap wider than every margin changes nothing.
+    expect_equal(margin_of(games, margin_cap = 1000), truth, tolerance = 1e-8)
+})
+
+test_that("a preseason prior pulls ratings toward it, less as its weight falls", {
+    season <- make_synthetic_espn_season()
+    games <- build_espn_team_games(season$team_box, season$schedule, min_games = 5L)
+    cutoff <- as.Date("2025-05-01")
+    base <- compute_team_ratings(games, cutoff, bubble_rank = 6L)
+    prior <- tibble::tibble(espn_team_id = base$espn_team_id, prior_oe = base$AdjOE + 8, prior_de = base$AdjDE - 8)
+    shift <- function(g) {
+        r <- compute_team_ratings(games, cutoff, bubble_rank = 6L, prior = prior, prior_games = g)
+        mean(r$AdjOE[match(base$espn_team_id, r$espn_team_id)] - base$AdjOE)
+    }
+    expect_equal(shift(0), 0, tolerance = 1e-10)
+    expect_gt(shift(3), 0)
+    expect_gt(shift(6), shift(3))
+    expect_lt(shift(6), 8)
+})
