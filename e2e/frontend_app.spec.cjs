@@ -180,6 +180,9 @@ test.describe("static frontend dashboards", () => {
     await expectSvgHasVisibleContent(page.getByRole("img", { name: /Win chance by rating gap/ }));
     await expectSvgHasVisibleContent(page.getByRole("img", { name: /Model Sweet 16 chance/ }));
     await expect(page.locator(".bb-heat tbody tr")).toHaveCount(24);
+    // The two road charts share one legend naming every team they draw.
+    const road = page.locator("section", { has: page.locator("#road") });
+    await expect(road.getByRole("list", { name: "Teams in both charts" }).locator("li")).toHaveCount(4);
   });
 
   test("results tab stays hidden before tip-off", async ({ page }) => {

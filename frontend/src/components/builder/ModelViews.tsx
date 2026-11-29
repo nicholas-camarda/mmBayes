@@ -284,7 +284,7 @@ function RoadDifficulty({
     const W = 300,
       H = 220,
       L = 38,
-      R = 72,
+      R = 84,
       T = 10,
       B = 24;
     const rounds = MAIN_ROUNDS.slice(from);
@@ -293,8 +293,11 @@ function RoadDifficulty({
     const ends = paths
       .map((p) => ({ team: p.team, y: ys(p.rows[p.rows.length - 1][key]) }))
       .sort((a, b) => a.y - b.y);
+    // Spread end labels at least 13px apart, then keep them inside the plot.
     for (let i = 1; i < ends.length; i++)
-      if (ends[i].y - ends[i - 1].y < 12) ends[i].y = ends[i - 1].y + 12;
+      if (ends[i].y - ends[i - 1].y < 13) ends[i].y = ends[i - 1].y + 13;
+    const overflow = ends[ends.length - 1].y - (H - B);
+    if (overflow > 0) for (const e of ends) e.y -= overflow;
     const labelY = Object.fromEntries(ends.map((e) => [e.team, e.y]));
     return (
       <figure className="bb-mini">
@@ -328,9 +331,26 @@ function RoadDifficulty({
                     <title>{`${p.team}, ${row.round}: ${fmt(row[key])}`}</title>
                   </circle>
                 ))}
-                <text x={pts[pts.length - 1][0] + 8} y={labelY[p.team] + 4} className="bb-label">
-                  {p.team}
-                </text>
+                {(() => {
+                  const [lastX, lastY] = pts[pts.length - 1];
+                  const ly = labelY[p.team];
+                  return (
+                    <g>
+                      {/* A thin grey leader (not a data line) when the label had to move. */}
+                      {Math.abs(ly - lastY) > 2 && (
+                        <polyline
+                          points={`${lastX + 6},${lastY} ${lastX + 9},${lastY} ${lastX + 12},${ly}`}
+                          fill="none"
+                          className="bb-leader"
+                        />
+                      )}
+                      <circle cx={lastX + 17} cy={ly} r={3.5} fill={SERIES[j]} />
+                      <text x={lastX + 24} y={ly + 4} className="bb-label">
+                        {p.team}
+                      </text>
+                    </g>
+                  );
+                })()}
               </g>
             );
           })}
@@ -357,6 +377,21 @@ function RoadDifficulty({
           1,
         )}
       </div>
+      <ul className="bb-legend" aria-label="Teams in both charts">
+        {contenders.map((team, j) => (
+          <li key={team}>
+            <svg width="26" height="12" aria-hidden="true">
+              <line x1="1" x2="25" y1="6" y2="6" stroke={SERIES[j]} strokeWidth="2" />
+              <circle cx="13" cy="6" r="4" fill={SERIES[j]} className="bb-ring" />
+            </svg>
+            {team}{" "}
+            <span className="bb-legend-meta">
+              {teams[team].seed} seed, {teams[team].region} ·{" "}
+              {pct(winChance(model, team, "Championship"))} title
+            </span>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
