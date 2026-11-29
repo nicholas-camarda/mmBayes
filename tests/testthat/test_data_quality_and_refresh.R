@@ -817,7 +817,8 @@ test_that("update_tournament_data still fails on required source errors", {
 
 test_that("Selection Sunday table covers every supported year and only lists Sundays", {
     dates <- selection_sunday_dates()
-    expected_years <- as.character(setdiff(2008:2027, 2020))
+    # 2007 is only used as the prior season for 2008 ratings (#24).
+    expected_years <- as.character(setdiff(2007:2027, 2020))
 
     expect_setequal(dates$Year, expected_years)
     expect_false(anyNA(dates$selection_sunday))
