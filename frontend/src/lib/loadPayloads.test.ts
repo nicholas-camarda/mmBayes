@@ -18,7 +18,7 @@ describe("payload loading", () => {
     window.__MMBAYES_PAYLOADS__ = { bracket: bracketFixture, technical: technicalFixture };
     const payload = await loadBracketPayload();
     expect(payload.dashboard).toBe("bracket");
-    expect(payload.candidates.length).toBeGreaterThan(0);
+    expect(payload.builder.entries.length).toBeGreaterThan(0);
   });
 
   it("loads the technical payload from the injected window global", async () => {

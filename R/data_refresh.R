@@ -1183,20 +1183,6 @@ tournament_scoreboard_dates <- function(bracket_year, today = Sys.Date()) {
     )
 }
 
-#' Return candidate ESPN scoreboard dates for First Four fallback
-#'
-#' @param bracket_year The active bracket year.
-#'
-#' @return A character vector of `YYYYMMDD` date keys covering the First Four
-#'   window.
-#' @keywords internal
-first_four_scoreboard_dates <- function(bracket_year) {
-    c(
-        sprintf("%s0317", bracket_year),
-        sprintf("%s0318", bracket_year)
-    )
-}
-
 #' Extract a round label from ESPN tournament metadata
 #'
 #' @param headline The competition headline.
@@ -1460,26 +1446,6 @@ scrape_espn_tournament_results <- function(bracket_year, team_features, date_val
         )
 }
 
-#' Scrape completed First Four results from the ESPN scoreboard API
-#'
-#' @param bracket_year The active bracket year.
-#' @param team_features A canonical team feature table used to recover bracket
-#'   regions and seeds.
-#' @param date_values Optional character vector of scoreboard dates in
-#'   `YYYYMMDD` format.
-#'
-#' @return A canonical game-results table containing any completed First Four
-#'   games exposed by ESPN.
-#' @keywords internal
-scrape_espn_first_four_results <- function(bracket_year, team_features, date_values = first_four_scoreboard_dates(bracket_year)) {
-    scrape_espn_tournament_results(
-        bracket_year = bracket_year,
-        team_features = team_features,
-        date_values = date_values,
-        round_filter = "First Four"
-    )
-}
-
 #' Fill missing current-year tournament rows with fallback results
 #'
 #' @param game_results A canonical game-results table.
@@ -1699,27 +1665,6 @@ merge_current_year_tournament_results <- function(game_results, team_features, b
         dplyr::filter(Year != bracket_year)
 
     dplyr::bind_rows(historical_results, merged_current)
-}
-
-#' Fill missing current-year First Four rows with fallback results
-#'
-#' @param game_results A canonical game-results table.
-#' @param team_features A canonical team feature table.
-#' @param bracket_year The active bracket year.
-#' @param fallback_results Optional canonical First Four result rows to merge in
-#'   place of a live fallback scrape.
-#'
-#' @return The game-results table with missing current-year First Four slots
-#'   filled when fallback results are available.
-#' @keywords internal
-fill_current_year_first_four_results <- function(game_results, team_features, bracket_year, fallback_results = NULL) {
-    merge_current_year_tournament_results(
-        game_results = game_results,
-        team_features = team_features,
-        bracket_year = bracket_year,
-        fallback_results = fallback_results,
-        round_filter = "First Four"
-    )
 }
 
 #' Refresh canonical tournament data files

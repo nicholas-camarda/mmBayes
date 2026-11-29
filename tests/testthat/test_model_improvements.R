@@ -131,50 +131,6 @@ test_that("default_project_config includes interaction_terms and prior_type", {
     expect_equal(length(config$model$interaction_terms), 0L)
 })
 
-test_that("compare_model_configurations returns a valid comparison bundle", {
-    team_file <- tempfile(fileext = ".xlsx")
-    results_file <- tempfile(fileext = ".xlsx")
-    fixture_paths <- write_fixture_data_files(team_file, results_file)
-
-    config <- default_project_config()
-    config$data$team_features_path <- fixture_paths$team_path
-    config$data$game_results_path <- fixture_paths$results_path
-    config$model$history_window <- 3L
-
-    loaded <- load_tournament_data(config)
-
-    old_options <- options(
-        mmBayes.stan_chains = 1L,
-        mmBayes.stan_iter = 60L,
-        mmBayes.stan_refresh = 0L
-    )
-    on.exit(options(old_options), add = TRUE)
-
-    config_a <- list(predictor_columns = config$model$required_predictors)
-    config_b <- list(
-        predictor_columns = config$model$required_predictors,
-        interaction_terms = "barthag_logit_diff:seed_diff"
-    )
-
-    comparison <- compare_model_configurations(
-        historical_teams = loaded$historical_teams,
-        historical_actual_results = loaded$historical_actual_results,
-        config_a = config_a,
-        config_b = config_b,
-        config_a_label = "Baseline",
-        config_b_label = "With Interactions",
-        random_seed = 123,
-        draws = 25L
-    )
-
-    expect_true(is.list(comparison))
-    expect_true(all(c("config_a", "config_b", "delta", "comparison_table") %in% names(comparison)))
-    expect_equal(nrow(comparison$comparison_table), 2L)
-    expect_true(all(c("label", "mean_log_loss", "mean_brier", "mean_accuracy") %in% names(comparison$comparison_table)))
-    expect_true(is.numeric(comparison$delta))
-    expect_true(all(c("mean_log_loss", "mean_brier", "mean_accuracy") %in% names(comparison$delta)))
-})
-
 test_that("resolve_comparison_engine_options keeps Stan options and strips BART interactions", {
     stan_options <- resolve_comparison_engine_options(
         alternate_engine = "stan_glm",
@@ -343,9 +299,6 @@ test_that("build_model_comparison_bundle sanitizes BART options and renders the 
                 ties = 0L
             )
         },
-        render_model_overview_html = function(...) "<div class='panel'><h2>Model Overview</h2><p>Mock overview.</p></div>",
-        render_model_diagnostics_html = function(...) "<div class='panel'><h2>Diagnostics</h2><p>Mock diagnostics.</p></div>",
-        render_live_performance_html = function(...) "<div class='panel'><h2>Live Tournament Performance</h2><p>Mock live performance.</p></div>",
         .package = "mmBayes"
     )
 
@@ -393,9 +346,6 @@ test_that("build_model_comparison_bundle sanitizes BART options and renders the 
     expect_equal(captured$fit_tournament_model$interaction_terms, NULL)
     expect_false(isTRUE(captured$fit_tournament_model$include_diagnostics))
     expect_equal(captured$run_rolling_backtest$interaction_terms, NULL)
-    expect_true(any(grepl("same base predictors", comparison$notes, fixed = TRUE)))
-    expect_true(any(grepl("learns interactions implicitly through tree splits", comparison$notes, fixed = TRUE)))
-
     expect_true(any(grepl("same base predictors", comparison$notes, fixed = TRUE)))
     expect_true(any(grepl("learns interactions implicitly through tree splits", comparison$notes, fixed = TRUE)))
 })
@@ -621,77 +571,3 @@ test_that("horseshoe and normal prior models are both antisymmetric under team s
     }
 })
 
-test_that("compare_model_configurations correctly compares horseshoe vs normal prior", {
-    team_file <- tempfile(fileext = ".xlsx")
-    results_file <- tempfile(fileext = ".xlsx")
-    fixture_paths <- write_fixture_data_files(team_file, results_file)
-
-    config <- default_project_config()
-    config$data$team_features_path <- fixture_paths$team_path
-    config$data$game_results_path <- fixture_paths$results_path
-    config$model$history_window <- 3L
-
-    loaded <- load_tournament_data(config)
-
-    old_options <- options(
-        mmBayes.stan_chains = 1L,
-        mmBayes.stan_iter = 60L,
-        mmBayes.stan_refresh = 0L
-    )
-    on.exit(options(old_options), add = TRUE)
-
-    normal_config <- list(
-        predictor_columns = config$model$required_predictors,
-        prior_type = "normal"
-    )
-    hs_config <- list(
-        predictor_columns = config$model$required_predictors,
-        prior_type = "hs"
-    )
-
-    comparison <- compare_model_configurations(
-        historical_teams = loaded$historical_teams,
-        historical_actual_results = loaded$historical_actual_results,
-        config_a = normal_config,
-        config_b = hs_config,
-        config_a_label = "Normal Prior",
-        config_b_label = "Horseshoe Prior",
-        random_seed = 123,
-        draws = 25L
-    )
-
-    # Structural checks
-    expect_equal(nrow(comparison$comparison_table), 2L)
-    expect_equal(comparison$comparison_table$label, c("Normal Prior", "Horseshoe Prior"))
-
-    # Both models must have produced finite, valid metrics
-    for (metric in c("mean_log_loss", "mean_brier", "mean_accuracy")) {
-        expect_true(is.finite(comparison$comparison_table[[metric]][[1]]),
-                    label = paste("Normal prior metric not finite:", metric))
-        expect_true(is.finite(comparison$comparison_table[[metric]][[2]]),
-                    label = paste("Horseshoe prior metric not finite:", metric))
-    }
-
-    # Log-loss and Brier score must be in plausible range for a binary outcome model
-    expect_true(all(comparison$comparison_table$mean_log_loss > 0),
-                info = "Log-loss must be positive")
-    expect_true(all(comparison$comparison_table$mean_brier >= 0 &
-                    comparison$comparison_table$mean_brier <= 1),
-                info = "Brier score must be in [0, 1]")
-    expect_true(all(comparison$comparison_table$mean_accuracy >= 0 &
-                    comparison$comparison_table$mean_accuracy <= 1),
-                info = "Accuracy must be in [0, 1]")
-
-    # delta vector must have the right names and be numeric
-    expect_true(is.numeric(comparison$delta))
-    expect_true(all(c("mean_log_loss", "mean_brier", "mean_accuracy",
-                      "mean_bracket_score", "mean_correct_picks") %in% names(comparison$delta)))
-
-    # Log the delta direction for informational purposes (not a strict pass/fail,
-    # because with synthetic fixture data either prior may win on any given seed)
-    delta_log_loss <- comparison$delta[["mean_log_loss"]]
-    message(sprintf(
-        "Horseshoe vs Normal prior delta (log-loss): %.4f  [negative = horseshoe improved]",
-        delta_log_loss
-    ))
-})

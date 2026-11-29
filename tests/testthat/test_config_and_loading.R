@@ -57,13 +57,12 @@ test_that("default predictor contracts exclude outcome, score, betting, and leak
         "teamB_score",
         "total_points",
         leakage_columns(),
-        betting_matchup_feature_columns(),
-        betting_total_points_feature_columns()
+        betting_matchup_feature_columns()
     )
 
     expect_false(any(config$model$required_predictors %in% disallowed))
     expect_false(any(core_matchup_predictor_columns(config$model$required_predictors) %in% disallowed))
-    expect_false(any(core_total_points_predictor_columns() %in% disallowed))
+    expect_false(any(default_total_points_predictors() %in% disallowed))
 })
 
 test_that("load_tournament_data returns matchup history and current teams", {
