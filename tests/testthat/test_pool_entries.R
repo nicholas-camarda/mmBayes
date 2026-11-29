@@ -127,3 +127,23 @@ test_that("augmented brackets keep national games and score like the raw bracket
     )
     expect_error(score_bracket_against_results(raw %>% dplyr::mutate(region = NA_character_), actual), "cannot be scored")
 })
+
+test_that("the builder carries completed games for the results view, and nothing before tip-off", {
+    expect_null(builder_results_rows(NULL))
+    expect_null(builder_results_rows(tibble::tibble(round = character(), teamA = character(), teamB = character(), winner = character())))
+    completed <- tibble::tibble(
+        Year = "2026",
+        round = factor(c("First Four", "Round of 64"), levels = round_levels()),
+        region = c("East", "East"),
+        teamA = c("A", "C"),
+        teamB = c("B", "A"),
+        winner = c("A", "C"),
+        teamA_score = c(70, 81),
+        teamB_score = c(65, 77)
+    )
+    rows <- builder_results_rows(completed)
+    expect_identical(names(rows), c("round", "teamA", "teamB", "winner"))
+    expect_identical(rows$round, c("First Four", "Round of 64"))
+    expect_true(is.character(rows$round))
+    expect_identical(rows$winner, c("A", "C"))
+})

@@ -16,6 +16,12 @@ interface Props {
   startPicks: Picks;
   selected: string | null;
   onSelect: (gameId: string) => void;
+  /**
+   * Results mode: `picks` are the played-out bracket, and this says for each
+   * game whether the entry picked its winner ("hit"), did not ("miss"), or the
+   * game is not played yet ("pending").
+   */
+  outcome?: (gameId: string) => "hit" | "miss" | "pending";
 }
 
 export function GameCard({
@@ -24,16 +30,20 @@ export function GameCard({
   startPicks,
   selected,
   onSelect,
+  outcome,
   node,
 }: Props & { node: BracketNode }) {
   const [a, b] = matchup(node, picks);
   const { p } = model.pairing(a, b);
   const winner = picks[node.id];
-  const changed = startPicks[node.id] !== winner;
-  const close = p > 0.45 && p < 0.55;
+  const result = outcome?.(node.id);
+  const changed = !result && startPicks[node.id] !== winner;
+  const close = !result && p > 0.45 && p < 0.55;
+  const resultClass =
+    result === "hit" ? " is-hit" : result === "miss" ? " is-miss" : result ? " is-pending" : "";
   const row = (team: string, chance: number) => (
     <span
-      className={`bb-team${winner === team ? " is-pick" : ""}${winner === team && changed ? " is-yours" : ""}`}
+      className={`bb-team${winner === team ? ` is-pick${resultClass}` : ""}${winner === team && changed ? " is-yours" : ""}`}
     >
       <span className="bb-name">
         <span className="bb-seed">{model.seed(team)}</span>
@@ -47,7 +57,15 @@ export function GameCard({
       type="button"
       className={`bb-game${selected === node.id ? " is-selected" : ""}${close ? " is-close" : ""}`}
       onClick={() => onSelect(node.id)}
-      aria-label={`${node.round}: ${a} vs ${b}. Pick: ${winner}${changed ? " (your pick)" : ""}`}
+      aria-label={
+        result
+          ? `${node.round}: ${a} vs ${b}. ${
+              result === "pending"
+                ? `Not played; projected ${winner}`
+                : `Won by ${winner}; ${result === "hit" ? "your entry picked it" : "your entry missed it"}`
+            }`
+          : `${node.round}: ${a} vs ${b}. Pick: ${winner}${changed ? " (your pick)" : ""}`
+      }
       data-game={node.id}
     >
       {row(a, p)}

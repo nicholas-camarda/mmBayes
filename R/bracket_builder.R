@@ -129,6 +129,23 @@ build_model_views <- function(model_results, current_teams, historical_matchups,
     list(curve = curve, calibration = calibration, seed_rates = seed_rates, history_years = n_years)
 }
 
+#' Completed current-year games for the dashboard results view
+#'
+#' @param completed_results Current-year game results with a winner and both
+#'   scores (`data$current_completed_results`).
+#'
+#' @return A data frame with `round`, `teamA`, `teamB` and `winner`, or NULL
+#'   before any game is played (the results view stays hidden).
+#' @keywords internal
+builder_results_rows <- function(completed_results) {
+    if (is.null(completed_results) || nrow(completed_results) == 0) {
+        return(NULL)
+    }
+    completed_results %>%
+        dplyr::transmute(round = as.character(round), teamA, teamB, winner) %>%
+        as.data.frame()
+}
+
 #' Assemble the bracket-builder bundle for the dashboard payload
 #'
 #' @param candidates Pool entries from [generate_pool_entries()] (carrying the
@@ -140,7 +157,9 @@ build_model_views <- function(model_results, current_teams, historical_matchups,
 #' @param pool_settings Settings from [resolve_pool_settings()].
 #' @param draws Number of posterior draws.
 #'
-#' @return A list serialized into the bracket payload as `builder`.
+#' @return A list serialized into the bracket payload as `builder`. Once
+#'   current-year games are played it carries `results`, one row per completed
+#'   game (`round`, `teamA`, `teamB`, `winner`), for the results view.
 #' @export
 build_bracket_builder <- function(candidates, current_teams, model_results, total_points_model, data, pool_settings, draws) {
     tree <- attr(candidates, "tree")
@@ -172,6 +191,7 @@ build_bracket_builder <- function(candidates, current_teams, model_results, tota
         pairings = as.data.frame(collect_possible_pairings(tree, teams_by_name, model_results, draws)),
         title_tiebreakers = as.data.frame(collect_title_tiebreakers(tree, teams_by_name, total_points_model, draws)),
         play_in_winners = if (!is.null(play_in) && nrow(play_in) > 0) as.data.frame(play_in %>% dplyr::select(teamA, teamB, winner)) else NULL,
+        results = builder_results_rows(data$current_completed_results),
         entries = lapply(candidates, function(candidate) list(id = as.integer(candidate$candidate_id), champion = candidate$champion, expected_score = candidate$expected_score)),
         model_views = build_model_views(model_results, current_teams, data$historical_matchups, data$historical_actual_results, draws)
     )

@@ -6,13 +6,42 @@ const path = require("node:path");
 const repoRoot = path.resolve(__dirname, "..");
 const distDir = path.join(repoRoot, "frontend", "dist");
 
-function stageApp() {
+/**
+ * Add a played Opening Round and first round to a bracket payload: the first
+ * team listed in each game wins.
+ */
+function withFirstRoundResults(bracketJson) {
+  const payload = JSON.parse(bracketJson);
+  const builder = payload.builder;
+  const known = new Map();
+  for (const row of builder.play_in_winners ?? []) {
+    known.set(row.teamA, row.winner);
+    known.set(row.teamB, row.winner);
+  }
+  const results = [];
+  for (const slots of Object.values(builder.regions)) {
+    const teams = slots.map((slot) => {
+      if (!Array.isArray(slot) || slot.length === 1) return Array.isArray(slot) ? slot[0] : slot;
+      const winner = known.get(slot[0]) ?? slot[0];
+      results.push({ round: "First Four", teamA: slot[0], teamB: slot[1], winner });
+      return winner;
+    });
+    for (let i = 0; i < teams.length; i += 2) {
+      results.push({ round: "Round of 64", teamA: teams[i], teamB: teams[i + 1], winner: teams[i] });
+    }
+  }
+  builder.results = results;
+  return JSON.stringify(payload);
+}
+
+function stageApp({ results = false } = {}) {
   const stageDir = fs.mkdtempSync(path.join(os.tmpdir(), "mmbayes-frontend-e2e-"));
   fs.cpSync(distDir, stageDir, { recursive: true });
-  const bracket = fs.readFileSync(
+  const fixture = fs.readFileSync(
     path.join(repoRoot, "tests", "fixtures", "dashboard_payload_bracket.json"),
     "utf8",
   );
+  const bracket = results ? withFirstRoundResults(fixture) : fixture;
   const technical = fs.readFileSync(
     path.join(repoRoot, "tests", "fixtures", "dashboard_payload_technical.json"),
     "utf8",
@@ -194,6 +223,49 @@ test.describe("static frontend dashboards", () => {
     await expectSvgHasVisibleContent(page.getByRole("img", { name: /Win chance by rating gap/ }));
     await expectSvgHasVisibleContent(page.getByRole("img", { name: /Model Sweet 16 chance/ }));
     await expect(page.locator(".bb-heat tbody tr")).toHaveCount(24);
+  });
+
+  test("results tab stays hidden before tip-off", async ({ page }) => {
+    const stageDir = stageApp();
+    await page.goto(`file://${path.join(stageDir, "index.html")}`);
+    await expect(page.locator(".bb-region .bb-game")).toHaveCount(60);
+    await expect(page.getByRole("button", { name: "Results" })).toHaveCount(0);
+  });
+
+  test("results tab scores entries and plays out the bracket mid-tournament", async ({ page }) => {
+    const stageDir = stageApp({ results: true });
+    const errors = collectBrowserErrors(page);
+    await page.setViewportSize({ width: 1320, height: 960 });
+    await page.goto(`file://${path.join(stageDir, "index.html")}`);
+    await page.getByRole("button", { name: "Results" }).click();
+    await expect(page.getByText("32 of 63 main-bracket games are played.")).toBeVisible();
+    const rows = page.locator(".bb-results tbody tr");
+    await expect(rows).toHaveCount(await page.getByRole("tab").count());
+    await expect(page.locator(".bb-results thead th", { hasText: "Max possible" })).toBeVisible();
+    const firstRoundHits = await page.locator(".bb-team.is-hit").count();
+    const firstRoundMisses = await page.locator(".bb-team.is-miss").count();
+    expect(firstRoundHits + firstRoundMisses).toBe(32 + (await page.locator(".bb-playins .bb-team.is-hit, .bb-playins .bb-team.is-miss").count()));
+    await expect(page.locator(".bb-team.is-pending")).toHaveCount(31);
+    const points = Number(await rows.first().locator("td").nth(1).innerText());
+    expect(points).toBe(await page.locator(".bb-region .bb-team.is-hit").count());
+    const chart = page.getByRole("img", { name: /Expected and actual favorite wins/ });
+    await expectElementBox(chart, 200, 60);
+    const bins = await chart.locator(".bb-range").count();
+    expect(bins).toBeGreaterThan(0);
+    await expect(chart.locator("circle.bb-dot")).toHaveCount(bins);
+    expect(errors).toEqual([]);
+  });
+
+  test("no view is wider than a phone screen", async ({ page }) => {
+    const stageDir = stageApp({ results: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`file://${path.join(stageDir, "index.html")}`);
+    const pageWidth = () => page.evaluate(() => document.documentElement.scrollWidth);
+    expect(await pageWidth()).toBeLessThanOrEqual(390);
+    for (const view of ["How the model sees it", "Results"]) {
+      await page.getByRole("button", { name: view }).click();
+      expect(await pageWidth()).toBeLessThanOrEqual(390);
+    }
   });
 
   test("phone layout opens the decision panel as a closable drawer", async ({ page }) => {

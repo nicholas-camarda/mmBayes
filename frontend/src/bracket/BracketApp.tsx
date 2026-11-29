@@ -4,6 +4,8 @@ import { buildBracketModel, matchup, solve } from "../lib/bracketModel";
 import { BracketBoard } from "../components/builder/BracketBoard";
 import { DecisionPanel } from "../components/builder/DecisionPanel";
 import { ModelViews } from "../components/builder/ModelViews";
+import { ResultsView } from "../components/builder/ResultsView";
+import { hasResults } from "../lib/results";
 import { useEntries } from "../components/builder/useEntries";
 import { signed } from "../components/builder/format";
 import "../styles/builder.css";
@@ -16,7 +18,8 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
   const { entries, active, setActiveId, pick, undo, reset, addEntry, removeEntry, notice } =
     useEntries(builder, model);
   const [selected, setSelected] = useState<string | null>(null);
-  const [view, setView] = useState<"bracket" | "model">("bracket");
+  const showResults = useMemo(() => hasResults(builder), [builder]);
+  const [view, setView] = useState<"bracket" | "model" | "results">("bracket");
   const [panelOpen, setPanelOpen] = useState(false);
 
   const startPicks = useMemo(
@@ -71,6 +74,15 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
             <button type="button" aria-pressed={view === "model"} onClick={() => setView("model")}>
               How the model sees it
             </button>
+            {showResults && (
+              <button
+                type="button"
+                aria-pressed={view === "results"}
+                onClick={() => setView("results")}
+              >
+                Results
+              </button>
+            )}
             <a href="technical.html">Diagnostics</a>
           </nav>
         </div>
@@ -168,8 +180,10 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
             />
           </div>
         </div>
-      ) : (
+      ) : view === "model" ? (
         <ModelViews builder={builder} model={model} teams={teams} />
+      ) : (
+        <ResultsView builder={builder} model={model} entries={entries} activeId={active.id} />
       )}
     </div>
   );

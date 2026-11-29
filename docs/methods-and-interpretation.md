@@ -20,6 +20,7 @@
 - [Pool Entries](#pool-entries)
 - [Bracket Builder](#bracket-builder)
 - [Model Views](#model-views)
+- [Results View](#results-view)
 - [How Bracket Probability Is Scored](#how-bracket-probability-is-scored)
 - [Decision Sheet Logic](#decision-sheet-logic)
 - [Output Files and What They Mean](#output-files-and-what-they-mean)
@@ -786,6 +787,24 @@ For the four likeliest champions, the left panel shows the chance of winning eac
 ### Expected score versus the favorite-in-every-game bracket
 
 The favorite-in-every-game bracket takes the more likely winner in each game, conditional on the earlier picks, which approximates the most probable bracket. The entries instead maximize expected pool points, which weights later rounds more. The card lists the games where the two differ; in 2026 there were three, all close calls where the entry takes a slight underdog that is likelier to win later rounds. In the ten-year backtest the two approaches averaged 86.6 and 85.6 points; ten tournaments cannot separate them from luck.
+
+## Results View
+
+Once games of the bracket year are played, the bracket page gets a **Results** tab. It uses the completed games in `tournament_game_results.xlsx` for that year, so it refreshes with each data update and pipeline run.
+
+### How the entries scored
+
+Each entry is scored with the standard pool rule: a pick earns its round's points (1, 2, 4, 8, 16, 32) when that team wins that game, for 192 points at most. The table gives points, correct picks out of the games played, and, while the tournament is under way, the maximum still possible: the points won plus every remaining pick whose team has not lost. Worked example: an entry whose champion loses in the Round of 32 can no longer earn the 32 + 16 + 16 + 8 + 4 points that pick carried in later rounds, so its maximum drops by those points at once. The entries are the ones saved in the browser, including any changed picks.
+
+### Were this year's probabilities honest?
+
+For each played main-bracket game, the model's chance for the favorite in the matchup that actually happened is compared with whether the favorite won. Games are grouped by that chance (50-60%, 60-70%, and so on). For each group, the bar spans the favorite wins expected if the probabilities were right, as a 90% range: the sum of the favorites' chances plus or minus 1.645 times the square root of the sum of $p(1-p)$. The dot is the number of favorites that actually won. The card also reports this year's log loss and Brier score over the same games, the measures used to choose the model in #12.
+
+How to read it: a dot inside its bar is consistent with honest probabilities. Worked example: 14 games at 50-60% with chances averaging 0.55 lead the model to expect about 7.7 favorite wins, with a range of roughly 4.6 to 10.8; 7 wins falls inside the bar. One tournament has few games per group, and with five groups, one dot outside its bar happens often by chance. A pattern across several tournaments is what would show miscalibration; the rolling backtest on the technical page holds that evidence.
+
+### The bracket as played
+
+The bracket shows the actual games with the model's chance for each matchup that happened. The winner is bold, green where the active entry picked it and red where it did not. Unplayed games are grey and show a projected winner: the entry's pick if that team is still in the game, otherwise the model's favorite.
 
 ## How Bracket Probability Is Scored
 
