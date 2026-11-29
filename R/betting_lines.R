@@ -382,7 +382,8 @@ first_game_market_adjustments <- function(games) {
 #'
 #' @return One row per holdout season and model (`barthag`, `barthag_market`)
 #'   with metrics on all main-bracket games and on first-round and later games
-#'   separately, the fitted coefficients, the teams that played no first game
+#'   separately, plus `market_only` (the spread's implied chance) on first-round
+#'   games, the only games with a line at entry; the fitted coefficients, the teams that played no first game
 #'   (adjustment 0), and a `predictions` list column.
 #' @keywords internal
 evaluate_market_adjustment <- function(matchups, holdout_years) {
@@ -434,7 +435,18 @@ evaluate_market_adjustment <- function(matchups, holdout_years) {
             barthag_market = stats::predict(combined_fit, newdata = test, type = "response")
         )
         first <- test$round == "Round of 64"
-        purrr::imap_dfr(predictions, function(p, model) {
+        # The market alone exists at entry only for first-round games.
+        market_first <- stats::plogis(-slope * test$spread[first])
+        market_only <- dplyr::bind_cols(
+            tibble::tibble(holdout_year = holdout, model = "market_only"),
+            holdout_metrics(market_first, test$actual_outcome[first]) %>%
+                dplyr::rename_with(~ paste0("first_round_", .x)),
+            tibble::tibble(
+                spread_slope = slope,
+                predictions = list(tibble::tibble(round = "Round of 64", p = market_first, y = test$actual_outcome[first]))
+            )
+        )
+        rows <- purrr::imap_dfr(predictions, function(p, model) {
             dplyr::bind_cols(
                 tibble::tibble(holdout_year = holdout, model = model),
                 holdout_metrics(p, test$actual_outcome),
@@ -451,5 +463,6 @@ evaluate_market_adjustment <- function(matchups, holdout_years) {
                 )
             )
         })
+        dplyr::bind_rows(rows, market_only)
     })
 }

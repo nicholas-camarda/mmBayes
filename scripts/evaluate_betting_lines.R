@@ -55,7 +55,12 @@ coverage <- lines %>%
 readr::write_csv(coverage, file.path(out_dir, "line_coverage_by_year.csv"))
 
 summarise_variant <- function(by_year, label) {
+    market_vs <- by_year %>%
+        select(holdout_year, model, first_round_log_loss) %>%
+        tidyr::pivot_wider(names_from = model, values_from = first_round_log_loss)
+    d_market <- market_vs$market_only - market_vs$barthag
     wide <- by_year %>%
+        filter(model != "market_only") %>%
         select(holdout_year, model, log_loss, first_round_log_loss, later_log_loss) %>%
         tidyr::pivot_wider(names_from = model, values_from = c(log_loss, first_round_log_loss, later_log_loss))
     paired <- function(a, b) {
@@ -66,6 +71,7 @@ summarise_variant <- function(by_year, label) {
     first_round <- paired(wide$first_round_log_loss_barthag_market, wide$first_round_log_loss_barthag)
     later <- paired(wide$later_log_loss_barthag_market, wide$later_log_loss_barthag)
     pooled <- by_year %>%
+        filter(model != "market_only") %>%
         group_by(model) %>%
         group_modify(function(rows, key) {
             p <- bind_rows(rows$predictions)
@@ -98,7 +104,15 @@ summarise_variant <- function(by_year, label) {
                 later_rounds_se = later[["se"]]
             ),
             by = "model"
-        )
+        ) %>%
+        bind_rows(tibble::tibble(
+            lines = label,
+            holdout_years = length(d_market),
+            model = "market_only (first round)",
+            first_round_difference = mean(d_market),
+            first_round_se = stats::sd(d_market) / sqrt(length(d_market)),
+            years_better = sum(d_market < 0)
+        ))
 }
 
 close_matchups <- attach_spreads(matchups, lines, "close_spread")
@@ -144,6 +158,7 @@ print(coverage, n = 30)
 cat("\nPer-year held-out log loss (main-bracket games):\n")
 print(
     by_year %>%
+        filter(model != "market_only") %>%
         select(lines, holdout_year, model, log_loss) %>%
         tidyr::pivot_wider(names_from = model, values_from = log_loss) %>%
         mutate(difference = barthag_market - barthag) %>%
