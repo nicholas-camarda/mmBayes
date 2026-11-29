@@ -51,15 +51,7 @@ test_that("model quality artifacts save and resolve from the latest snapshot", {
     expect_equal(resolved$backtest$summary$mean_log_loss[[1]], fake_backtest$summary$mean_log_loss[[1]])
     expect_equal(resolved$quality_signature, quality_signature)
 
-    diagnostics <- summarize_backtest_diagnostics(fake_backtest)
-    expect_equal(diagnostics$backtest_years, "2018, 2019, 2020 (3 seasons)")
-    expect_true(any(grepl("Closest calibration range", diagnostics$strengths, fixed = TRUE)))
-    expect_true(any(grepl("among 12 held-out games", diagnostics$strengths, fixed = TRUE)))
-    expect_true(any(grepl("average predicted win rate", diagnostics$strengths, fixed = TRUE)))
-    expect_true(any(grepl("Weakest calibration range", diagnostics$weaknesses, fixed = TRUE)))
-    expect_true(any(grepl("best predicted", diagnostics$strengths, fixed = TRUE)))
-    expect_true(any(grepl("too pessimistic|too optimistic|almost exactly on target", diagnostics$weaknesses)))
-
+    expect_equal(format_backtest_years(extract_backtest_years(fake_backtest)), "2018, 2019, 2020 (3 seasons)")
 
     updated_backtest <- fake_backtest
     updated_backtest$summary$mean_log_loss <- 0.331

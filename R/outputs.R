@@ -162,17 +162,13 @@ build_dashboard_build_metadata <- function(project_root,
 #' @param backtest Optional backtest result bundle.
 #' @param model_overview Optional model-overview bundle for the dashboard.
 #' @param quality_signature Optional fingerprint used to match a cached quality artifact.
-#' @param play_in_resolution Optional one-row tibble from
-#'   [summarize_play_in_resolution()] describing whether unresolved simulated
-#'   First Four slots remain in the active bracket.
 #' @param total_points_predictions Optional list returned by
 #'   [predict_candidate_total_points()].
-#' @param model_comparison Optional comparison bundle for Stan GLM vs BART.
 #'
 #' @return A list of decision-artifact file paths and the in-memory decision
 #'   sheet.
 #' @export
-save_decision_outputs <- function(bracket_year, candidates, output_dir = default_runtime_output_root(), current_teams = NULL, backtest = NULL, model_overview = NULL, quality_signature = NULL, play_in_resolution = NULL, total_points_predictions = NULL, live_performance = NULL, model_comparison = NULL, allow_cached_quality = FALSE, dashboard_build_metadata = NULL) {
+save_decision_outputs <- function(bracket_year, candidates, output_dir = default_runtime_output_root(), backtest = NULL, model_overview = NULL, quality_signature = NULL, total_points_predictions = NULL, allow_cached_quality = FALSE, dashboard_build_metadata = NULL) {
     dir.create(output_dir, showWarnings = FALSE, recursive = TRUE)
 
     decision_sheet <- build_decision_sheet(candidates)
@@ -235,15 +231,9 @@ save_decision_outputs <- function(bracket_year, candidates, output_dir = default
         bracket_year = bracket_year,
         candidates = candidates,
         output_dir = output_dir,
-        current_teams = current_teams,
         backtest = backtest,
         model_overview = model_overview,
         quality_signature = quality_signature,
-        play_in_resolution = play_in_resolution,
-        total_points_predictions = total_points_predictions,
-        live_performance = live_performance,
-        model_comparison = model_comparison,
-        decision_sheet = decision_sheet,
         allow_cached_quality = allow_cached_quality,
         dashboard_build_metadata = dashboard_build_metadata
     )
@@ -271,18 +261,12 @@ save_decision_outputs <- function(bracket_year, candidates, output_dir = default
 #'
 #' @param bracket_year The active bracket year.
 #' @param candidates A list of candidate bracket objects.
-#' @param output_dir Directory used for the rendered HTML files.
-#' @param current_teams Optional current-year team table.
+#' @param output_dir Directory receiving the payload files; the saved model
+#'   comparison is read from its `model_selection/` folder.
 #' @param backtest Optional backtest result bundle.
 #' @param model_overview Optional model-overview bundle for the dashboards.
 #' @param quality_signature Optional fingerprint used to match a cached quality artifact.
-#' @param play_in_resolution Optional one-row tibble from
-#'   [summarize_play_in_resolution()].
-#' @param total_points_predictions Optional list returned by
-#'   [predict_candidate_total_points()].
-#' @param live_performance Optional live-performance bundle.
-#' @param model_comparison Optional comparison bundle for Stan GLM vs BART.
-#' @param decision_sheet Optional precomputed decision sheet.
+#' @param allow_cached_quality Whether an identical cached backtest may be used.
 #' @param dashboard_build_metadata Optional build metadata shown on the pages.
 #'
 #' @return A list with payload file paths and model-quality source metadata.
@@ -290,20 +274,13 @@ save_decision_outputs <- function(bracket_year, candidates, output_dir = default
 write_dashboard_outputs <- function(bracket_year,
                                     candidates,
                                     output_dir = default_runtime_output_root(),
-                                    current_teams = NULL,
                                     backtest = NULL,
                                     model_overview = NULL,
                                     quality_signature = NULL,
-                                    play_in_resolution = NULL,
-                                    total_points_predictions = NULL,
-                                    live_performance = NULL,
-                                    model_comparison = NULL,
-                                    decision_sheet = NULL,
                                     allow_cached_quality = FALSE,
                                     dashboard_build_metadata = NULL) {
     dir.create(output_dir, showWarnings = FALSE, recursive = TRUE)
 
-    decision_sheet <- decision_sheet %||% build_decision_sheet(candidates)
     build_metadata <- dashboard_build_metadata %||% list()
     model_overview <- normalize_model_overview(model_overview)
     model_quality_context <- resolve_model_quality_context(
@@ -322,15 +299,11 @@ write_dashboard_outputs <- function(bracket_year,
         ),
         technical_payload = build_technical_dashboard_payload(
             bracket_year = bracket_year,
-            decision_sheet = decision_sheet,
-            candidates = candidates,
             model_quality_context = model_quality_context,
             build_metadata = build_metadata,
             model_overview = model_overview,
-            total_points_predictions = total_points_predictions,
-            play_in_resolution = play_in_resolution,
             backtest = backtest,
-            live_performance = live_performance
+            model_comparison = load_model_comparison(file.path(output_dir, "model_selection"))
         ),
         output_dir = output_dir
     )
@@ -377,25 +350,15 @@ regenerate_dashboard_outputs_from_results <- function(results,
         model_overview = matchup_model_overview,
         totals_overview = total_points_model_overview
     )
-    play_in_resolution <- summarize_play_in_resolution(
-        current_teams = results$data$current_teams,
-        actual_play_in_results = results$data$current_play_in_results
-    )
     quality_signature <- build_model_quality_signature(results)
 
     runtime_outputs <- write_dashboard_outputs(
         bracket_year = results$bracket_year,
         candidates = results$candidates,
         output_dir = output_dir,
-        current_teams = results$data$current_teams,
         backtest = results$backtest %||% NULL,
         model_overview = model_overview,
         quality_signature = quality_signature,
-        play_in_resolution = play_in_resolution,
-        total_points_predictions = results$total_points_predictions %||% NULL,
-        live_performance = results$live_performance %||% NULL,
-        model_comparison = results$model_comparison %||% NULL,
-        decision_sheet = results$decision_sheet %||% NULL,
         allow_cached_quality = TRUE,
         dashboard_build_metadata = dashboard_build_metadata
     )
@@ -478,22 +441,14 @@ save_results <- function(results, output_config) {
     )
 
     decision_outputs <- if (!is.null(results$candidates) && length(results$candidates) > 0) {
-        play_in_resolution <- summarize_play_in_resolution(
-            current_teams = results$data$current_teams,
-            actual_play_in_results = results$data$current_play_in_results
-        )
         save_decision_outputs(
             bracket_year = results$bracket_year,
             candidates = results$candidates,
             output_dir = output_dir,
-            current_teams = results$data$current_teams,
             backtest = results$backtest,
             model_overview = model_overview,
             quality_signature = quality_signature,
-            play_in_resolution = play_in_resolution,
             total_points_predictions = results$total_points_predictions,
-            live_performance = results$live_performance,
-            model_comparison = results$model_comparison %||% NULL,
             allow_cached_quality = isTRUE(output_config$allow_cached_model_quality %||% FALSE)
         )
     } else {

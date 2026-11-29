@@ -55,11 +55,6 @@ builder <- build_bracket_builder(
     draws = 25L
 )
 attr(candidates, "builder") <- builder
-decision_sheet <- build_decision_sheet(candidates)
-play_in_resolution <- summarize_play_in_resolution(
-    current_teams = loaded$current_teams,
-    actual_play_in_results = loaded$current_play_in_results
-)
 model_overview <- summarize_model_overview(
     model_results,
     draws = 25L,
@@ -82,7 +77,53 @@ fixture_backtest <- list(
     predictions = tibble::tibble(
         round = c("Round of 64", "Round of 64", "Sweet 16", "Elite 8"),
         predicted_prob = c(0.7, 0.55, 0.62, 0.48),
-        actual_outcome = c(1, 0, 1, 0)
+        actual_outcome = c(1, 0, 1, 0),
+        holdout_year = c(2023L, 2023L, 2024L, 2025L)
+    ),
+    yearly_metrics = tibble::tibble(
+        year = c(2023L, 2024L, 2025L),
+        log_loss = c(0.52, 0.41, 0.47),
+        brier = c(0.18, 0.14, 0.16),
+        accuracy = c(0.70, 0.76, 0.73)
+    ),
+    bracket_scores = tibble::tibble(
+        year = c(2023L, 2024L, 2025L),
+        correct_picks = c(40L, 45L, 42L),
+        total_games = 63L,
+        bracket_score = c(74, 112, 90)
+    )
+)
+# A model comparison shaped like scripts/evaluate_model_selection.R output.
+fixture_comparison <- list(
+    run_info = list(run_at = "2026-01-01T00:00:00+0000", commit = "fixture", working_tree_clean = TRUE, holdout_years = c(2023L, 2024L, 2025L)),
+    candidates = data.frame(
+        model = c("stan_barthag", "bart", "stan_full"),
+        holdout_years = 3L,
+        mean_log_loss = c(0.544, 0.549, 0.551),
+        se_log_loss = c(0.026, 0.026, 0.029),
+        mean_brier = c(0.184, 0.186, 0.187),
+        mean_accuracy = c(0.711, 0.719, 0.715),
+        mean_bracket_score = c(85.6, 87.2, 86.7),
+        se_bracket_score = c(7.0, 10.1, 8.3),
+        calibration_intercept = c(-0.09, -0.07, 0.01),
+        calibration_slope = c(1.01, 0.96, 0.86)
+    ),
+    paired_differences = data.frame(
+        model = c("bart", "stan_full"),
+        versus = "stan_barthag",
+        mean_log_loss_difference = c(0.0052, 0.0075),
+        se_difference = c(0.0035, 0.0081),
+        years_worse = c(2L, 2L),
+        years = 3L
+    ),
+    baselines = data.frame(
+        model = c("barthag", "seed", "log5"),
+        holdout_years = 3L,
+        mean_log_loss = c(0.544, 0.571, 0.552),
+        se_log_loss = c(0.026, 0.024, 0.027),
+        mean_brier = c(0.184, 0.193, 0.187),
+        mean_accuracy = c(0.711, 0.70, 0.711),
+        calibration_slope = c(0.97, 1.02, 0.84)
     )
 )
 model_quality_context <- list(
@@ -103,13 +144,10 @@ bracket_payload <- build_bracket_dashboard_payload(
 )
 technical_payload <- build_technical_dashboard_payload(
     bracket_year = 2026L,
-    decision_sheet = decision_sheet,
-    candidates = candidates,
     model_quality_context = model_quality_context,
     build_metadata = build_metadata,
     model_overview = model_overview,
-    play_in_resolution = play_in_resolution,
-    backtest = fixture_backtest
+    model_comparison = fixture_comparison
 )
 # Pin generated_at so fixture regeneration is deterministic.
 bracket_payload$generated_at <- "2026-01-01T00:00:00+0000"

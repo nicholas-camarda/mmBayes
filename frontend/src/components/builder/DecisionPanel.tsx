@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import type { BuilderTeam } from "../../types/payload";
 import {
   lockPick,
@@ -69,7 +70,9 @@ function DecisionList({ model, picks, onSelect }: Props) {
     .slice(0, 8);
   return (
     <>
-      <h2>Decisions worth a look</h2>
+      <h2 id="decisions-heading" tabIndex={-1}>
+        Decisions worth a look
+      </h2>
       <p className="bb-note">
         Close calls in this bracket where the most expected points ride on the outcome: the chance
         both teams get there, times the round's points, times the chance of the less likely winner.
@@ -113,6 +116,9 @@ function Evidence({
   onPick,
   onClose,
 }: Props & { gameId: string }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  // Keyboard users land on the evidence for the game they opened, not back on the board.
+  useEffect(() => heading.current?.focus({ preventScroll: true }), [gameId]);
   const game = model.nodes[gameId];
   const round = game.round as Round;
   const [a, b] = matchup(game, picks);
@@ -177,14 +183,23 @@ function Evidence({
   return (
     <>
       <div className="bb-panel-nav">
-        <button type="button" onClick={() => onSelect(null)}>
+        <button
+          type="button"
+          onClick={() => {
+            onSelect(null);
+            // Keep keyboard focus in the panel once the list replaces the evidence.
+            requestAnimationFrame(() => document.getElementById("decisions-heading")?.focus());
+          }}
+        >
           ← All decisions
         </button>
         <button type="button" className="bb-close" onClick={onClose}>
           Close
         </button>
       </div>
-      <h2>{roundPlace(round, game.region)}</h2>
+      <h2 ref={heading} tabIndex={-1}>
+        {roundPlace(round, game.region)}
+      </h2>
       <div className="bb-split" aria-hidden="true">
         <i style={{ width: `${pairing.p * 100}%` }} />
         <i />

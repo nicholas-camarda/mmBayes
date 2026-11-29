@@ -6,7 +6,11 @@ test_that("dashboard schema files exist and declare expected versions", {
         names(bracket_schema$properties),
         c("dashboard_schema_version", "dashboard", "bracket_year", "generated_at", "build_metadata", "builder")
     )
-    expect_equal(technical_schema$properties$dashboard_schema_version$const, "1.1.0")
+    expect_equal(technical_schema$properties$dashboard_schema_version$const, "2.0.0")
+    expect_setequal(
+        names(technical_schema$properties),
+        c("dashboard_schema_version", "dashboard", "bracket_year", "generated_at", "build_metadata", "model_overview", "backtest", "model_comparison")
+    )
 })
 
 test_that("validate_dashboard_payload accepts a minimal valid bracket payload", {
@@ -50,7 +54,7 @@ test_that("validate_dashboard_payload rejects schema version mismatches", {
 
 test_that("validate_dashboard_payload tolerates absent optional sections", {
     payload <- list(
-        dashboard_schema_version = "1.1.0",
+        dashboard_schema_version = "2.0.0",
         dashboard = "technical",
         bracket_year = 2026L,
         generated_at = "2026-06-12T10:00:00-0400",
@@ -124,88 +128,91 @@ test_that("build_bracket_dashboard_payload produces a valid versioned payload", 
     )
 })
 
-test_that("build_technical_dashboard_payload produces a valid versioned payload", {
-    decision_sheet <- data.frame(
-        slot_key = c("a", "b"),
-        confidence_tier = c("Lock", "Toss-up"),
-        candidate_diff_flag = c(FALSE, TRUE)
-    )
+#' Write a minimal evaluate_model_selection.R output folder for tests
+#'
+#' @param dir Target `model_selection` directory.
+#' @param run_info Whether to write the run record.
+#'
+#' @return `dir`, invisibly.
+write_fixture_model_selection <- function(dir, run_info = TRUE) {
+    dir.create(dir, recursive = TRUE, showWarnings = FALSE)
+    utils::write.csv(data.frame(
+        model = c("stan_barthag", "bart"), holdout_years = 2L,
+        mean_log_loss = c(0.54, 0.55), se_log_loss = 0.02, mean_brier = c(0.18, 0.19),
+        mean_accuracy = 0.71, mean_bracket_score = c(85, 87), se_bracket_score = 7,
+        calibration_intercept = 0, calibration_slope = c(1.0, 0.96)
+    ), file.path(dir, "bayesian_candidates_summary.csv"), row.names = FALSE)
+    utils::write.csv(data.frame(
+        model = "bart", versus = "stan_barthag", mean_log_loss_difference = 0.005,
+        se_difference = 0.003, years_worse = 2L, years = 2L
+    ), file.path(dir, "bayesian_candidates_paired_differences.csv"), row.names = FALSE)
+    utils::write.csv(data.frame(
+        model = c("barthag", "barthag", "seed", "seed", "log5"),
+        window = c(Inf, 8, Inf, 8, NA), half_life = c(Inf, Inf, Inf, Inf, NA), holdout_years = 2L,
+        mean_log_loss = c(0.54, 0.55, 0.57, 0.58, 0.55), se_log_loss = 0.02, mean_brier = 0.18,
+        mean_accuracy = 0.71, calibration_intercept = 0, calibration_slope = 1
+    ), file.path(dir, "history_grid_summary.csv"), row.names = FALSE)
+    if (run_info) {
+        jsonlite::write_json(
+            list(run_at = "2026-11-29T10:00:00-0700", commit = "abc1234def", working_tree_clean = TRUE, holdout_years = c(2025L, 2026L)),
+            file.path(dir, "run_info.json"),
+            auto_unbox = TRUE
+        )
+    }
+    invisible(dir)
+}
+
+test_that("the technical payload holds only the model evidence", {
     payload <- build_technical_dashboard_payload(
         bracket_year = 2026L,
-        decision_sheet = decision_sheet,
-        candidates = make_payload_test_candidates(),
         model_quality_context = list(source_label = "current run", used_cached_quality = FALSE),
         build_metadata = list(git_commit = "abc1234")
     )
     expect_invisible(validate_dashboard_payload(payload, "technical"))
-    expect_equal(payload$candidate_count, 2L)
-    expect_equal(payload$decision_summary$n_decisions, 2L)
-    expect_equal(payload$decision_summary$n_divergent, 1L)
-    expect_equal(payload$model_quality$source_label, "current run")
+    expect_equal(payload$dashboard_schema_version, "2.0.0")
+    expect_setequal(names(payload), c("dashboard_schema_version", "dashboard", "bracket_year", "generated_at", "build_metadata"))
 })
 
-test_that("build_technical_dashboard_payload serializes backtest and decision tables", {
-    decision_sheet <- data.frame(
-        slot_key = c("a", "b"),
-        round = c("Round of 64", "Sweet 16"),
-        region = c("East", "West"),
-        matchup_number = c(1L, 2L),
-        matchup_label = c("A vs B", "C vs D"),
-        posterior_favorite = c("A", "C"),
-        win_prob_favorite = c(0.7, 0.55),
-        ci_lower = c(0.6, 0.45),
-        ci_upper = c(0.8, 0.65),
-        confidence_tier = c("Lock", "Toss-up"),
-        candidate_diff_flag = c(FALSE, TRUE),
-        candidate_1_pick = c("A", "C"),
-        candidate_2_pick = c("A", "D"),
-        decision_rank = c(1L, 2L),
-        decision_score = c(2.1, 1.4),
-        inspection_level = c("primary", "secondary"),
-        rationale_short = c("r1", "r2"),
-        upset_leverage = c(0.1, 0.4),
-        underdog = c("B", "D"),
-        win_prob_underdog = c(0.3, 0.45),
-        alternate_rationale = c(NA_character_, "swap")
-    )
+test_that("the technical backtest carries one row per held-out tournament", {
     backtest <- list(
-        summary = tibble::tibble(
-            mean_log_loss = 0.401,
-            mean_brier = 0.188,
-            mean_accuracy = 0.713,
-            mean_bracket_score = 85.4,
-            mean_correct_picks = 42.7
-        ),
-        calibration = tibble::tibble(
-            bin = "(0.5,0.6]",
-            mean_predicted = 0.55,
-            empirical_rate = 0.58,
-            n_games = 120L
-        ),
+        summary = tibble::tibble(mean_log_loss = 0.401, mean_brier = 0.188, mean_accuracy = 0.713, mean_bracket_score = 85.4, mean_correct_picks = 42.7),
+        calibration = tibble::tibble(bin = "(0.5,0.6]", mean_predicted = 0.55, empirical_rate = 0.58, n_games = 120L),
         predictions = tibble::tibble(
-            round = c("Round of 64", "Sweet 16"),
-            predicted_prob = c(0.7, 0.55),
-            actual_outcome = c(1, 0)
-        )
+            round = c("Round of 64", "Sweet 16"), predicted_prob = c(0.7, 0.55),
+            actual_outcome = c(1, 0), holdout_year = c(2024L, 2025L)
+        ),
+        yearly_metrics = tibble::tibble(year = c(2025L, 2024L), log_loss = c(0.45, 0.41), brier = c(0.17, 0.15), accuracy = c(0.70, 0.75)),
+        bracket_scores = tibble::tibble(year = c(2024L, 2025L), correct_picks = c(45L, 40L), total_games = 63L, bracket_score = c(112, 74))
     )
     payload <- build_technical_dashboard_payload(
         bracket_year = 2026L,
-        decision_sheet = decision_sheet,
-        candidates = make_payload_test_candidates(),
-        model_quality_context = list(source_label = "fixture backtest", backtest = backtest),
-        build_metadata = list(git_commit = "abc1234")
+        model_quality_context = list(source_label = "fixture backtest", backtest = backtest)
     )
     expect_invisible(validate_dashboard_payload(payload, "technical"))
-    expect_equal(payload$dashboard_schema_version, "1.1.0")
-    expect_true(is.data.frame(payload$ranked_decisions))
-    expect_true(is.data.frame(payload$candidate_differences))
     expect_equal(payload$backtest$summary$mean_log_loss, 0.401)
-    expect_true(is.data.frame(payload$backtest$round_performance))
+    expect_equal(payload$backtest$yearly$year, c(2024L, 2025L))
+    expect_equal(payload$backtest$yearly$bracket_score, c(112, 74))
+    expect_equal(payload$backtest$backtest_years, "2024, 2025 (2 seasons)")
     expect_gt(nrow(payload$backtest$round_performance), 0L)
-    expect_true(length(payload$key_warnings) >= 1L)
-    expect_true(is.data.frame(payload$upset_opportunities))
-    expect_true(is.list(payload$candidate_profiles))
-    expect_gt(length(payload$candidate_profiles), 0L)
+})
+
+test_that("the model comparison needs a complete recorded run", {
+    dir <- file.path(tempfile("model_selection_"), "model_selection")
+    expect_null(load_model_comparison(dir))
+    write_fixture_model_selection(dir, run_info = FALSE)
+    expect_null(load_model_comparison(dir))
+    write_fixture_model_selection(dir, run_info = TRUE)
+    comparison <- load_model_comparison(dir)
+    expect_equal(comparison$run_info$commit, "abc1234def")
+    single <- comparison
+    single$run_info$holdout_years <- I(2026L)
+    expect_match(dashboard_payload_json(list(run_info = single$run_info)), '"holdout_years":\\[2026\\]')
+    expect_equal(comparison$candidates$model, c("stan_barthag", "bart"))
+    # Only all-seasons, equal-weight logistic fits and log5 are baselines.
+    expect_setequal(comparison$baselines$model, c("barthag", "seed", "log5"))
+    expect_equal(nrow(comparison$baselines), 3L)
+    file.remove(file.path(dir, "history_grid_summary.csv"))
+    expect_error(load_model_comparison(dir), "outputs are missing: history_grid_summary.csv")
 })
 
 test_that("dashboard payload JSON round-trips with rows orientation", {
@@ -222,6 +229,7 @@ test_that("write_dashboard_outputs writes validated React app payload artifacts 
     dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
     on.exit(unlink(output_dir, recursive = TRUE), add = TRUE)
     candidates <- make_payload_test_candidates()
+    write_fixture_model_selection(file.path(output_dir, "model_selection"))
     result <- write_dashboard_outputs(
         bracket_year = 2026L,
         candidates = candidates,
@@ -251,6 +259,8 @@ test_that("write_dashboard_outputs writes validated React app payload artifacts 
     )
     expect_equal(parsed$dashboard_schema_version, "1.3.0")
     expect_equal(parsed$dashboard, "bracket")
+    technical <- jsonlite::fromJSON(file.path(output_dir, "technical_dashboard_payload.json"))
+    expect_equal(technical$model_comparison$run_info$commit, "abc1234def")
 
     js_first_line <- readLines(file.path(output_dir, "dashboard_payloads.js"), n = 1L)
     expect_match(js_first_line, "^window\\.__MMBAYES_PAYLOADS__ = \\{")

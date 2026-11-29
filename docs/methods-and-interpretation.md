@@ -21,6 +21,7 @@
 - [Bracket Builder](#bracket-builder)
 - [Model Views](#model-views)
 - [Results View](#results-view)
+- [Diagnostics Page](#diagnostics-page)
 - [How Bracket Probability Is Scored](#how-bracket-probability-is-scored)
 - [Decision Sheet Logic](#decision-sheet-logic)
 - [Output Files and What They Mean](#output-files-and-what-they-mean)
@@ -800,11 +801,33 @@ Each entry is scored with the standard pool rule: a pick earns its round's point
 
 For each played main-bracket game, the model's chance for the favorite in the matchup that actually happened is compared with whether the favorite won. Games are grouped by that chance (50-60%, 60-70%, and so on). For each group, the bar spans the favorite wins expected if the probabilities were right, as a 90% range: the sum of the favorites' chances plus or minus 1.645 times the square root of the sum of $p(1-p)$. The dot is the number of favorites that actually won. The card also reports this year's log loss and Brier score over the same games, the measures used to choose the model in #12.
 
-How to read it: a dot inside its bar is consistent with honest probabilities. Worked example: 14 games at 50-60% with chances averaging 0.55 lead the model to expect about 7.7 favorite wins, with a range of roughly 4.6 to 10.8; 7 wins falls inside the bar. One tournament has few games per group, and with five groups, one dot outside its bar happens often by chance. A pattern across several tournaments is what would show miscalibration; the rolling backtest on the technical page holds that evidence.
+How to read it: a dot inside its bar is consistent with honest probabilities. Worked example: 14 games at 50-60% with chances averaging 0.55 lead the model to expect about 7.7 favorite wins, with a range of roughly 4.6 to 10.8; 7 wins falls inside the bar. One tournament has few games per group, and with five groups, one dot outside its bar happens often by chance. A pattern across several tournaments is what would show miscalibration; the rolling backtest on the [diagnostics page](#diagnostics-page) holds that evidence.
 
 ### The bracket as played
 
 The bracket shows the actual games with the model's chance for each matchup that happened. The winner is bold, green where the active entry picked it and red where it did not. Unplayed games are grey and show a projected winner: the entry's pick if that team is still in the game, otherwise the model's favorite.
+
+## Diagnostics Page
+
+The second page (`technical.html`) holds the evidence behind the winner model. It has three parts.
+
+### Which winner model
+
+This table comes from the latest complete run of `scripts/evaluate_model_selection.R`, read from `runtime/output/model_selection/` together with the run record (`run_info.json`: date, commit, whether the working tree was clean, holdout years) that the script writes when both stages finish. The page shows that record under the table. Without a recorded run it says how to produce one. Each model is refit for every holdout tournament on earlier seasons only and scored on that tournament's main-bracket games. The rows are the three Bayesian candidates (the production Barthag-only Stan GLM, a Stan GLM on twelve rating features with round interactions, and BART on the same features) and two simple baselines (seed difference only, and log5 on Barthag with no fitting).
+
+How to read it: compare log loss first, then the last column, which averages the per-tournament difference from the best model with its standard error. Worked example: a candidate that is +0.005 (SE 0.0035) and worse in 7 of 10 tournaments is slightly worse in most years, but the gap is under two standard errors, so ten tournaments cannot separate it from the best model; the simpler model is kept. A calibration slope below 1 means the model's probabilities are too extreme (favorites win less often than predicted); above 1, too timid.
+
+### Are the probabilities honest?
+
+All held-out games from the production model's rolling backtest are grouped into ten bins by the predicted chance for team A. Each dot is the share of games team A won, plotted at the bin's average predicted chance. Each bar spans the range where that share would fall 9 times in 10 if the predictions were exact: the average predicted chance $p$ plus or minus $1.645\sqrt{p(1-p)/n}$ for a bin of $n$ games. The table under the chart lists the same bins.
+
+How to read it: dots inside their bars, scattered on both sides of the diagonal, are consistent with honest probabilities. Worked example: a bin of 110 games predicted at 35% has a bar from about 28% to 42%; an observed 37% is inside it. Dots that sit below the diagonal at high chances and above it at low chances, outside their bars, would mean the model is overconfident.
+
+### Backtest by tournament and by round
+
+The rolling backtest refits the production model for each past tournament on earlier seasons only and scores every game of that tournament, including the First Four, plus the bracket the model would have filled in (192 points at most). The first table has one row per tournament and the mean; the second pools the same games by round. These averages differ from the model comparison above, which uses the 2016 onward holdouts and main-bracket games only.
+
+How to read it: look at the spread across years as much as the mean. One tournament's bracket score moves by about 20 points from luck alone, so a single bad year is not evidence that the model got worse.
 
 ## How Bracket Probability Is Scored
 
@@ -1008,7 +1031,7 @@ What it does do is keep the end-to-end chain auditable:
 
 Model changes are judged forward in time: for each holdout tournament, every candidate is refit on earlier seasons only and scored on that tournament's main-bracket games.
 
-- `Rscript scripts/evaluate_model_selection.R` compares winner models. Stage 1 compares training windows and recency weighting for seed-only and Barthag-only logistic fits and the fixed log5 baseline; stage 2 compares the Bayesian candidates (Barthag-only Stan, full-feature Stan, BART). Outputs go to `runtime/output/model_selection/`, including paired per-year differences and the 2021-2026 subset.
+- `Rscript scripts/evaluate_model_selection.R` compares winner models. Stage 1 compares training windows and recency weighting for seed-only and Barthag-only logistic fits and the fixed log5 baseline; stage 2 compares the Bayesian candidates (Barthag-only Stan, full-feature Stan, BART). Outputs go to `runtime/output/model_selection/`, including paired per-year differences and the 2021-2026 subset; a complete run also writes `run_info.json`, and the [diagnostics page](#diagnostics-page) shows that run.
 - `Rscript scripts/explore_new_features.R` tests single added features against the Barthag-only model.
 - `Rscript scripts/backtest_pool_entries.R` scores the pool entries against actual results.
 

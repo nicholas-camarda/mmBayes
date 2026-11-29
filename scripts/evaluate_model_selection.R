@@ -21,7 +21,9 @@
 # (1-2-4-8-16-32 points, 192 maximum).
 #
 # Writes CSVs to <runtime output>/model_selection/. Pass --stage1-only to skip
-# stage 2.
+# stage 2. A complete run also writes run_info.json (run time, commit, whether
+# the working tree was clean, holdout years); the technical dashboard shows
+# the comparison only with that record.
 
 find_script_path <- function() {
     args <- commandArgs(trailingOnly = FALSE)
@@ -40,6 +42,8 @@ logger::log_threshold(logger::WARN)
 config <- load_project_config(file.path(project_root, "config.yml"))
 out_dir <- file.path(config$output$path, "model_selection")
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+# The run record is written only when both stages finish.
+unlink(file.path(out_dir, "run_info.json"))
 
 features <- normalize_team_features(read_table_file(config$data$team_features_path))
 results <- normalize_game_results(read_table_file(config$data$game_results_path))
@@ -168,6 +172,18 @@ paired_diffs <- purrr::map_dfr(setdiff(stage2_summary$model, best), function(oth
 readr::write_csv(stage2 %>% dplyr::select(-predictions), file.path(out_dir, "bayesian_candidates_by_year.csv"))
 readr::write_csv(stage2_summary, file.path(out_dir, "bayesian_candidates_summary.csv"))
 readr::write_csv(paired_diffs, file.path(out_dir, "bayesian_candidates_paired_differences.csv"))
+git <- function(...) system2("git", c("-C", project_root, ...), stdout = TRUE)
+jsonlite::write_json(
+    list(
+        run_at = format(Sys.time(), "%Y-%m-%dT%H:%M:%S%z"),
+        commit = git("rev-parse", "HEAD")[[1]],
+        working_tree_clean = length(git("status", "--porcelain")) == 0L,
+        holdout_years = as.integer(holdout_years)
+    ),
+    file.path(out_dir, "run_info.json"),
+    auto_unbox = TRUE,
+    pretty = TRUE
+)
 
 cat("\nStage 2: Bayesian candidates, all earlier seasons, equal weight\n")
 print(stage2_summary %>% dplyr::mutate(dplyr::across(where(is.numeric), ~ round(.x, 4))), width = 200)
