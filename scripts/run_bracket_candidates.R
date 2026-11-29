@@ -96,28 +96,15 @@ total_points_predictions <- predict_candidate_total_points(
     total_points_model = total_points_model,
     draws = draws_budget
 )
-live_performance <- summarize_live_tournament_performance(
-    data = data,
-    model_results = model_results,
-    draws = draws_budget
-)
-
 output_dir <- config$output$path %||% default_runtime_output_root()
-play_in_resolution <- summarize_play_in_resolution(
-    current_teams = data$current_teams,
-    actual_play_in_results = data$current_play_in_results
-)
 decision_outputs <- save_decision_outputs(
     bracket_year = data$bracket_year,
     candidates = candidates,
     output_dir = output_dir,
-    current_teams = data$current_teams,
     backtest = NULL,
     model_overview = model_overview,
     quality_signature = quality_signature,
-    play_in_resolution = play_in_resolution,
     total_points_predictions = total_points_predictions,
-    live_performance = live_performance,
     allow_cached_quality = TRUE
 )
 

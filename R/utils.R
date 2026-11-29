@@ -551,40 +551,6 @@ empty_game_results_table <- function() {
     )
 }
 
-#' Summarize current-year First Four resolution status
-#'
-#' @param current_teams A current-year team feature table.
-#' @param actual_play_in_results A normalized current-year First Four results
-#'   table.
-#'
-#' @return A one-row tibble describing expected, resolved, and unresolved
-#'   play-in slots.
-#' @keywords internal
-summarize_play_in_resolution <- function(current_teams, actual_play_in_results = NULL) {
-    duplicate_slots <- current_teams %>%
-        dplyr::count(Region, Seed, name = "n") %>%
-        dplyr::filter(n > 1L) %>%
-        dplyr::transmute(play_in_region = Region, slot_seed = Seed)
-
-    actual_play_in_results <- actual_play_in_results %||%
-        tibble::tibble(play_in_region = character(), slot_seed = integer())
-
-    resolved_slots <- actual_play_in_results %>%
-        dplyr::distinct(play_in_region, slot_seed)
-
-    expected_slots <- nrow(duplicate_slots)
-    resolved_count <- duplicate_slots %>%
-        dplyr::inner_join(resolved_slots, by = c("play_in_region", "slot_seed")) %>%
-        nrow()
-
-    tibble::tibble(
-        expected_slots = expected_slots,
-        resolved_slots = resolved_count,
-        unresolved_slots = max(expected_slots - resolved_count, 0L),
-        has_unresolved_slots = max(expected_slots - resolved_count, 0L) > 0L
-    )
-}
-
 #' Build a single matchup feature row
 #'
 #' @param team_a A one-row team feature data frame for team A.

@@ -12,10 +12,9 @@ default:
     # not change held-out accuracy).
     history_window: all
     backtest: true
+    # Winner models are compared by scripts/evaluate_model_selection.R; the
+    # technical dashboard shows its latest recorded run.
     engine: "stan_glm"
-    # Alternatives are compared by scripts/evaluate_model_selection.R.
-    compare_engines: false
-    allow_unavailable_comparison: false
     bart:
       n_trees: 200
       n_burn: 500

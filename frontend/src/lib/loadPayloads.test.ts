@@ -35,6 +35,15 @@ describe("payload loading", () => {
     await expect(loadBracketPayload()).rejects.toThrow(/dashboard_schema_version/);
   });
 
+  it("checks each page against its own schema version", async () => {
+    window.__MMBAYES_PAYLOADS__ = {
+      bracket: bracketFixture,
+      technical: { ...technicalFixture, dashboard_schema_version: "1.1.0" },
+    };
+    await expect(loadBracketPayload()).resolves.toBeTruthy();
+    await expect(loadTechnicalPayload()).rejects.toThrow(/supports 2\.0\.0/);
+  });
+
   it("falls back to fetch when no window global is present", async () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = (async (url: string) => {
