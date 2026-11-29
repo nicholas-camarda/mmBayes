@@ -204,6 +204,9 @@ test_that("the model comparison needs a complete recorded run", {
     write_fixture_model_selection(dir, run_info = TRUE)
     comparison <- load_model_comparison(dir)
     expect_equal(comparison$run_info$commit, "abc1234def")
+    single <- comparison
+    single$run_info$holdout_years <- I(2026L)
+    expect_match(dashboard_payload_json(list(run_info = single$run_info)), '"holdout_years":\\[2026\\]')
     expect_equal(comparison$candidates$model, c("stan_barthag", "bart"))
     # Only all-seasons, equal-weight logistic fits and log5 are baselines.
     expect_setequal(comparison$baselines$model, c("barthag", "seed", "log5"))

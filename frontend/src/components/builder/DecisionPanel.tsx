@@ -70,7 +70,9 @@ function DecisionList({ model, picks, onSelect }: Props) {
     .slice(0, 8);
   return (
     <>
-      <h2>Decisions worth a look</h2>
+      <h2 id="decisions-heading" tabIndex={-1}>
+        Decisions worth a look
+      </h2>
       <p className="bb-note">
         Close calls in this bracket where the most expected points ride on the outcome: the chance
         both teams get there, times the round's points, times the chance of the less likely winner.
@@ -181,7 +183,14 @@ function Evidence({
   return (
     <>
       <div className="bb-panel-nav">
-        <button type="button" onClick={() => onSelect(null)}>
+        <button
+          type="button"
+          onClick={() => {
+            onSelect(null);
+            // Keep keyboard focus in the panel once the list replaces the evidence.
+            requestAnimationFrame(() => document.getElementById("decisions-heading")?.focus());
+          }}
+        >
           ← All decisions
         </button>
         <button type="button" className="bb-close" onClick={onClose}>

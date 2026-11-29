@@ -150,8 +150,11 @@ load_model_comparison <- function(model_selection_dir) {
             (grid$model %in% c("seed", "barthag") & is.infinite(grid$window) & is.infinite(grid$half_life)),
         c("model", "holdout_years", "mean_log_loss", "se_log_loss", "mean_brier", "mean_accuracy", "calibration_slope")
     ]
+    run_info <- jsonlite::fromJSON(run_info_path)
+    # Keep the years an array in JSON even for a single holdout year.
+    run_info$holdout_years <- I(as.integer(run_info$holdout_years))
     list(
-        run_info = jsonlite::fromJSON(run_info_path),
+        run_info = run_info,
         candidates = read("bayesian_candidates_summary.csv"),
         paired_differences = read("bayesian_candidates_paired_differences.csv"),
         baselines = baselines

@@ -236,6 +236,8 @@ test.describe("static frontend dashboards", () => {
     await expect(panel.getByRole("heading", { level: 2 })).toBeFocused();
     await page.keyboard.press("Tab");
     expect(await panel.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+    await panel.getByRole("button", { name: "← All decisions" }).click();
+    await expect(panel.getByRole("heading", { name: "Decisions worth a look" })).toBeFocused();
 
     await page.setViewportSize({ width: 390, height: 844 });
     await game.focus();
