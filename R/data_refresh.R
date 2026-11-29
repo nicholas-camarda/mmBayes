@@ -530,6 +530,7 @@ format_refresh_status_summary <- function(refresh_result, log_path) {
 selection_sunday_dates <- function() {
     tibble::tribble(
         ~Year, ~selection_sunday,
+        "2007", "2007-03-11",
         "2008", "2008-03-16",
         "2009", "2009-03-15",
         "2010", "2010-03-14",
