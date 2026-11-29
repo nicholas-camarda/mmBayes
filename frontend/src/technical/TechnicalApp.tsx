@@ -41,7 +41,10 @@ export function TechnicalApp({ payload }: { payload: TechnicalPayload }) {
         {payload.backtest ? (
           <>
             <Calibration backtest={payload.backtest} />
-            <YearlyTable backtest={payload.backtest} />
+            <YearlyTable
+              backtest={payload.backtest}
+              comparisonYears={payload.model_comparison?.run_info.holdout_years}
+            />
             <RoundTable backtest={payload.backtest} />
           </>
         ) : (
@@ -102,11 +105,13 @@ function Comparison({ comparison }: { comparison?: ModelComparisonPayload }) {
         Each model is refit for every holdout tournament on earlier seasons only and scored on that
         tournament's main-bracket games ({years.length} tournaments, {years[0]}-
         {years[years.length - 1]}
-        {years.includes(2020) ? "" : ", no 2020"}). Lower log loss means more honest probabilities;
-        a calibration slope near 1 means the probabilities are neither too confident nor too timid.
-        The last column compares each Bayesian candidate with the best one tournament by tournament:
-        a difference within about two standard errors is within the noise of {years.length}{" "}
-        tournaments.
+        {years[0] < 2020 && years[years.length - 1] > 2020 && !years.includes(2020)
+          ? ", no 2020"
+          : ""}
+        ). Lower log loss means more honest probabilities; a calibration slope near 1 means the
+        probabilities are neither too confident nor too timid. The last column compares each
+        Bayesian candidate with the best one tournament by tournament: a difference within about two
+        standard errors is within the noise of {years.length} tournaments.
       </p>
       <div className="bb-scroll">
         <table className="bb-results bb-table">
@@ -264,7 +269,13 @@ function Calibration({ backtest }: { backtest: BacktestPayload }) {
   );
 }
 
-function YearlyTable({ backtest }: { backtest: BacktestPayload }) {
+function YearlyTable({
+  backtest,
+  comparisonYears,
+}: {
+  backtest: BacktestPayload;
+  comparisonYears?: number[];
+}) {
   const { summary, yearly } = backtest;
   return (
     <section className="bb-card" aria-labelledby="yearly">
@@ -272,8 +283,12 @@ function YearlyTable({ backtest }: { backtest: BacktestPayload }) {
       <p className="bb-note">
         The production model, refit for each tournament on earlier seasons only and scored on all of
         that tournament's games. Held-out tournaments: {backtest.backtest_years}. Bracket points (of
-        192) score the bracket the model would have filled in. The model comparison above uses the
-        2016 onward holdouts and main-bracket games only, so its averages differ.
+        192) score the bracket the model would have filled in.{" "}
+        {comparisonYears?.length
+          ? `The model comparison above uses the ${comparisonYears[0]}-${
+              comparisonYears[comparisonYears.length - 1]
+            } holdouts and main-bracket games only, so its averages differ.`
+          : ""}
       </p>
       <div className="bb-scroll">
         <table className="bb-results bb-table">
