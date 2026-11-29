@@ -1,58 +1,38 @@
-data/*
-*cache/*
-plots/*
-
-# Ignore generated output except human-readable artifacts and directory stub
-output/*
-!output/.gitkeep
-output/*.csv
-output/*.txt
-output/*.log
-tests/testthat/output/logs
-tests/testthat/output/model_cache
-
+# Workspace folders that live beside the code (also in the global ignore)
+/runtime/
 /archive/
-
-*.Rout
-priors/*.rds
-scripts/.Rhistory
-tests/testthat/*.log
-
-.
-.DS_Store
-.history/
-.lintr
-.env
-Rplots.pdf
-docs/first-time-user-audit-*.md
-
-CLAUDE.md
-AGENTS.md
-
+/manifest.yaml
 .claude/
 .codex/
-.github/*
-!.github/workflows/
-.vscode/
-.codex/ 
+
+# Generated output; only the GitHub Pages copy of the app is tracked
+output/*
+!output/.gitkeep
+!output/app/
+!output/app/**
+
+# R
+.Rhistory
+.RData
+*.Rout
+Rplots.pdf
+data/*
+*cache/*
+
+# Frontend and browser tests
 node_modules/
+frontend/dist/
 .playwright/
 playwright-report/
 test-results/
 
-.specs/
-plugins/
-
-# Frontend toolchain
-frontend/node_modules/
-frontend/dist/
-# Tracked static frontend snapshot for GitHub Pages
-!output/app/
-!output/app/**
-
-# Claude Code session worktrees
-.claude/worktrees/
-
-# Workspace files at the repo root (also in the global ignore)
-/runtime/
-/manifest.yaml
+# Editors, agents and local settings
+.DS_Store
+.history/
+.vscode/
+.lintr
+.env
+.github/*
+!.github/workflows/
+CLAUDE.md
+AGENTS.md
