@@ -9,7 +9,7 @@
 #   P(A wins) = logistic(b1 x barthag_logit_diff + b2 x (adj_A - adj_B))
 # is compared with Barthag only by paired held-out log loss on main-bracket
 # games. Closing lines: holdouts 2016-2026 (no 2020). Opening lines: holdouts
-# 2016-2022, the seasons with complete opening lines (none for 2023).
+# 2016-2022, using only seasons where every first game has an opening line.
 #
 # Writes to <runtime output>/betting_lines/: the per-game line table, source
 # coverage, per-year and summary results, and run_info.json.
@@ -103,8 +103,18 @@ summarise_variant <- function(by_year, label) {
 
 close_matchups <- attach_spreads(matchups, lines, "close_spread")
 close_by_year <- evaluate_market_adjustment(close_matchups, setdiff(2016:2026, 2020))
-open_matchups <- attach_spreads(matchups, lines, "open_spread") %>% filter(as.integer(as.character(Year)) <= 2022L)
-open_by_year <- evaluate_market_adjustment(open_matchups, setdiff(2016:2022, 2020))
+# Opening lines: only seasons where every first game has one (2023 has none;
+# 2012 and 2014 each miss one game), holdouts through 2022.
+open_matchups <- attach_spreads(matchups, lines, "open_spread")
+open_complete <- open_matchups %>%
+    filter(as.character(round) %in% c("First Four", "Round of 64")) %>%
+    group_by(Year) %>%
+    summarise(complete = all(!is.na(spread)), .groups = "drop") %>%
+    filter(complete) %>%
+    pull(Year)
+open_matchups <- open_matchups %>% filter(Year %in% open_complete, as.integer(as.character(Year)) <= 2022L)
+cat("Opening-line seasons used:", paste(sort(unique(as.character(open_matchups$Year))), collapse = ", "), "\n")
+open_by_year <- evaluate_market_adjustment(open_matchups, intersect(setdiff(2016:2022, 2020), as.integer(as.character(open_complete))))
 
 by_year <- bind_rows(
     close_by_year %>% mutate(lines = "closing", .before = 1),
