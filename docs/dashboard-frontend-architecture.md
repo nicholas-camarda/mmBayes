@@ -4,7 +4,7 @@ The mmBayes dashboard surface is the static React app under `output/app/`.
 R owns model fitting, simulation, decision artifacts, payload construction, and
 schema validation. React owns browser rendering for both dashboard entry points:
 
-- `output/app/index.html` - bracket-entry workspace
+- `output/app/index.html` - bracket builder: entries filled by the model, a decision panel per game, and model views
 - `output/app/technical.html` - technical diagnostics workspace
 
 ## Data Contract
@@ -19,6 +19,26 @@ runtime output directory:
 The JSON payloads validate against the schemas in `inst/schemas/`. The
 `dashboard_payloads.js` shim exposes the same payloads as a window global so the
 static app works over `file://` and GitHub Pages without a server.
+
+The bracket payload's `builder` block (from `build_bracket_builder()` in
+`R/bracket_builder.R`) carries everything the bracket builder needs to recompute
+entries in the browser: the bracket slots, team statistics, each team's chance of
+winning each round, every possible pairing's win chance, the predicted total for
+every possible final, the entries' champions, and the model-view data. The
+browser logic lives in `frontend/src/lib/bracketModel.ts` and is tested against
+the pipeline's own entries and scores. Entries and picks are saved in the
+browser's local storage per bracket year.
+
+Each page builds its own stylesheet (`assets/index.css`, `assets/technical.css`),
+because both builds write to the same `dist/` folder.
+
+## Publishing on GitHub Pages
+
+GitHub Pages serves the repository's `master` branch from the root, so the
+committed `output/app/` folder is the public app:
+`https://nicholas-camarda.github.io/mmBayes/output/app/index.html`.
+`scripts/run_simulation.R` and `scripts/regenerate_and_sync_dashboards.R` sync
+the built app into `output/app/`; committing that folder to `master` publishes it.
 
 ## Runtime And Publication Flow
 

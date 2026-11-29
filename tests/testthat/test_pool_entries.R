@@ -61,7 +61,7 @@ test_that("entries carry consistent expected scores and distinct champions", {
     expect_true(all(costs >= -1e-9))
     expect_lte(costs[[1]], 1)
 
-    advancement <- attr(entries, "advancement")
+    advancement <- collect_advancement_probabilities(attr(entries, "tree"))
     weights <- default_round_weights()
     for (entry in entries) {
         picks <- entry$matchups %>% dplyr::filter(round != "First Four")

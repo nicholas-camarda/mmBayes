@@ -1,102 +1,66 @@
-import { describe, expect, it } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { beforeEach, describe, expect, it } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { BracketApp } from "./BracketApp";
 import bracketFixture from "../../../tests/fixtures/dashboard_payload_bracket.json";
 import type { BracketPayload } from "../types/payload";
 
 const fixture = bracketFixture as unknown as BracketPayload;
+const entries = fixture.builder.entries;
+
+const kpi = (label: string) =>
+  screen.getByText(label, { selector: ".bb-headkpis span" }).previousElementSibling!.textContent;
 
 describe("BracketApp", () => {
-  it("keeps the bracket dashboard workflow order compact and entry-first", () => {
+  beforeEach(() => window.localStorage.clear());
+
+  it("opens with every game filled by the model's picks", () => {
+    const { container } = render(<BracketApp payload={fixture} />);
+    expect(container.querySelectorAll(".bb-region .bb-game")).toHaveLength(60);
+    expect(container.querySelectorAll(".bb-national .bb-game")).toHaveLength(3);
+    expect(container.querySelector(".bb-champion strong")!.textContent).toBe(entries[0].champion);
+    expect(Number(kpi("expected pts"))).toBeCloseTo(entries[0].expected_score, 1);
+    expect(kpi("your changes")).toBe("0");
+    expect(screen.getByRole("heading", { name: "Decisions worth a look" })).toBeInTheDocument();
+  });
+
+  it("shows the evidence for a game and changes only what depends on a new pick", () => {
+    const { container } = render(<BracketApp payload={fixture} />);
+    fireEvent.click(container.querySelector('[data-game="National|Championship|1"]')!);
+    const panel = screen.getByRole("complementary", { name: "Decision panel" });
+    expect(within(panel).getByRole("heading", { name: "Why" })).toBeInTheDocument();
+    const other = within(panel)
+      .getAllByRole("button", { name: /^Pick / })
+      .find((button) => !button.hasAttribute("disabled"))!;
+    const newChampion = other.textContent!.replace("Pick ", "");
+    fireEvent.click(other);
+    expect(container.querySelector(".bb-champion strong")!.textContent).toBe(newChampion);
+    expect(kpi("your changes")).toBe("1");
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(container.querySelector(".bb-champion strong")!.textContent).toBe(entries[0].champion);
+    expect(kpi("your changes")).toBe("0");
+  });
+
+  it("adds an entry with a champion no other entry uses", () => {
     render(<BracketApp payload={fixture} />);
-
-    const hero = screen
-      .getByRole("heading", { name: /bracket entry workspace/i })
-      .closest("header");
-    const build = screen.getByRole("region", { name: "Candidate Recommendations" });
-    const review = screen.getByRole("region", { name: "Review Queue" });
-
-    expect(hero).toHaveClass("hero");
-    expect(hero).toHaveClass("dashboard-hero");
-    expect(build).toHaveClass("dashboard-section--action");
-    expect(review).toHaveClass("dashboard-section--action");
-    expect(hero!.compareDocumentPosition(build) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(build.compareDocumentPosition(review) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "+ Add entry" }));
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs).toHaveLength(entries.length + 1);
+    const champions = tabs.map((tab) => tab.textContent!.split(": ")[1]);
+    expect(new Set(champions).size).toBe(champions.length);
+    expect(tabs[tabs.length - 1]).toHaveAttribute("aria-selected", "true");
   });
 
-  it("renders bracket entry picks with visible review and ready states", () => {
+  it("shows the model views on their own tab", () => {
     render(<BracketApp payload={fixture} />);
-
-    expect(document.querySelectorAll(".entry-pick").length).toBeGreaterThan(20);
-    expect(document.querySelectorAll(".entry-pick--review").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Ready to enter").length).toBeGreaterThan(0);
-    expect(screen.getAllByRole("button", { name: "Review" }).length).toBeGreaterThan(0);
-  });
-
-  it("renders entry workspace, review queue, and decision sheet from a full payload", () => {
-    render(<BracketApp payload={fixture} />);
-    expect(screen.getByRole("heading", { name: /bracket entry workspace/i })).toBeInTheDocument();
-    expect(screen.getByText(/Candidate Recommendations/i)).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: /review queue/i })).toBeInTheDocument();
-    expect(screen.getByText(/Matchup Evidence/i)).toBeInTheDocument();
-    expect(screen.getByText(/Full candidate paths/i)).toBeInTheDocument();
-    expect(screen.getByTestId("decision-sheet")).toBeInTheDocument();
-    expect(screen.getByLabelText("Candidate entry selector")).toBeInTheDocument();
-    expect(screen.getByLabelText("Review queue board")).toBeInTheDocument();
-    expect(screen.getByLabelText("Dashboard sections")).toBeInTheDocument();
-  });
-
-  it("toggles candidate entry panels", () => {
-    render(<BracketApp payload={fixture} />);
-    const entryControls = screen.getByLabelText("Candidate entry selector");
-    expect(entryControls.querySelector(".entry-toggle.is-active")).toHaveAttribute(
-      "data-entry-target",
-      "candidate-1",
-    );
-    fireEvent.click(entryControls.querySelector(".entry-toggle[data-entry-target='candidate-2']")!);
-    expect(entryControls.querySelector(".entry-toggle.is-active")).toHaveAttribute(
-      "data-entry-target",
-      "candidate-2",
-    );
-  });
-
-  it("degrades gracefully when optional sections are absent", () => {
-    const minimal: BracketPayload = {
-      ...fixture,
-      matchup_context: undefined,
-      candidate_summaries: undefined,
-      play_in_resolution: undefined,
-      bracket_tree: undefined,
-      divergence_map: undefined,
-      watchlist: undefined,
-    };
-    render(<BracketApp payload={minimal} />);
-    expect(screen.getByTestId("decision-sheet")).toBeInTheDocument();
-    expect(screen.queryByTestId("play-in-panel")).not.toBeInTheDocument();
-    expect(screen.getAllByTestId("missing-section").length).toBeGreaterThan(0);
-  });
-
-  it("renders bracket tree and divergence map when payload includes them", () => {
-    if (!fixture.bracket_tree?.trees?.length || !fixture.divergence_map?.length) {
-      return;
+    fireEvent.click(screen.getByRole("button", { name: "How the model sees it" }));
+    for (const name of [
+      "How a rating gap becomes a win chance",
+      "Where each team is likely to go",
+      "Where the model disagrees with seeding",
+      "How hard each contender's road is",
+      "Expected score versus the favorite-in-every-game bracket",
+    ]) {
+      expect(screen.getByRole("heading", { name })).toBeInTheDocument();
     }
-    render(<BracketApp payload={fixture} />);
-    expect(screen.getByLabelText("Bracket tree")).toBeInTheDocument();
-    expect(screen.getByLabelText("Divergence map")).toBeInTheDocument();
-  });
-
-  it("shows build metadata when present", () => {
-    render(<BracketApp payload={fixture} />);
-    expect(screen.getByTestId("build-metadata")).toHaveTextContent(/fixture/);
-  });
-
-  it("opens evidence from a watchlist card", () => {
-    if (!fixture.watchlist?.length || !fixture.matchup_context?.length) {
-      return;
-    }
-    render(<BracketApp payload={fixture} />);
-    const jumpButton = screen.getAllByRole("button", { name: "Open evidence" })[0];
-    fireEvent.click(jumpButton);
-    expect(screen.getByTestId("evidence-card")).toBeInTheDocument();
   });
 });

@@ -3,9 +3,9 @@
   "$id": "mmBayes/bracket_dashboard_payload",
   "title": "mmBayes bracket dashboard payload",
   "type": "object",
-  "required": ["dashboard_schema_version", "dashboard", "bracket_year", "generated_at", "build_metadata", "candidates", "decision_sheet"],
+  "required": ["dashboard_schema_version", "dashboard", "bracket_year", "generated_at", "build_metadata", "candidates", "decision_sheet", "builder"],
   "properties": {
-    "dashboard_schema_version": {"type": "string", "const": "1.1.0"},
+    "dashboard_schema_version": {"type": "string", "const": "1.2.0"},
     "dashboard": {"type": "string", "const": "bracket"},
     "bracket_year": {"type": "integer"},
     "generated_at": {"type": "string"},
@@ -35,6 +35,16 @@
     "play_in_resolution": {"type": "array"},
     "bracket_tree": {"type": "object"},
     "divergence_map": {"type": "array"},
-    "watchlist": {"type": "array"}
+    "watchlist": {"type": "array"},
+    "builder": {
+      "type": "object",
+      "required": ["year", "round_points", "final_four_pairing", "regions", "teams", "advancement", "pairings", "title_tiebreakers", "entries", "model_views"],
+      "properties": {
+        "teams": {"type": "array", "minItems": 64},
+        "advancement": {"type": "array", "minItems": 64},
+        "pairings": {"type": "array", "minItems": 63},
+        "entries": {"type": "array", "minItems": 1}
+      }
+    }
   }
 }

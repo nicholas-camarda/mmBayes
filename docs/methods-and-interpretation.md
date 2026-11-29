@@ -1,23 +1,70 @@
 # Methods and Interpretation Guide
 
+## Contents
+
+- [Scope](#scope)
+- [Decisions](#decisions)
+- [Operational Entrypoints](#operational-entrypoints)
+- [End-to-End Pipeline](#end-to-end-pipeline)
+- [Betting Status](#betting-status)
+- [Source Data](#source-data)
+- [Data Standardization and Validation](#data-standardization-and-validation)
+- [Team-Level Features](#team-level-features)
+- [Historical Training Rows](#historical-training-rows)
+- [Matchup Feature Engineering](#matchup-feature-engineering)
+- [Scaling](#scaling)
+- [Winner Model](#winner-model)
+- [Posterior Prediction for Winners](#posterior-prediction-for-winners)
+- [Total-Points Model](#total-points-model)
+- [Bracket Simulation](#bracket-simulation)
+- [Pool Entries](#pool-entries)
+- [Bracket Builder](#bracket-builder)
+- [Model Views](#model-views)
+- [How Bracket Probability Is Scored](#how-bracket-probability-is-scored)
+- [Decision Sheet Logic](#decision-sheet-logic)
+- [Output Files and What They Mean](#output-files-and-what-they-mean)
+- [Practical Reading Guide](#practical-reading-guide)
+- [Known Modeling Boundaries](#known-modeling-boundaries)
+- [Model Comparison and Verification](#model-comparison-and-verification)
+- [Quick Glossary](#quick-glossary)
+- [Best Current Reading Order](#best-current-reading-order)
+
 ## Scope
 
 This document describes the active `mmBayes` runtime as implemented in:
 
-- `R/data_refresh.R`
-- `R/data_loading.R`
-- `R/model_fitting.R`
-- `R/simulation_functions.R`
-- `R/utils.R`
-- `R/model_quality.R`
-- `R/plotting_functions.R`
+- `R/data_refresh.R` and `R/team_ratings.R` (data refresh and Selection Sunday ratings)
+- `R/data_loading.R` (training rows)
+- `R/model_fitting.R` and `R/model_selection.R` (models and their evaluation)
+- `R/simulation_functions.R` (bracket structure)
+- `R/pool_entries.R` (expected-score entries)
+- `R/bracket_builder.R` and `frontend/src/lib/bracketModel.ts` (the interactive bracket builder)
+- `R/utils.R`, `R/model_quality.R`, `R/dashboard_payloads.R` (outputs)
 
-It is meant to answer four questions clearly:
+It is meant to answer five questions clearly:
 
 1. where the data come from
 2. how raw scraped data are turned into modeling tables
 3. what the Bayesian models actually are, including priors and notation
-4. how posterior draws become bracket picks, decision scores, and exported files
+4. how posterior draws become pool entries and exported files
+5. how to read the bracket builder and its model views
+
+## Decisions
+
+The choices below were made on the linked issues, with the evidence recorded there.
+
+| Area | Decision | Evidence | Issue |
+|---|---|---|---|
+| Team ratings | Rebuilt from ESPN box scores of games through Selection Sunday; the old ratings included tournament games | Same-source held-out log loss 0.505 with leakage, 0.547 without | [#10](https://github.com/nicholas-camarda/mmBayes/issues/10) |
+| Training rows | One row per game with a fixed arbitrary side first; predictions made symmetric draw by draw | Previous mirrored rows doubled the likelihood and narrowed intervals | [#11](https://github.com/nicholas-camarda/mmBayes/issues/11) |
+| Winner model | Bayesian logistic regression on the Barthag gap only, trained on every completed season since 2008 with equal weight | Held-out log loss over ten tournaments: 0.544 against 0.549 (BART) and 0.551 (full Stan); window and recency weighting changed nothing material | [#12](https://github.com/nicholas-camarda/mmBayes/issues/12) |
+| Final Four | Semifinal pairings come from a per-year table, added each Selection Sunday | The fixed pairing was wrong in most years | [#23](https://github.com/nicholas-camarda/mmBayes/issues/23) |
+| Live results | Each live game takes its bracket slot from seeds, the year's pairing and the play-in slots, not finish order | Every 2024-2026 main-bracket game lands in its canonical slot | [#26](https://github.com/nicholas-camarda/mmBayes/issues/26) |
+| 2027 field | 76 teams and twelve Opening Round games from 2027; every year's field read from the Sports-Reference bracket | The roster parser matches the stored field for 2008-2026 and a Selection-week page | [#15](https://github.com/nicholas-camarda/mmBayes/issues/15) |
+| Pool entries | Maximize expected score; entry 1 takes the best champion (a higher seed number breaks near-ties within 1 point); each later entry has a different champion | Ten-year backtest: entry 1 averaged 86.6 points, the favorite-in-every-game bracket 85.6 | [#13](https://github.com/nicholas-camarda/mmBayes/issues/13) |
+| Dashboard | A bracket builder that opens filled with the model's picks and refills after any change, plus model views | Chosen from three rendered options | [#14](https://github.com/nicholas-camarda/mmBayes/issues/14), [#18](https://github.com/nicholas-camarda/mmBayes/issues/18) |
+| Tiebreaker | Keep the total-points model | Held-out error 13.1 points per game against 13.3 for a four-term baseline | [#15](https://github.com/nicholas-camarda/mmBayes/issues/15) |
+| Betting lines | Not yet in the model; free historical lines cover 2008-2026 and the evaluation design is agreed | Pending | [#25](https://github.com/nicholas-camarda/mmBayes/issues/25) |
 
 ## Operational Entrypoints
 
@@ -47,13 +94,13 @@ At a high level, the workflow is:
 
 The project is matchup-based. It does not fit a team-level "who wins the title?" target directly. Instead, it estimates game-level probabilities and then propagates them through the bracket.
 
-The core winner model and championship total-points model do not require betting inputs. On `master`, betting-line experimentation is not part of the supported workflow.
+The core winner model and championship total-points model do not use betting inputs.
 Current-year monitoring outcomes are deliberately separated from prediction-time inputs: only First Four results affect bracket-path resolution, while completed Round of 64+ games are used for live evaluation and commentary only.
 Runtime artifacts that are not explicitly listed by `release_deliverable_manifest()` are scratch outputs rather than part of the release contract.
 
 ## Betting Status
 
-Betting-line work is parked on the `betting-lines-spike` branch. The active guidance on `master` is the betting-free pipeline documented in this file.
+Betting lines are not part of the winner model. Free historical closing lines covering every tournament from 2008 to 2026 have been matched to the results, and the evaluation design is agreed on [#25](https://github.com/nicholas-camarda/mmBayes/issues/25): each team gets an adjustment from its first-round line, carried into later rounds, and the market input is kept only if it improves held-out log loss over the same holdouts as the winner model.
 
 ## Source Data
 
@@ -674,6 +721,72 @@ Worked example: suppose team A has a 0.55 chance to win its semifinal and a 0.20
 
 The configured `history_window` is the number of most recent completed tournaments to train on, or `all` for every completed tournament in the canonical workbooks (2020 had none). The runtime records `effective_historical_years`, `historical_years` and skipped years in the saved result bundle and the dashboard model overview.
 
+## Bracket Builder
+
+The bracket page of the dashboard (`output/app/index.html`; on GitHub Pages at `https://nicholas-camarda.github.io/mmBayes/output/app/index.html`) opens with every entry filled by the model's picks. The user changes only the picks they disagree with.
+
+![Bracket builder, 2026](figures/dashboard-bracket.png)
+
+### Why the browser can recompute the bracket
+
+Each team's chance of winning each round is computed once in R (see [Round-by-round win probabilities](#round-by-round-win-probabilities)) and shipped with the bracket structure, every possible pairing's win chance and the predicted title-game total for every possible final. These chances describe the tournament, not anyone's bracket, so they do not change when a pick changes. A bracket's expected score is therefore the same sum as in R, and the browser finds the best bracket consistent with the user's picks with the same dynamic program, restricted so that every game the user has picked keeps that winner. The tests check that the browser reproduces the pipeline's entries and expected scores.
+
+### What happens when a pick changes
+
+The new pick is locked, and every game that does not involve the dropped team keeps its pick. Games that did involve it refill with the best remaining choice. Two kinds of earlier picks can no longer stand and are removed with a note: a later-round pick of a team that now loses, and an earlier pick on the newly picked team's path that had someone else winning.
+
+Worked example (2026): the Elite 8 game between Florida and Houston is a coin flip (50%). Picking Houston instead of Florida costs 0.16 expected points and changes no other pick, because Florida was not picked to win the Final Four. If the user had first picked Florida to win its semifinal, picking Houston in the Elite 8 would remove that semifinal pick and refill it with the best remaining team.
+
+![Decision panel for the South Elite 8 game](figures/dashboard-decision-panel.png)
+
+### The decision panel
+
+For the selected game the panel shows each team's win chance, with the range covering 90% of posterior draws when it is wider than 2 points; each team's chance of winning every later round; the gap in Barthag that the model uses; and context statistics (offense, defense, tempo, wins above bubble, shooting, turnovers, rebounding) that the model does not use. Each pick button shows the change in the bracket's expected points and how many later picks would change, before the user clicks.
+
+When the model picks a slight underdog, the panel says why: a team can be the underdog in one game and still be the better pick if it is likelier to win the later, higher-value games. In 2026 the model takes Kansas (49%) over Saint John's in the Round of 32 because Kansas is slightly likelier to win its Sweet 16 game, which is worth twice as much.
+
+### Decisions worth a look
+
+With no game selected, the panel lists the games in the current bracket where the most expected points depend on a close call:
+
+$$
+\text{points at stake} = \Pr(\text{both teams reach the game}) \times \text{round points} \times \min(p, 1 - p)
+$$
+
+where $p$ is one team's chance of winning the game. Worked example: a Final Four game (16 points) between two teams that each reach it with probability 0.4, with $p = 0.6$, has $0.4 \times 0.4 \times 16 \times 0.4 = 1.0$ point at stake. A First Four game is worth no points and never appears. A large value means the pick is both close and consequential; it does not mean the pick is wrong.
+
+### Entries
+
+Each entry is a separate bracket with its own picks, saved in the browser. **Add entry** creates the best bracket whose champion no current entry uses, with the same near-tie rule as the pipeline (a higher seed number wins among champions within 1 expected point). **Download picks** writes the entry as a CSV with the recommended tiebreaker: the median predicted total points of that entry's championship game.
+
+## Model Views
+
+The second tab of the bracket page explains where the probabilities come from.
+
+![Model views, 2026](figures/dashboard-model-views.png)
+
+### How a rating gap becomes a win chance
+
+The curve is the fitted probability that the stronger team wins, as a function of the gap in Barthag on the logit scale, with the band covering 90% of posterior draws. The dots are past tournament games (2008 onward, before the bracket year) grouped into ten bins with equal numbers of games; each dot is the share of games the stronger team won, plotted at the bin's average gap. Ticks along the bottom mark this year's first-round games.
+
+How to read it: if the dots scatter around the curve, the model's probabilities are honest. Worked example: in the bin around a gap of 1.5, the curve says about 75% and the stronger team won 76% of those past games. A run of dots consistently above the curve would mean the model understates favorites; dots below would mean it overstates them. With about 110 games per bin, a single dot off by 5 to 8 points is within chance.
+
+### Where each team is likely to go
+
+Each cell is a team's probability of winning that round's game, for the 24 teams most likely to reach the Sweet 16. Reading across a row shows where a team's chances fall off; reading down a column compares teams in the same round. Worked example (2026): Michigan and Florida, both 1 seeds, are 98% and 99% to win their first games, but 68% and 50% to win in the Sweet 16, because Florida's likely Sweet 16 opponents are stronger.
+
+### Where the model disagrees with seeding
+
+For each team, the bar is the model's chance to reach the Sweet 16 minus how often teams on that seed line reached it in past tournaments, in percentage points. Blue bars are teams the model rates above their seed; red, below. Worked example (2026): Tennessee, a 6 seed, has a 47% chance against 18% for a typical 6 seed, so the committee seeded it lower than its rating suggests. Large red bars on 11 seeds usually mean play-in teams, whose chances include the play-in game.
+
+### How hard each contender's road is
+
+For the four likeliest champions, the left panel shows the chance of winning each round given that the team reaches it, and the right panel shows the average Barthag of the opponent it would face, weighted by how likely each opponent is. Worked example (2026): Florida is a 1 seed with only 7% title odds because its likely opponents from the Sweet 16 on are the strongest of the four, so its round-by-round chances fall fastest.
+
+### Expected score versus the favorite-in-every-game bracket
+
+The favorite-in-every-game bracket takes the more likely winner in each game, conditional on the earlier picks, which approximates the most probable bracket. The entries instead maximize expected pool points, which weights later rounds more. The card lists the games where the two differ; in 2026 there were three, all close calls where the entry takes a slight underdog that is likelier to win later rounds. In the ten-year backtest the two approaches averaged 86.6 and 85.6 points; ten tournaments cannot separate them from luck.
+
 ## How Bracket Probability Is Scored
 
 ### Chosen-game probability
@@ -712,7 +825,7 @@ The relevant forms are:
 
 ## Decision Sheet Logic
 
-The decision sheet is built by `build_decision_sheet()` and `augment_matchup_decisions()`.
+The decision sheet is built by `build_decision_sheet()` and `augment_matchup_decisions()` and written as `bracket_decision_sheet.csv`, one row per game of the entries. The dashboard does not use its review ranking: the bracket builder ranks games by expected points at stake (see [Decisions worth a look](#decisions-worth-a-look)).
 
 ### Favorite-side re-expression
 
@@ -818,7 +931,7 @@ The configured runtime output file `bracket_decision_sheet.csv` re-expresses the
 - confidence tier
 - decision score
 - upset leverage
-- whether Candidate 2 differs from Candidate 1 in that slot
+- whether entry 2 differs from entry 1 in that slot
 
 ### Human-readable summary
 
@@ -931,5 +1044,7 @@ If you are trying to understand a run from raw data to final outputs, read in th
 4. Winner Model
 5. Posterior Prediction for Winners
 6. Bracket Simulation
-7. Candidate Brackets
-8. Decision Sheet Logic
+7. Pool Entries
+8. Bracket Builder
+9. Model Views
+10. Decision Sheet Logic

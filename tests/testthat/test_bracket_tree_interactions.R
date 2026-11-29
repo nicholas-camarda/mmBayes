@@ -210,12 +210,12 @@ build_bracket_tree_test_context <- function() {
         include_diagnostics = FALSE
     )
 
-    candidates <- generate_pool_entries(
+    candidates <- with_fixture_builder(generate_pool_entries(
         all_teams = loaded$current_teams,
         model_results = model_results,
         draws = 25L,
         n_entries = 2L
-    )
+    ))
     candidates <- prepare_bracket_tree_test_candidates(candidates)
 
     list(

@@ -179,6 +179,53 @@ export interface BracketPayload extends PayloadBase {
   bracket_tree?: BracketTreePayload;
   divergence_map?: DivergenceMapRow[];
   watchlist?: WatchlistRow[];
+  builder: BuilderPayload;
+}
+
+export interface BuilderTeam {
+  team: string;
+  seed: number;
+  region: string;
+  conf: string;
+  barthag: number;
+  adj_oe: number;
+  adj_de: number;
+  tempo: number;
+  wab: number;
+  turnover_rate: number;
+  forced_turnover_rate: number;
+  off_rebound: number;
+  def_rebound: number;
+  three_pct: number;
+  three_pct_allowed: number;
+}
+
+export interface BuilderPayload {
+  year: number;
+  round_points: Record<string, number>;
+  champion_margin_points?: number;
+  final_four_pairing: [string, string][];
+  regions: Record<string, (string | string[])[]>;
+  teams: BuilderTeam[];
+  advancement: { Team: string; round: string; win_prob: number }[];
+  pairings: {
+    a: string;
+    b: string;
+    round: string;
+    p: number;
+    lo: number;
+    hi: number;
+    gap: number;
+  }[];
+  title_tiebreakers: { a: string; b: string; tiebreaker: number }[];
+  play_in_winners?: { teamA: string; teamB: string; winner: string }[];
+  entries: { id: number; champion: string; expected_score: number }[];
+  model_views: {
+    curve: { gap: number; p: number; lo: number; hi: number }[];
+    calibration: { bin: number; gap: number; win_rate: number; games: number }[];
+    seed_rates: { seed: number; round: string; wins: number; rate: number }[];
+    history_years: number;
+  };
 }
 
 export interface TechnicalDecisionRow {

@@ -10,7 +10,7 @@ export function ModelOverviewPanel({ overview }: { overview?: ModelOverviewPaylo
     <section className="technical-panel" aria-label="Model overview" data-testid="model-overview">
       <div className="role-kicker role-kicker--reference">Reference</div>
       <h2>Model overview</h2>
-      <dl className="evidence-summary">
+      <dl className="summary-list">
         <dt>Engine</dt>
         <dd>{overview.engine_label ?? overview.engine}</dd>
         <dt>Predictors</dt>

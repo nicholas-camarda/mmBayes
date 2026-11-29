@@ -2,7 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { loadBracketPayload } from "../lib/loadPayloads";
 import { BracketApp } from "./BracketApp";
-import "../styles.css";
+import "../styles/builder-base.css";
 
 const root = createRoot(document.getElementById("root")!);
 loadBracketPayload()

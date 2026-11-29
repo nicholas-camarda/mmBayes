@@ -3,7 +3,6 @@
 @import "./styles/components/prob-track.css";
 @import "./styles/components/comparison-board.css";
 @import "./styles/components/explain.css";
-@import "./styles/components/evidence.css";
 
 body {
   margin: 0;

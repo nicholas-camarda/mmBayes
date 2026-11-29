@@ -245,12 +245,12 @@ test_that("candidate generation adds decision metadata and an alternate bracket"
         include_diagnostics = FALSE
     )
 
-    candidates <- generate_pool_entries(
+    candidates <- with_fixture_builder(generate_pool_entries(
         all_teams = loaded$current_teams,
         model_results = model_results,
         draws = 25L,
         n_entries = 2L
-    )
+    ))
     decision_sheet <- build_decision_sheet(candidates)
     total_predictions <- predict_candidate_total_points(
         candidates = candidates,
@@ -599,13 +599,13 @@ test_that("bracket dashboard context builder enriches matchup evidence determini
         include_diagnostics = FALSE
     )
 
-    candidates <- generate_pool_entries(
+    candidates <- with_fixture_builder(generate_pool_entries(
         all_teams = loaded$current_teams,
         model_results = model_results,
         draws = 25L,
         actual_play_in_results = loaded$current_play_in_results,
         n_entries = 2L
-    )
+    ))
     decision_sheet <- build_decision_sheet(candidates)
     total_predictions <- predict_candidate_total_points(
         candidates = candidates,
@@ -933,13 +933,13 @@ test_that("dashboard warning tracks unresolved versus completed First Four slots
         random_seed = 123,
         include_diagnostics = FALSE
     )
-    candidates_partial <- generate_pool_entries(
+    candidates_partial <- with_fixture_builder(generate_pool_entries(
         all_teams = loaded_partial$current_teams,
         model_results = model_results,
         draws = 25L,
         actual_play_in_results = loaded_partial$current_play_in_results,
         n_entries = 2L
-    )
+    ))
     fake_quality_backtest <- list(
         summary = tibble::tibble(
             mean_log_loss = 0.401,
@@ -978,13 +978,13 @@ test_that("dashboard warning tracks unresolved versus completed First Four slots
 
     write_fixture_data_files(team_file, results_file, team_data = team_data, results_data = dplyr::bind_rows(results_data, current_duplicate_slots))
     loaded_resolved <- load_tournament_data(config)
-    candidates_resolved <- generate_pool_entries(
+    candidates_resolved <- with_fixture_builder(generate_pool_entries(
         all_teams = loaded_resolved$current_teams,
         model_results = model_results,
         draws = 25L,
         actual_play_in_results = loaded_resolved$current_play_in_results,
         n_entries = 2L
-    )
+    ))
     decision_sheet_resolved <- build_decision_sheet(candidates_resolved)
     play_in_resolution_resolved <- summarize_play_in_resolution(loaded_resolved$current_teams, loaded_resolved$current_play_in_results)
     context_resolved <- build_bracket_dashboard_context(

@@ -263,7 +263,7 @@ collect_advancement_probabilities <- function(tree) {
 #'
 #' @return A list of candidate bundles (one per entry) in the shape the decision
 #'   sheet and dashboards read, each with `expected_score` and `cost_vs_best`.
-#'   The advancement table is attached as the `advancement` attribute.
+#'   The annotated bracket tree is attached as the `tree` attribute.
 #' @export
 generate_pool_entries <- function(all_teams, model_results, draws = 1000, actual_play_in_results = NULL, n_entries = 2L, round_weights = default_round_weights(), champion_margin = 1) {
     year <- all_teams$Year[[1]]
@@ -322,7 +322,7 @@ generate_pool_entries <- function(all_teams, model_results, draws = 1000, actual
             matchups = flat
         )
     })
-    attr(candidates, "advancement") <- collect_advancement_probabilities(tree)
+    attr(candidates, "tree") <- tree
     candidates
 }
 
