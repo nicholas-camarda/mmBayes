@@ -1,78 +1,39 @@
 import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { TechnicalApp } from "./TechnicalApp";
 import technicalFixture from "../../../tests/fixtures/dashboard_payload_technical.json";
 import type { TechnicalPayload } from "../types/payload";
 
 const fixture = technicalFixture as unknown as TechnicalPayload;
-const fullFixture: TechnicalPayload = {
-  ...fixture,
-  championship_totals: {
-    candidate_summaries: [
-      {
-        candidate_id: 1,
-        championship_matchup: "West_01_2025 vs Midwest_01_2025",
-        recommended_tiebreaker_points: 143,
-        predicted_total_median: 142.5,
-      },
-    ],
-    championship_distribution: [
-      { candidate_id: 1, total_points: 140, probability: 0.24 },
-      { candidate_id: 1, total_points: 145, probability: 0.31 },
-    ],
-    scale: {
-      min_total: 130,
-      max_total: 155,
-      max_probability: 0.31,
-    },
-  },
-};
 
 describe("TechnicalApp", () => {
-  it("renders compare workspace, backtest, and decision summary from a full payload", () => {
-    render(<TechnicalApp payload={fullFixture} />);
+  it("shows the model comparison with its run record", () => {
+    render(<TechnicalApp payload={fixture} />);
+    const section = screen.getByRole("region", { name: "Which winner model" });
     expect(
-      screen.getByRole("heading", { name: /technical bracket dashboard/i }),
+      within(section).getByText("Barthag gap only, Bayesian (production)"),
     ).toBeInTheDocument();
-    expect(screen.getByTestId("build-metadata")).toBeInTheDocument();
-    expect(screen.getByTestId("decision-summary")).toBeInTheDocument();
-    expect(screen.getByTestId("compare-workspace")).toBeInTheDocument();
-    expect(screen.getByTestId("backtest-panel")).toBeInTheDocument();
-    expect(screen.getByTestId("calibration-chart")).toBeInTheDocument();
-    expect(screen.getByTestId("ranked-decisions-table")).toBeInTheDocument();
-    expect(screen.getByTestId("championship-totals")).toBeInTheDocument();
-    expect(screen.queryByText("NaN")).not.toBeInTheDocument();
+    expect(within(section).getByText("+0.0052 (SE 0.0035); worse in 2 of 3")).toBeInTheDocument();
+    expect(within(section).getByText(/at commit fixture/)).toBeInTheDocument();
+    // The fitted Barthag-only logistic duplicates the production row and is left out.
+    expect(within(section).queryByText("Barthag gap only, fitted logistic")).toBeNull();
   });
 
-  it("puts the technical action summary before generic orientation content", () => {
-    render(<TechnicalApp payload={fullFixture} />);
-
-    const hero = screen
-      .getByRole("heading", { name: /technical bracket dashboard/i })
-      .closest("header");
-    const actionSummary = screen.getByTestId("technical-action-summary");
-    const orientation = screen.getByRole("region", { name: "How to use this dashboard" });
-
-    expect(hero).toHaveClass("dashboard-hero");
+  it("shows calibration and the backtest by tournament and by round", () => {
+    render(<TechnicalApp payload={fixture} />);
     expect(
-      actionSummary.compareDocumentPosition(orientation) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+      screen.getByRole("img", { name: "Predicted against observed win rate" }),
+    ).toBeInTheDocument();
+    const yearly = screen.getByRole("region", { name: "Backtest by tournament" });
+    expect(within(yearly).getAllByRole("row")).toHaveLength(1 + 3 + 1);
+    expect(within(yearly).getByText("112")).toBeInTheDocument();
   });
 
-  it("degrades gracefully when optional sections are absent", () => {
-    const minimal: TechnicalPayload = {
-      ...fixture,
-      model_quality: undefined,
-      decision_summary: undefined,
-      action_summary: undefined,
-      key_warnings: undefined,
-      ranked_decisions: undefined,
-      candidate_differences: undefined,
-      backtest: undefined,
-      model_overview: undefined,
-      championship_totals: undefined,
-    };
-    render(<TechnicalApp payload={minimal} />);
-    expect(screen.getAllByTestId("missing-section").length).toBeGreaterThanOrEqual(3);
+  it("says how to produce a missing comparison or backtest instead of showing empty panels", () => {
+    render(
+      <TechnicalApp payload={{ ...fixture, model_comparison: undefined, backtest: undefined }} />,
+    );
+    expect(screen.getByText(/No recorded model comparison/)).toBeInTheDocument();
+    expect(screen.getByText(/This run has no backtest/)).toBeInTheDocument();
   });
 });

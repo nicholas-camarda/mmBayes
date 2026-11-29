@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import type { BuilderTeam } from "../../types/payload";
 import {
   lockPick,
@@ -113,6 +114,9 @@ function Evidence({
   onPick,
   onClose,
 }: Props & { gameId: string }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  // Keyboard users land on the evidence for the game they opened, not back on the board.
+  useEffect(() => heading.current?.focus({ preventScroll: true }), [gameId]);
   const game = model.nodes[gameId];
   const round = game.round as Round;
   const [a, b] = matchup(game, picks);
@@ -184,7 +188,9 @@ function Evidence({
           Close
         </button>
       </div>
-      <h2>{roundPlace(round, game.region)}</h2>
+      <h2 ref={heading} tabIndex={-1}>
+        {roundPlace(round, game.region)}
+      </h2>
       <div className="bb-split" aria-hidden="true">
         <i style={{ width: `${pairing.p * 100}%` }} />
         <i />

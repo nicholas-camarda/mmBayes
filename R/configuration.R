@@ -152,8 +152,6 @@ default_project_config <- function() {
             history_window = "all",
             backtest = TRUE,
             engine = "stan_glm",
-            compare_engines = FALSE,
-            allow_unavailable_comparison = FALSE,
             bart = list(
                 n_trees = 200L,
                 n_burn = 500L,

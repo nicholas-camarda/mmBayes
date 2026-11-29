@@ -258,11 +258,6 @@ test_that("candidate generation adds decision metadata and an alternate bracket"
         total_points_model = total_model,
         draws = 25L
     )
-    play_in_resolution <- summarize_play_in_resolution(
-        current_teams = loaded$current_teams,
-        actual_play_in_results = loaded$current_play_in_results
-    )
-
     expect_true(length(candidates) >= 1)
     expect_equal(candidates[[1]]$type, "expected_score")
     if (length(candidates) > 1) {
@@ -338,29 +333,14 @@ test_that("candidate generation adds decision metadata and an alternate bracket"
     expect_match(resolved_quality$source_label, "Cached identical validation snapshot")
     resolved_quality$backtest$yearly_metrics <- tibble::tibble(year = c(2018L, 2019L, 2020L))
 
-    live_team_data <- make_fixture_team_features(current_year = 2025, history_years = 2022:2024)
-    live_current_results <- make_fixture_current_year_completed_results(live_team_data, current_year = 2025)
-    live_performance <- summarize_live_tournament_performance(
-        data = list(
-            bracket_year = 2025L,
-            current_completed_results = live_current_results,
-            current_teams = live_team_data %>% dplyr::filter(Year == "2025")
-        ),
-        model_results = model_results,
-        draws = 25L
-    )
-
     decision_outputs <- save_decision_outputs(
         bracket_year = 2026L,
         candidates = candidates,
         output_dir = output_dir,
-        current_teams = loaded$current_teams,
         backtest = NULL,
         model_overview = model_overview,
         quality_signature = quality_signature,
-        play_in_resolution = play_in_resolution,
         total_points_predictions = total_predictions,
-        live_performance = live_performance,
         allow_cached_quality = TRUE
     )
     saved_matchup_totals <- utils::read.csv(decision_outputs$matchup_total_points)
@@ -373,56 +353,11 @@ test_that("candidate generation adds decision metadata and an alternate bracket"
     expect_true(file.exists(decision_outputs$technical_payload))
     expect_true(file.exists(decision_outputs$payload_js))
     expect_null(decision_outputs$dashboard)
-    expect_match(live_performance$status, "Monitoring only")
-    expect_match(live_performance$status, "Live tournament performance through")
-    expect_true(nrow(live_performance$summary) == 1)
-    expect_true(nrow(live_performance$main_bracket_summary) == 1)
-    expect_true(live_performance$main_bracket_games_played > 0)
-    expect_identical(as.character(live_performance$games$round[[1]]), "Round of 32")
-    expect_match(live_performance$recent_games_title, "Recent Games")
     expect_true(file.exists(file.path(output_dir, "model_quality", "latest_model_quality.rds")))
     expect_equal(length(list.files(file.path(output_dir, "model_quality"), pattern = "^model_quality_.*_pid.*\\.rds$")), 0L)
     expect_true(isTRUE(decision_outputs$model_quality_used_cached_quality))
     expect_match(decision_outputs$model_quality_source_label, "Cached identical validation snapshot")
     expect_true(all(c("inspection_flag", "inspection_level", "predicted_total_median") %in% names(saved_matchup_totals)))
-
-    first_four_only_results <- live_current_results %>%
-        dplyr::filter(round == "First Four")
-    first_four_only_performance <- summarize_live_tournament_performance(
-        data = list(
-            bracket_year = 2025L,
-            current_completed_results = first_four_only_results,
-            current_teams = live_team_data %>% dplyr::filter(Year == "2025")
-        ),
-        model_results = model_results,
-        draws = 25L
-    )
-    expect_match(first_four_only_performance$status, "Only First Four games have completed so far")
-    expect_equal(first_four_only_performance$main_bracket_games_played, 0L)
-
-    live_without_timestamps <- live_current_results %>%
-        dplyr::select(-completed_at)
-    no_timestamp_performance <- summarize_live_tournament_performance(
-        data = list(
-            bracket_year = 2025L,
-            current_completed_results = live_without_timestamps,
-            current_teams = live_team_data %>% dplyr::filter(Year == "2025")
-        ),
-        model_results = model_results,
-        draws = 25L
-    )
-    expect_match(no_timestamp_performance$recent_games_title, "Latest Available Games")
-
-    no_game_performance <- summarize_live_tournament_performance(
-        data = list(
-            bracket_year = 2025L,
-            current_completed_results = tibble::tibble(),
-            current_teams = live_team_data %>% dplyr::filter(Year == "2025")
-        ),
-        model_results = model_results,
-        draws = 25L
-    )
-    expect_equal(nrow(no_game_performance$summary), 0L)
 
     build_metadata <- list(
         rendered_at_label = "April 23, 2026 at 01:15 PM EDT",
@@ -463,32 +398,14 @@ test_that("candidate generation adds decision metadata and an alternate bracket"
     )
     technical_payload <- build_technical_dashboard_payload(
         bracket_year = 2026L,
-        decision_sheet = decision_sheet,
-        candidates = candidates,
         model_quality_context = list(source_label = resolved_quality$source_label, backtest = technical_backtest),
         build_metadata = build_metadata,
-        model_overview = model_overview,
-        total_points_predictions = total_predictions,
-        play_in_resolution = play_in_resolution,
-        live_performance = live_performance
+        model_overview = model_overview
     )
     expect_invisible(validate_dashboard_payload(technical_payload, "technical"))
-    expect_equal(technical_payload$model_quality$source_label, resolved_quality$source_label)
-    expect_true(is.data.frame(technical_payload$ranked_decisions))
-    expect_true(is.data.frame(technical_payload$candidate_differences))
-    expect_true(is.data.frame(technical_payload$upset_opportunities))
-    expect_true(is.data.frame(technical_payload$championship_totals$candidate_summaries))
+    expect_equal(technical_payload$backtest$source_label, resolved_quality$source_label)
     expect_equal(technical_payload$backtest$summary$mean_log_loss, 0.401)
     expect_true(is.data.frame(technical_payload$backtest$round_performance))
-
-    same_winner_board <- decision_sheet %>%
-        dplyr::slice_head(n = 1) %>%
-        dplyr::mutate(
-            candidate_diff_flag = TRUE,
-            candidate_1_pick = "Duke",
-            candidate_2_pick = "Duke"
-        )
-    expect_identical(same_winner_board$candidate_1_pick, same_winner_board$candidate_2_pick)
 })
 
 test_that("posterior favorites are not mislabeled as underdogs when seed order disagrees", {
@@ -585,7 +502,7 @@ test_that("actual First Four winners replace stale Round of 64 opponents", {
     expect_false(any(west_round64$teamA == "BYU" & west_round64$teamB == "NC State"))
 })
 
-test_that("dashboard warning tracks unresolved versus completed First Four slots", {
+test_that("entries follow First Four results as they come in", {
     team_file <- tempfile(fileext = ".xlsx")
     results_file <- tempfile(fileext = ".xlsx")
     team_data <- make_fixture_team_features(current_year = 2025, history_years = 2022:2024)
@@ -649,23 +566,8 @@ test_that("dashboard warning tracks unresolved versus completed First Four slots
         actual_play_in_results = loaded_partial$current_play_in_results,
         n_entries = 2L
     ))
-    fake_quality_backtest <- list(
-        summary = tibble::tibble(
-            mean_log_loss = 0.401,
-            mean_brier = 0.188,
-            mean_accuracy = 0.713,
-            mean_bracket_score = 85.4,
-            mean_correct_picks = 42.7
-        ),
-        calibration = tibble::tibble(
-            mean_predicted = c(0.35, 0.55, 0.75),
-            empirical_rate = c(0.30, 0.58, 0.78),
-            n_games = c(12L, 16L, 10L)
-        )
-    )
     decision_sheet_partial <- build_decision_sheet(candidates_partial)
-    play_in_resolution_partial <- summarize_play_in_resolution(loaded_partial$current_teams, loaded_partial$current_play_in_results)
-    expect_true(isTRUE(play_in_resolution_partial$has_unresolved_slots[[1]]))
+    expect_equal(nrow(loaded_partial$current_play_in_results), 1L)
     expect_true(any(decision_sheet_partial$round == "First Four"))
 
     write_fixture_data_files(team_file, results_file, team_data = team_data, results_data = dplyr::bind_rows(results_data, current_duplicate_slots))
@@ -678,8 +580,7 @@ test_that("dashboard warning tracks unresolved versus completed First Four slots
         n_entries = 2L
     ))
     decision_sheet_resolved <- build_decision_sheet(candidates_resolved)
-    play_in_resolution_resolved <- summarize_play_in_resolution(loaded_resolved$current_teams, loaded_resolved$current_play_in_results)
-    expect_false(isTRUE(play_in_resolution_resolved$has_unresolved_slots[[1]]))
+    expect_equal(nrow(loaded_resolved$current_play_in_results), nrow(current_duplicate_slots))
     known_winners <- loaded_resolved$current_play_in_results$winner
     entry_play_ins <- candidates_resolved[[1]]$matchups %>% dplyr::filter(round == "First Four")
     expect_true(all(entry_play_ins$winner %in% known_winners))

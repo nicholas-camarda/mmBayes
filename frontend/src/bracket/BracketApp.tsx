@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { BracketPayload } from "../types/payload";
 import { buildBracketModel, matchup, solve } from "../lib/bracketModel";
 import { BracketBoard } from "../components/builder/BracketBoard";
@@ -30,6 +30,18 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
   const tiebreaker = builder.title_tiebreakers.find(
     (t) => (t.a === finalA && t.b === finalB) || (t.a === finalB && t.b === finalA),
   )?.tiebreaker;
+
+  // Escape closes the phone drawer and returns focus to the game it was opened from.
+  useEffect(() => {
+    if (!panelOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setPanelOpen(false);
+      if (selected) document.querySelector<HTMLElement>(`[data-game="${selected}"]`)?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [panelOpen, selected]);
 
   const select = (gameId: string | null) => {
     setSelected(gameId);

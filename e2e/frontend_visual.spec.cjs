@@ -57,7 +57,7 @@ test.describe("frontend visual regression", () => {
     const stageDir = stageApp();
     await page.setViewportSize({ width: 1320, height: 960 });
     await page.goto(`file://${path.join(stageDir, "technical.html")}`, { waitUntil: "domcontentloaded" });
-    await expect(page.getByRole("heading", { name: /technical bracket dashboard/i })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /model evidence/ })).toBeVisible();
     await waitForFonts(page);
     await expect(page).toHaveScreenshot("technical-desktop.png", {
       maxDiffPixelRatio: 0.02,

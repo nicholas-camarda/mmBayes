@@ -48,25 +48,6 @@ function stageApp({ results = false } = {}) {
   );
   const technicalPayload = JSON.parse(technical);
 
-  technicalPayload.championship_totals = technicalPayload.championship_totals ?? {
-    candidate_summaries: [
-      {
-        candidate_id: 1,
-        championship_matchup: "West_01_2025 vs Midwest_01_2025",
-        recommended_tiebreaker_points: 143,
-        predicted_total_median: 142.5,
-      },
-    ],
-    championship_distribution: [
-      { candidate_id: 1, total_points: 140, probability: 0.24 },
-      { candidate_id: 1, total_points: 145, probability: 0.31 },
-    ],
-    scale: {
-      min_total: 130,
-      max_total: 155,
-      max_probability: 0.31,
-    },
-  };
   fs.writeFileSync(
     path.join(stageDir, "dashboard_payloads.js"),
     `window.__MMBAYES_PAYLOADS__ = {"bracket": ${bracket}, "technical": ${JSON.stringify(technicalPayload)}};`,
@@ -104,43 +85,19 @@ function collectBrowserErrors(page) {
 test.describe("static frontend dashboards", () => {
   test.skip(!fs.existsSync(distDir), "frontend/dist missing; run `npm run build` in frontend/ first");
 
-  test("technical page renders fixture payload offline over file://", async ({ page }) => {
-    const stageDir = stageApp();
-    await page.goto(`file://${path.join(stageDir, "technical.html")}`);
-    await expect(page.getByRole("heading", { name: /technical bracket dashboard/i })).toBeVisible();
-    await page.locator("details.collapsible-panel summary", { hasText: "Decision summary" }).click();
-    await expect(page.getByTestId("decision-summary")).toBeVisible();
-    await expect(page.getByTestId("compare-workspace")).toBeVisible();
-    await expect(page.getByTestId("backtest-panel")).toBeVisible();
-    await expect(page.getByTestId("calibration-chart")).toBeVisible();
-    await expect(page.getByTestId("ranked-decisions-board")).toBeVisible();
-    const boardBox = await page.getByTestId("ranked-decisions-board").boundingBox();
-    expect(boardBox).toBeTruthy();
-    expect(boardBox.height).toBeGreaterThan(280);
-    await expect(page.getByTestId("live-performance-panel")).toBeVisible();
-  });
-
-  test("technical React app covers compare, calibration, and backtest", async ({
-    page,
-  }) => {
+  test("technical page shows the model comparison, calibration and backtest", async ({ page }) => {
     const errors = collectBrowserErrors(page);
     await page.setViewportSize({ width: 1320, height: 960 });
     const stageDir = stageApp();
     await page.goto(`file://${path.join(stageDir, "technical.html")}`, { waitUntil: "domcontentloaded" });
-
-    await expect(page.getByRole("heading", { name: /technical bracket dashboard/i })).toBeVisible();
-    await expect(page.getByTestId("compare-workspace")).toBeVisible();
-    await expect(page.getByTestId("ranked-decisions-board")).toBeVisible();
-    await expect(page.getByTestId("candidate-differences-board")).toBeVisible();
-    await expect(page.getByTestId("candidate-differences-table")).toHaveCount(1);
-    await expect(page.getByTestId("live-performance-panel")).toBeVisible();
-    await expect(page.getByTestId("backtest-panel")).toBeVisible();
-    await expect(page.getByTestId("calibration-chart")).toBeVisible();
-    await page
-      .locator("details.collapsible-panel summary", { hasText: "Championship tiebreaker comparison" })
-      .click();
-    await expect(page.getByTestId("championship-totals")).toBeVisible();
-
+    await expect(page.getByRole("heading", { name: /model evidence/ })).toBeVisible();
+    const comparison = page.getByRole("region", { name: "Which winner model" });
+    await expect(comparison.locator("tbody tr")).toHaveCount(5);
+    await expect(comparison.getByText(/at commit fixture/)).toBeVisible();
+    await expectSvgHasVisibleContent(page.getByRole("img", { name: "Predicted against observed win rate" }));
+    await expect(page.getByRole("region", { name: "Backtest by tournament" }).locator("tbody tr")).toHaveCount(3);
+    await page.getByRole("link", { name: "Bracket" }).click();
+    await expect(page.locator(".bb-region .bb-game")).toHaveCount(60);
     expect(errors).toEqual([]);
   });
 
@@ -155,8 +112,8 @@ test.describe("static frontend dashboards", () => {
     await expect(page.locator(".bb-region .bb-game")).toHaveCount(60);
 
     await page.goto(`file://${path.join(outputAppDir, "technical.html")}`, { waitUntil: "domcontentloaded" });
-    await expect(page.getByRole("heading", { name: /technical bracket dashboard/i })).toBeVisible();
-    await expect(page.getByTestId("compare-workspace")).toBeVisible();
+    await expect(page.getByRole("heading", { name: /model evidence/ })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Which winner model" }).locator("tbody tr")).not.toHaveCount(0);
 
     expect(errors).toEqual([]);
   });
@@ -266,6 +223,27 @@ test.describe("static frontend dashboards", () => {
       await page.getByRole("button", { name: view }).click();
       expect(await pageWidth()).toBeLessThanOrEqual(390);
     }
+  });
+
+  test("keyboard users reach a game's evidence and can close the drawer with Escape", async ({ page }) => {
+    const stageDir = stageApp();
+    await page.setViewportSize({ width: 1320, height: 960 });
+    await page.goto(`file://${path.join(stageDir, "index.html")}`);
+    const game = page.locator('[data-game="National|Championship|1"]');
+    await game.focus();
+    await page.keyboard.press("Enter");
+    const panel = page.getByRole("complementary", { name: "Decision panel" });
+    await expect(panel.getByRole("heading", { level: 2 })).toBeFocused();
+    await page.keyboard.press("Tab");
+    expect(await panel.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await game.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".bb-panel-wrap.is-open")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".bb-panel-wrap.is-open")).toHaveCount(0);
+    await expect(game).toBeFocused();
   });
 
   test("phone layout opens the decision panel as a closable drawer", async ({ page }) => {
