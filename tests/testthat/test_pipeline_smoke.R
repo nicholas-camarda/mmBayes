@@ -62,7 +62,7 @@ test_that("run_tournament_simulation writes outputs and backtest summaries", {
         fit_tournament_model = function(...) stop("regeneration should not fit the matchup model"),
         fit_total_points_model = function(...) stop("regeneration should not fit the total-points model"),
         run_rolling_backtest = function(...) stop("regeneration should not run the rolling backtest"),
-        generate_bracket_candidates = function(...) stop("regeneration should not regenerate candidates")
+        generate_pool_entries = function(...) stop("regeneration should not regenerate candidates")
     )
 
     dashboard_build_metadata <- build_dashboard_build_metadata(

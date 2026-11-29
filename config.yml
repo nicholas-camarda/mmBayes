@@ -30,6 +30,21 @@ default:
     prior_type: "normal"
     random_seed: 42
     n_draws: 1000
+  pool:
+    # Pool entries (#13): entry 1 has the highest expected score; each later
+    # entry is the best bracket with a different champion.
+    entries: 2
+    # Champion contenders within this many expected points of the best are
+    # treated as tied, and the less popular (higher-seeded-number) one is used.
+    champion_margin_points: 1
+    round_points:
+      First Four: 0
+      Round of 64: 1
+      Round of 32: 2
+      Sweet 16: 4
+      Elite 8: 8
+      Final Four: 16
+      Championship: 32
   output:
     path: "~/Workspaces/mmbayes/runtime/output"
     prefix: "tournament_sim"

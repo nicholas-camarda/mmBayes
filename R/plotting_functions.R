@@ -3682,7 +3682,7 @@ create_bracket_dashboard_html <- function(bracket_year, decision_sheet, candidat
     championship_distribution <- total_points_predictions$championship_distribution %||% tibble::tibble()
     entry_region_order <- c("East", "West", "South", "Midwest", "National", "Unassigned")
 
-    primary_candidate <- if (length(candidates) >= 1L) candidates[[1]] else list(candidate_id = 1L, type = "safe", champion = NA_character_, final_four = NA_character_, bracket_log_prob = NA_real_, mean_game_prob = NA_real_, diff_summary = "Primary bracket.")
+    primary_candidate <- if (length(candidates) >= 1L) candidates[[1]] else list(candidate_id = 1L, type = "expected_score", champion = NA_character_, final_four = NA_character_, bracket_log_prob = NA_real_, mean_game_prob = NA_real_, diff_summary = "Primary bracket.")
     alternate_candidate <- if (length(candidates) >= 2L) candidates[[2]] else primary_candidate
 
     quality_context <- model_quality_context

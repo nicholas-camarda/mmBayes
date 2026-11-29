@@ -32,13 +32,11 @@ model_results <- fit_tournament_model(
     random_seed = 123,
     include_diagnostics = FALSE
 )
-candidates <- generate_bracket_candidates(
+candidates <- generate_pool_entries(
     all_teams = loaded$current_teams,
     model_results = model_results,
     draws = 25L,
-    n_candidates = 2L,
-    n_simulations = 8L,
-    random_seed = 123
+    n_entries = 2L
 )
 candidates <- prepare_bracket_tree_fixture_candidates(candidates)
 decision_sheet <- build_decision_sheet(candidates)

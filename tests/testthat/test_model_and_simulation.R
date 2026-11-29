@@ -245,13 +245,11 @@ test_that("candidate generation adds decision metadata and an alternate bracket"
         include_diagnostics = FALSE
     )
 
-    candidates <- generate_bracket_candidates(
+    candidates <- generate_pool_entries(
         all_teams = loaded$current_teams,
         model_results = model_results,
         draws = 25L,
-        n_candidates = 2L,
-        n_simulations = 8L,
-        random_seed = 123
+        n_entries = 2L
     )
     decision_sheet <- build_decision_sheet(candidates)
     total_predictions <- predict_candidate_total_points(
@@ -266,15 +264,15 @@ test_that("candidate generation adds decision metadata and an alternate bracket"
     )
 
     expect_true(length(candidates) >= 1)
-    expect_equal(candidates[[1]]$path_support_label, "Deterministic posterior-mean reference bracket.")
+    expect_equal(candidates[[1]]$type, "expected_score")
     if (length(candidates) > 1) {
-        expect_match(candidates[[2]]$path_support_label, "coherent posterior-draw simulations")
+        expect_false(identical(candidates[[1]]$champion, candidates[[2]]$champion))
     }
     expect_true(all(c("decision_rank", "confidence_tier", "upset_leverage", "inspection_flag", "inspection_level") %in% names(candidates[[1]]$matchups)))
     expect_true(all(c("candidate_1_pick", "candidate_2_pick", "candidate_diff_flag", "decision_score", "inspection_flag", "inspection_level") %in% names(decision_sheet)))
     expect_equal(
-        as.character(unique(decision_sheet$region[!is.na(decision_sheet$region)])),
-        c("East", "South", "Midwest", "West")
+        as.character(unique(decision_sheet$region)),
+        c("East", "South", "Midwest", "West", "National")
     )
     expect_true(all(decision_sheet$confidence_tier %in% c("Lock", "Lean", "Toss-up", "Volatile")))
     expect_true(nrow(total_predictions$candidate_summaries) >= 1)
@@ -601,14 +599,12 @@ test_that("bracket dashboard context builder enriches matchup evidence determini
         include_diagnostics = FALSE
     )
 
-    candidates <- generate_bracket_candidates(
+    candidates <- generate_pool_entries(
         all_teams = loaded$current_teams,
         model_results = model_results,
         draws = 25L,
         actual_play_in_results = loaded$current_play_in_results,
-        n_candidates = 2L,
-        n_simulations = 8L,
-        random_seed = 123
+        n_entries = 2L
     )
     decision_sheet <- build_decision_sheet(candidates)
     total_predictions <- predict_candidate_total_points(
@@ -937,14 +933,12 @@ test_that("dashboard warning tracks unresolved versus completed First Four slots
         random_seed = 123,
         include_diagnostics = FALSE
     )
-    candidates_partial <- generate_bracket_candidates(
+    candidates_partial <- generate_pool_entries(
         all_teams = loaded_partial$current_teams,
         model_results = model_results,
         draws = 25L,
         actual_play_in_results = loaded_partial$current_play_in_results,
-        n_candidates = 2L,
-        n_simulations = 8L,
-        random_seed = 123
+        n_entries = 2L
     )
     fake_quality_backtest <- list(
         summary = tibble::tibble(
@@ -984,14 +978,12 @@ test_that("dashboard warning tracks unresolved versus completed First Four slots
 
     write_fixture_data_files(team_file, results_file, team_data = team_data, results_data = dplyr::bind_rows(results_data, current_duplicate_slots))
     loaded_resolved <- load_tournament_data(config)
-    candidates_resolved <- generate_bracket_candidates(
+    candidates_resolved <- generate_pool_entries(
         all_teams = loaded_resolved$current_teams,
         model_results = model_results,
         draws = 25L,
         actual_play_in_results = loaded_resolved$current_play_in_results,
-        n_candidates = 2L,
-        n_simulations = 8L,
-        random_seed = 123
+        n_entries = 2L
     )
     decision_sheet_resolved <- build_decision_sheet(candidates_resolved)
     play_in_resolution_resolved <- summarize_play_in_resolution(loaded_resolved$current_teams, loaded_resolved$current_play_in_results)
@@ -1031,7 +1023,7 @@ test_that("Final Four semifinals follow the year's pairing, not a fixed one", {
     )
     fake_model <- list(engine = "fixed")
     testthat::local_mocked_bindings(
-        simulate_matchup = function(teamA, teamB, round_name, matchup_number, model_results, draws = 1000, deterministic = TRUE, log_matchup = TRUE, posterior_draw_index = NULL) {
+        simulate_matchup = function(teamA, teamB, round_name, matchup_number, model_results, draws = 1000, deterministic = TRUE, log_matchup = TRUE, posterior_draw_index = NULL, picks = NULL) {
             team_a <- teamA$Team[1]
             team_b <- teamB$Team[1]
             tibble::tibble(teamA = team_a, teamB = team_b, round = round_name, matchup_number = matchup_number, winner = team_a)
