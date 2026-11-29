@@ -29,7 +29,9 @@ jobs:
           dependencies: '"all"'
           extra-packages: any::pkgload, any::testthat
 
-      - name: Run testthat suite
+      - name: Run testthat suite (4 parallel workers)
+        env:
+          TESTTHAT_CPUS: 4
         run: Rscript tests/testthat.R
 
   frontend:
@@ -68,10 +70,19 @@ jobs:
         working-directory: frontend
         run: npm run build
 
-      - name: Install Playwright
-        run: |
-          npm ci
-          npx playwright install --with-deps chromium
+      - name: Install Playwright test runner
+        run: npm ci
+
+      - name: Cache Playwright browser
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install Playwright browser
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
 
       # Visual-regression baselines are macOS screenshots, so only the
       # interaction tests run here; run `npm run test:visual` locally.
