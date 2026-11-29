@@ -87,6 +87,8 @@ export interface BuilderPayload {
   }[];
   title_tiebreakers: { a: string; b: string; tiebreaker: number }[];
   play_in_winners?: { teamA: string; teamB: string; winner: string }[];
+  /** Completed games of this tournament, present once games are played. */
+  results?: { round: string; teamA: string; teamB: string; winner: string }[];
   entries: { id: number; champion: string; expected_score: number }[];
   model_views: {
     curve: { gap: number; p: number; lo: number; hi: number }[];
