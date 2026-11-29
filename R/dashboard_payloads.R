@@ -8,110 +8,30 @@ compact_payload <- function(payload) {
     payload[!vapply(payload, is.null, logical(1))]
 }
 
-#' Select bracket-tree node columns for the dashboard payload
-#'
-#' @param nodes Candidate tree node table from [build_bracket_tree_data()].
-#'
-#' @return A data frame with frontend-facing node fields only.
-#' @keywords internal
-payload_tree_node_columns <- function(nodes) {
-    if (!is.data.frame(nodes) || nrow(nodes) == 0) {
-        return(nodes)
-    }
-    keep <- c(
-        "slot_key", "teamA", "teamB", "teamA_seed", "teamB_seed",
-        "round", "region", "matchup_number", "node_x", "node_y",
-        "confidence_tier", "winner", "candidate_pick", "posterior_favorite",
-        "win_prob_favorite", "upset", "route_diff", "evidence_id", "rationale_short"
-    )
-    keep <- intersect(keep, names(nodes))
-    as.data.frame(nodes[, keep, drop = FALSE])
-}
-
-#' Serialize bracket tree data for the dashboard payload
-#'
-#' @param bracket_tree_data Output from [build_bracket_tree_data()].
-#'
-#' @return A list suitable for JSON serialization, or NULL when empty.
-#' @keywords internal
-serialize_bracket_tree_payload <- function(bracket_tree_data) {
-    trees <- bracket_tree_data$trees %||% list()
-    if (length(trees) == 0) {
-        return(NULL)
-    }
-
-    serialized_trees <- lapply(trees, function(tree) {
-        edges <- tree$edges %||% tibble::tibble()
-        list(
-            candidate_id = as.integer(tree$candidate_id),
-            candidate_label = as.character(tree$candidate_label),
-            nodes = payload_tree_node_columns(tree$nodes),
-            edges = if (is.data.frame(edges) && nrow(edges) > 0) as.data.frame(edges) else edges
-        )
-    })
-
-    list(trees = serialized_trees)
-}
-
 #' Build the versioned bracket dashboard payload
 #'
+#' The bracket page reads only the builder bundle (see [build_bracket_builder()])
+#' and the build metadata.
+#'
 #' @param bracket_year The active bracket year.
-#' @param candidates A list of candidate bracket objects.
-#' @param decision_sheet Decision sheet from [build_decision_sheet()].
-#' @param dashboard_context Optional bundle from [build_bracket_dashboard_context()].
-#' @param total_points_predictions Optional tiebreaker prediction bundle.
-#' @param play_in_resolution Optional one-row play-in resolution tibble.
+#' @param candidates Pool entries carrying the `builder` attribute.
+#' @param build_metadata Build metadata shown on the page.
 #'
 #' @return A named list satisfying inst/schemas/bracket_dashboard_payload.schema.json.
 #' @keywords internal
-build_bracket_dashboard_payload <- function(bracket_year,
-                                            candidates,
-                                            decision_sheet,
-                                            dashboard_context = NULL,
-                                            total_points_predictions = NULL,
-                                            play_in_resolution = NULL) {
-    candidate_entries <- lapply(candidates, function(candidate) {
-        compact_payload(list(
-            candidate_id = as.integer(candidate$candidate_id),
-            type = as.character(candidate$type),
-            champion = as.character(candidate$champion),
-            final_four = as.list(trimws(strsplit(
-                as.character(candidate$final_four %||% ""), ","
-            )[[1]])),
-            bracket_log_prob = candidate$bracket_log_prob %||% NULL,
-            mean_game_prob = candidate$mean_game_prob %||% NULL,
-            title_path_mean_prob = candidate$title_path_mean_prob %||% NULL,
-            path_support_label = candidate$path_support_label %||% NULL,
-            matchups = as.data.frame(candidate$matchups)
-        ))
-    })
-
-    matchup_context <- dashboard_context$matchup_context_rows
-    candidate_summaries <- total_points_predictions$candidate_summaries
-    bracket_tree <- serialize_bracket_tree_payload(dashboard_context$bracket_tree_data)
-    divergence_map <- dashboard_context$divergence_map_rows
-    watchlist <- dashboard_context$watchlist_rows
+build_bracket_dashboard_payload <- function(bracket_year, candidates, build_metadata = list()) {
     builder <- attr(candidates, "builder")
     if (is.null(builder)) {
         stop_with_message("Pool entries are missing the bracket-builder bundle; rerun the pipeline so build_bracket_builder() attaches it")
     }
-
-    compact_payload(list(
+    list(
         dashboard_schema_version = dashboard_payload_schema_version("bracket"),
         dashboard = "bracket",
         bracket_year = as.integer(bracket_year),
         generated_at = format(Sys.time(), "%Y-%m-%dT%H:%M:%S%z"),
-        build_metadata = dashboard_context$build_metadata %||% list(),
-        candidates = candidate_entries,
-        decision_sheet = as.data.frame(decision_sheet),
-        matchup_context = if (is.data.frame(matchup_context) && nrow(matchup_context) > 0) as.data.frame(matchup_context) else NULL,
-        candidate_summaries = if (is.data.frame(candidate_summaries) && nrow(candidate_summaries) > 0) as.data.frame(candidate_summaries) else NULL,
-        play_in_resolution = if (is.data.frame(play_in_resolution) && nrow(play_in_resolution) > 0) as.data.frame(play_in_resolution) else NULL,
-        bracket_tree = bracket_tree,
-        divergence_map = if (is.data.frame(divergence_map) && nrow(divergence_map) > 0) as.data.frame(divergence_map) else NULL,
-        watchlist = if (is.data.frame(watchlist) && nrow(watchlist) > 0) as.data.frame(watchlist) else NULL,
+        build_metadata = build_metadata,
         builder = builder
-    ))
+    )
 }
 
 #' Resolve the backtest bundle used for technical dashboard payloads
@@ -741,4 +661,112 @@ write_dashboard_payloads <- function(bracket_payload, technical_payload, output_
     ), js_path, useBytes = TRUE)
 
     list(bracket = bracket_path, technical = technical_path, js = js_path)
+}
+
+#' Format probabilities for dashboard display
+#'
+#' @param x A numeric vector of probabilities.
+#'
+#' @return A character vector of percentages.
+#' @keywords internal
+format_probability <- function(x) {
+    sprintf("%.1f%%", 100 * safe_numeric(x, default = NA_real_))
+}
+
+#' Build shared scale settings for championship distribution charts
+#'
+#' @param distribution A championship-distribution tibble.
+#'
+#' @return A list with total-point and probability bounds.
+#' @keywords internal
+build_championship_distribution_scale <- function(distribution) {
+    if (is.null(distribution) || nrow(distribution) == 0) {
+        return(list(min_total = 100, max_total = 200, max_probability = 0.05))
+    }
+
+    min_total <- suppressWarnings(min(distribution$total_points, na.rm = TRUE))
+    max_total <- suppressWarnings(max(distribution$total_points, na.rm = TRUE))
+    max_probability <- suppressWarnings(max(distribution$probability, na.rm = TRUE))
+
+    if (!is.finite(min_total) || !is.finite(max_total) || min_total == max_total) {
+        min_total <- 100
+        max_total <- 200
+    }
+    if (!is.finite(max_probability) || max_probability <= 0) {
+        max_probability <- 0.05
+    }
+
+    list(
+        min_total = as.numeric(min_total),
+        max_total = as.numeric(max_total),
+        max_probability = as.numeric(max_probability)
+    )
+}
+
+#' Build a usage note for a ranked decision row
+#'
+#' @param candidate_diff_flag Whether the candidates diverge on this row.
+#' @param confidence_tier The confidence tier for the matchup.
+#' @param round_name The round label.
+#'
+#' @return A short plain-language usage note.
+#' @keywords internal
+build_ranked_decision_note <- function(candidate_diff_flag, confidence_tier, round_name) {
+    if (isTRUE(candidate_diff_flag) && round_name %in% c("Elite 8", "Final Four", "Championship")) {
+        return("High-stakes pivot. If you want more upside, this is where to separate the brackets.")
+    }
+    if (confidence_tier == "Toss-up") {
+        return("True decision point. Either side is defensible, so choose the path you want to live with.")
+    }
+    if (confidence_tier == "Volatile") {
+        return("Unstable matchup. The favorite still leads, but the interval says the game can swing.")
+    }
+    if (isTRUE(candidate_diff_flag)) {
+        return("Meaningful fork between Candidate 1 and Candidate 2. Review this before locking the bracket.")
+    }
+
+    "Shared pick across both candidates. Review it for confidence, not because the candidates disagree."
+}
+
+#' Build a usage note for an upset pivot row
+#'
+#' @param candidate_1_pick Candidate 1's selected winner.
+#' @param candidate_2_pick Candidate 2's selected winner.
+#' @param underdog The underdog team.
+#' @param round_name The round label.
+#'
+#' @return A short plain-language note for the pivot.
+#' @keywords internal
+build_upset_pivot_note <- function(candidate_1_pick, candidate_2_pick, underdog, round_name) {
+    candidate_one_uses <- identical(as.character(candidate_1_pick), as.character(underdog))
+    candidate_two_uses <- identical(as.character(candidate_2_pick), as.character(underdog))
+
+    if (candidate_one_uses && candidate_two_uses) {
+        return("Both candidates already take this underdog. It is a core upset, not just a speculative flyer.")
+    }
+    if (candidate_one_uses && !candidate_two_uses) {
+        return("Candidate 1 uses this upset. Candidate 2 stays on the safer path.")
+    }
+    if (!candidate_one_uses && candidate_two_uses) {
+        if (round_name %in% c("Sweet 16", "Elite 8", "Final Four", "Championship")) {
+            return("Candidate 2 uses this as a late-round leverage swing with real downstream payoff.")
+        }
+        return("Candidate 2 uses this as the alternate underdog swing. Candidate 1 leaves it on the board.")
+    }
+
+    "Neither candidate currently takes this upset. Use it only if you want an even more aggressive path."
+}
+
+#' Derive the underdog interval from the favorite interval
+#'
+#' @param favorite_lower Lower bound for the favorite win probability.
+#' @param favorite_upper Upper bound for the favorite win probability.
+#'
+#' @return A named list with `lower` and `upper` underdog bounds.
+#' @keywords internal
+derive_underdog_interval <- function(favorite_lower, favorite_upper) {
+    list(
+        lower = pmax(0, 1 - safe_numeric(favorite_upper, default = NA_real_)),
+        upper = pmin(1, 1 - safe_numeric(favorite_lower, default = NA_real_))
+    )
 }

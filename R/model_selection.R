@@ -81,18 +81,6 @@ calibration_fit <- function(p, y) {
     )
 }
 
-#' Log5 win probability from two Barthag ratings
-#'
-#' @param barthag_a Team A's Barthag.
-#' @param barthag_b Team B's Barthag.
-#'
-#' @return The probability that A beats B if each rating is a win probability
-#'   against an average team.
-#' @keywords internal
-log5_probability <- function(barthag_a, barthag_b) {
-    (barthag_a - barthag_a * barthag_b) / (barthag_a + barthag_b - 2 * barthag_a * barthag_b)
-}
-
 #' Evaluate maximum-likelihood logistic candidates over a history grid
 #'
 #' @param matchups One row per historical game (see

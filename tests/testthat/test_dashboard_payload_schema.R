@@ -1,19 +1,21 @@
 test_that("dashboard schema files exist and declare expected versions", {
     bracket_schema <- jsonlite::fromJSON(dashboard_schema_path("bracket"), simplifyVector = FALSE)
     technical_schema <- jsonlite::fromJSON(dashboard_schema_path("technical"), simplifyVector = FALSE)
-    expect_equal(bracket_schema$properties$dashboard_schema_version$const, "1.2.0")
+    expect_equal(bracket_schema$properties$dashboard_schema_version$const, "1.3.0")
+    expect_setequal(
+        names(bracket_schema$properties),
+        c("dashboard_schema_version", "dashboard", "bracket_year", "generated_at", "build_metadata", "builder")
+    )
     expect_equal(technical_schema$properties$dashboard_schema_version$const, "1.1.0")
 })
 
 test_that("validate_dashboard_payload accepts a minimal valid bracket payload", {
     payload <- list(
-        dashboard_schema_version = "1.2.0",
+        dashboard_schema_version = "1.3.0",
         dashboard = "bracket",
         bracket_year = 2026L,
         generated_at = "2026-06-12T10:00:00-0400",
         build_metadata = list(),
-        candidates = list(list(candidate_id = 1L, type = "primary", champion = "Duke")),
-        decision_sheet = data.frame(slot_key = "East|Round of 64|1", winner = "Duke"),
         builder = fixture_builder_bundle()
     )
     expect_invisible(validate_dashboard_payload(payload, "bracket"))
@@ -23,16 +25,15 @@ test_that("validate_dashboard_payload accepts a minimal valid bracket payload", 
 
 test_that("validate_dashboard_payload fails closed on missing required fields", {
     payload <- list(
-        dashboard_schema_version = "1.2.0",
+        dashboard_schema_version = "1.3.0",
         dashboard = "bracket",
         bracket_year = 2026L,
         generated_at = "2026-06-12T10:00:00-0400",
-        build_metadata = list(),
-        decision_sheet = data.frame(slot_key = "x")
+        build_metadata = list()
     )
     expect_error(
         validate_dashboard_payload(payload, "bracket"),
-        "missing required field: candidates"
+        "missing required field: builder"
     )
 })
 
@@ -99,27 +100,28 @@ test_that("the bracket payload refuses candidates without the builder bundle", {
     candidates <- make_payload_test_candidates()
     attr(candidates, "builder") <- NULL
     expect_error(
-        build_bracket_dashboard_payload(2026L, candidates, data.frame(slot_key = "x", winner = "Duke")),
+        build_bracket_dashboard_payload(2026L, candidates),
         "bracket-builder bundle"
     )
 })
 
 test_that("build_bracket_dashboard_payload produces a valid versioned payload", {
     candidates <- make_payload_test_candidates()
-    decision_sheet <- data.frame(slot_key = "East|Round of 64|1", winner = "Duke")
     payload <- build_bracket_dashboard_payload(
         bracket_year = 2026L,
         candidates = candidates,
-        decision_sheet = decision_sheet,
-        dashboard_context = list(build_metadata = list(git_commit = "abc1234"))
+        build_metadata = list(git_commit = "abc1234")
     )
     expect_invisible(validate_dashboard_payload(payload, "bracket"))
-    expect_equal(payload$dashboard_schema_version, "1.2.0")
+    expect_equal(payload$dashboard_schema_version, "1.3.0")
     expect_equal(payload$dashboard, "bracket")
-    expect_equal(length(payload$candidates), 2L)
-    expect_equal(payload$candidates[[1]]$champion, "Duke")
-    expect_true(is.data.frame(payload$candidates[[1]]$matchups))
-    expect_false("matchup_context" %in% names(payload))
+    expect_equal(payload$build_metadata$git_commit, "abc1234")
+    expect_identical(payload$builder, attr(candidates, "builder"))
+    # The bracket page reads only the builder bundle; legacy sections stay out.
+    expect_setequal(
+        names(payload),
+        c("dashboard_schema_version", "dashboard", "bracket_year", "generated_at", "build_metadata", "builder")
+    )
 })
 
 test_that("build_technical_dashboard_payload produces a valid versioned payload", {
@@ -208,16 +210,11 @@ test_that("build_technical_dashboard_payload serializes backtest and decision ta
 
 test_that("dashboard payload JSON round-trips with rows orientation", {
     candidates <- make_payload_test_candidates()
-    payload <- build_bracket_dashboard_payload(
-        bracket_year = 2026L,
-        candidates = candidates,
-        decision_sheet = data.frame(slot_key = "x", winner = "Duke"),
-        dashboard_context = list(build_metadata = list())
-    )
+    payload <- build_bracket_dashboard_payload(bracket_year = 2026L, candidates = candidates)
     json <- dashboard_payload_json(payload)
     parsed <- jsonlite::fromJSON(json, simplifyVector = FALSE)
-    expect_equal(parsed$dashboard_schema_version, "1.2.0")
-    expect_equal(parsed$candidates[[1]]$matchups[[1]]$teamA, "Duke")
+    expect_equal(parsed$dashboard_schema_version, "1.3.0")
+    expect_equal(length(parsed$builder$entries), length(attr(candidates, "builder")$entries))
 })
 
 test_that("write_dashboard_outputs writes validated React app payload artifacts only", {
@@ -252,7 +249,7 @@ test_that("write_dashboard_outputs writes validated React app payload artifacts 
         file.path(output_dir, "bracket_dashboard_payload.json"),
         simplifyVector = FALSE
     )
-    expect_equal(parsed$dashboard_schema_version, "1.2.0")
+    expect_equal(parsed$dashboard_schema_version, "1.3.0")
     expect_equal(parsed$dashboard, "bracket")
 
     js_first_line <- readLines(file.path(output_dir, "dashboard_payloads.js"), n = 1L)

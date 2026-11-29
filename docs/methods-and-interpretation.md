@@ -907,9 +907,9 @@ This is meant to answer:
 
 ## Output Files and What They Mean
 
-### Candidate files
+### Entry files
 
-Each configured runtime output file `bracket_candidate_{id}.csv` contains matchup-level rows with:
+Each runtime output file `bracket_candidate_{id}.csv` holds one pool entry, one row per game, with:
 
 - the teams in that realized path
 - posterior team-A win probability
@@ -918,7 +918,7 @@ Each configured runtime output file `bracket_candidate_{id}.csv` contains matchu
 - chosen winner
 - upset flag
 
-Release publishing discovers these candidate CSVs dynamically from the runtime output directory, so the release bundle stays aligned with whatever candidate files the supported simulation run actually produced.
+Release publishing discovers these entry CSVs dynamically from the runtime output directory, so the release bundle stays aligned with the entry files the run produced.
 
 ### Decision sheet
 
@@ -935,14 +935,13 @@ The configured runtime output file `bracket_decision_sheet.csv` re-expresses the
 
 ### Human-readable summary
 
-The configured runtime output file `bracket_candidates.txt` provides candidate-level summaries including:
+The runtime output file `bracket_candidates.txt` summarizes each entry:
 
 - champion
 - Final Four
-- bracket log probability
+- expected score and how far it is below the best bracket
 - mean picked-game probability
-- title-path summaries
-- total-points tiebreaker recommendation when available
+- championship matchup and recommended tiebreaker, with its 80% interval
 
 ## Practical Reading Guide
 
@@ -988,39 +987,13 @@ What it does do is keep the end-to-end chain auditable:
 
 ## Model Comparison and Verification
 
-### compare_model_configurations
+Model changes are judged forward in time: for each holdout tournament, every candidate is refit on earlier seasons only and scored on that tournament's main-bracket games.
 
-`compare_model_configurations()` is the primary tool for verifying that a model change improves out-of-sample performance before using it for bracket picks.
+- `Rscript scripts/evaluate_model_selection.R` compares winner models. Stage 1 compares training windows and recency weighting for seed-only and Barthag-only logistic fits and the fixed log5 baseline; stage 2 compares the Bayesian candidates (Barthag-only Stan, full-feature Stan, BART). Outputs go to `runtime/output/model_selection/`, including paired per-year differences and the 2021-2026 subset.
+- `Rscript scripts/explore_new_features.R` tests single added features against the Barthag-only model.
+- `Rscript scripts/backtest_pool_entries.R` scores the pool entries against actual results.
 
-It accepts two model configurations (`config_a` for the baseline, `config_b` for the candidate) and runs an independent rolling backtest for each.  Each configuration is a list with:
-
-- `predictor_columns` — required
-- `interaction_terms` — optional character vector
-- `prior_type` — optional, defaults to `"normal"`
-
-The return value contains:
-
-- `comparison_table` — a two-row tibble with per-configuration summary metrics
-- `delta` — a named numeric vector of `(config_b metric) - (config_a metric)`
-- `config_a` / `config_b` — the full backtest bundles for each configuration
-
-Interpreting `delta`:
-
-| Metric | Better direction |
-| --- | --- |
-| `mean_log_loss` | Negative delta (lower is better) |
-| `mean_brier` | Negative delta (lower is better) |
-| `mean_accuracy` | Positive delta (higher is better) |
-| `mean_bracket_score` | Positive delta (higher is better) |
-
-### Recommended improvement workflow
-
-1. Establish the baseline backtest metrics with the current `config.yml` settings.
-2. Define a candidate configuration with the proposed change.
-3. Call `compare_model_configurations()` on your historical data.
-4. Accept the change only if `delta$mean_log_loss < 0` and `delta$mean_brier < 0` consistently.
-5. If the metrics are mixed, prefer the model with lower log-loss since it is a strictly proper scoring rule.
-
+How to read them: prefer the model with the lower mean held-out log loss, look at the paired per-year differences and their standard error rather than the means alone, and take the simpler model when candidates are within noise. Bracket scores vary by about 20 points per tournament from luck, so they cannot separate similar models over ten tournaments.
 
 ## Quick Glossary
 

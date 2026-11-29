@@ -461,8 +461,7 @@ run_tournament_simulation <- function(config = NULL) {
 
     result_bundle$output <- c(result_bundle$output, save_results(result_bundle, config$output))
     logger::log_info("Saved results bundle: {result_bundle$output$results}")
-    logger::log_info("Saved bracket dashboard: {result_bundle$output$dashboard}")
-    logger::log_info("Saved technical dashboard: {result_bundle$output$technical_dashboard}")
+    logger::log_info("Saved dashboard payload: {result_bundle$output$bracket_payload}")
     logger::log_info("Pipeline complete; decision sheet at {result_bundle$output$decision_sheet}")
 
     result_bundle

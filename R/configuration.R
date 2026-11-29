@@ -17,14 +17,6 @@ default_runtime_root <- function() {
     path.expand(file.path("~", "Workspaces", "mmbayes", "runtime"))
 }
 
-#' Return the default local code root
-#'
-#' @return A normalized path to the active local checkout.
-#' @keywords internal
-default_code_root <- function() {
-    path.expand(file.path("~", "Workspaces", "mmbayes"))
-}
-
 #' Return the canonical cloud root for shared project files
 #'
 #' @return A normalized path under OneDrive for shared data and outputs.
@@ -52,28 +44,12 @@ default_cloud_data_root <- function() {
     file.path(default_cloud_root(), "data")
 }
 
-#' Return the local runtime data root
-#'
-#' @return A normalized path to the runtime data directory.
-#' @keywords internal
-default_runtime_data_root <- function() {
-    file.path(default_runtime_root(), "data")
-}
-
 #' Return the local runtime output root
 #'
 #' @return A normalized path to the runtime output directory.
 #' @keywords internal
 default_runtime_output_root <- function() {
     file.path(default_runtime_root(), "output")
-}
-
-#' Return the canonical cloud output root
-#'
-#' @return A normalized path to the shared cloud output directory.
-#' @keywords internal
-default_cloud_output_root <- function() {
-    file.path(default_cloud_root(), "output")
 }
 
 #' Return the dated publish folder for a release
@@ -85,26 +61,6 @@ default_cloud_output_root <- function() {
 #' @keywords internal
 project_publish_release_root <- function(release_date = Sys.Date(), publish_root = default_publish_root()) {
     file.path(path.expand(publish_root), "releases", format(as.Date(release_date), "%Y-%m-%d"))
-}
-
-#' Return the canonical project roots
-#'
-#' @param release_date A date or date-like value used to name the release.
-#'
-#' @return A named list with `code_root`, `runtime_root`, `publish_root`, and
-#'   shared cloud roots.
-#' @keywords internal
-project_roots <- function(release_date = Sys.Date()) {
-    publish_root <- default_publish_root()
-    list(
-        code_root = default_code_root(),
-        runtime_root = default_runtime_root(),
-        cloud_root = default_cloud_root(),
-        data_root = default_cloud_data_root(),
-        output_root = default_runtime_output_root(),
-        publish_root = publish_root,
-        release_root = project_publish_release_root(release_date, publish_root = publish_root)
-    )
 }
 
 #' Normalize configured runtime-relative paths

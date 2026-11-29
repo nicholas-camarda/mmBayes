@@ -60,12 +60,6 @@ test_that("model quality artifacts save and resolve from the latest snapshot", {
     expect_true(any(grepl("best predicted", diagnostics$strengths, fixed = TRUE)))
     expect_true(any(grepl("too pessimistic|too optimistic|almost exactly on target", diagnostics$weaknesses)))
 
-    quality_summary <- summarize_model_quality(fake_backtest)
-    expect_match(quality_summary, "Each point pools games with similar predicted probabilities")
-    expect_match(quality_summary, "probability honesty")
-    expect_match(quality_summary, "among games where the model gave one side about a 35% chance to win")
-    expect_match(render_calibration_help_html(), "long-run frequency matching")
-    expect_match(render_calibration_help_html(), "among games where the model gave one side about a 35% chance to win")
 
     updated_backtest <- fake_backtest
     updated_backtest$summary$mean_log_loss <- 0.331

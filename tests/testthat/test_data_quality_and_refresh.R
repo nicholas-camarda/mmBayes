@@ -202,10 +202,9 @@ test_that("canonical tournament audit flags historical teams missing from comple
             )
         )
 
-    expect_error(
-        assert_canonical_tournament_audit(team_data, results_data),
-        regexp = "Historical tournament teams missing from completed results: 2024: East_16_2024"
-    )
+    report <- evaluate_canonical_tournament_audit(team_data, results_data)
+    expect_false(report$passed)
+    expect_true("East_16_2024" %in% report$historical_team_participation_issues$Team)
 })
 
 test_that("canonical tournament audit flags duplicate game keys", {
@@ -214,10 +213,9 @@ test_that("canonical tournament audit flags duplicate game keys", {
     duplicate_row <- results_data %>%
         dplyr::filter(Year == "2024", region == "East", round == "Round of 64", game_index == 1L)
 
-    expect_error(
-        assert_canonical_tournament_audit(team_data, dplyr::bind_rows(results_data, duplicate_row)),
-        regexp = "Duplicate Year/region/round/game_index keys detected"
-    )
+    report <- evaluate_canonical_tournament_audit(team_data, dplyr::bind_rows(results_data, duplicate_row))
+    expect_false(report$passed)
+    expect_gt(nrow(report$duplicate_game_keys), 0L)
 })
 
 test_that("canonical tournament audit flags result seed mismatches", {
@@ -231,10 +229,9 @@ test_that("canonical tournament audit flags result seed mismatches", {
             )
         )
 
-    expect_error(
-        assert_canonical_tournament_audit(team_data, results_data),
-        regexp = "Result rows disagree with roster seed assignments"
-    )
+    report <- evaluate_canonical_tournament_audit(team_data, results_data)
+    expect_false(report$passed)
+    expect_gt(nrow(report$result_seed_mismatches), 0L)
 })
 
 test_that("expected historical unplayed teams documents the 2021 no-contest exception", {
@@ -400,56 +397,6 @@ test_that("quality gates reject score rows with inconsistent totals", {
         assert_canonical_data_quality(team_data, results_data),
         regexp = "Invalid score-bearing rows"
     )
-})
-
-test_that("current-year First Four fallback fills unresolved slots from a secondary source", {
-    team_data <- make_fixture_team_features(current_year = 2025, history_years = 2024)
-    historical_results <- make_fixture_game_results(team_data, history_years = 2024)
-    partial_current_results <- tibble::tibble(
-        Year = "2025",
-        region = "First Four",
-        round = "First Four",
-        game_index = 1L,
-        teamA = "East_11_2025",
-        teamB = "East_11_2025_playin",
-        teamA_seed = 11L,
-        teamB_seed = 11L,
-        teamA_score = 71L,
-        teamB_score = 68L,
-        total_points = 139L,
-        winner = "East_11_2025"
-    )
-    fallback_results <- tibble::tibble(
-        Year = "2025",
-        region = "Midwest",
-        round = "First Four",
-        game_index = 99L,
-        teamA = "Midwest_16_2025",
-        teamB = "Midwest_16_2025_playin",
-        teamA_seed = 16L,
-        teamB_seed = 16L,
-        teamA_score = 65L,
-        teamB_score = 61L,
-        total_points = 126L,
-        winner = "Midwest_16_2025"
-    )
-
-    merged <- fill_current_year_first_four_results(
-        game_results = dplyr::bind_rows(historical_results, partial_current_results),
-        team_features = team_data,
-        bracket_year = 2025L,
-        fallback_results = fallback_results
-    )
-
-    current_play_in <- merged %>%
-        dplyr::filter(Year == "2025", round == "First Four") %>%
-        dplyr::arrange(game_index)
-
-    expect_equal(nrow(current_play_in), 2L)
-    expect_false(any(duplicated(dplyr::select(current_play_in, teamA, teamB))))
-    expect_true(any(current_play_in$winner == "East_11_2025"))
-    expect_true(any(current_play_in$winner == "Midwest_16_2025"))
-    expect_true(all(current_play_in$total_points == current_play_in$teamA_score + current_play_in$teamB_score))
 })
 
 test_that("parser handles no-contest bracket slots without shifting later rounds", {

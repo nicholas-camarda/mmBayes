@@ -25,11 +25,6 @@ test_that("holdout metrics and calibration behave on known inputs", {
     expect_lt(abs(cal$calibration_intercept), 0.1)
 })
 
-test_that("log5 is order-invariant and gives one half for equal teams", {
-    expect_equal(log5_probability(0.9, 0.6) + log5_probability(0.6, 0.9), 1)
-    expect_equal(log5_probability(0.7, 0.7), 0.5)
-})
-
 test_that("history grid fits only on earlier seasons and scores main-bracket games", {
     set.seed(9)
     years <- c(2016:2019, 2021:2022)

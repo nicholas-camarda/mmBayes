@@ -448,43 +448,6 @@ make_fixture_bart_ratings <- function(team_features) {
         )
 }
 
-#' Apply parser alias remaps to fixture results
-#'
-#' @param results_data A fixture results tibble.
-#'
-#' @return The results tibble with parser-compatible team-name aliases.
-apply_fixture_result_aliases <- function(results_data) {
-    alias_map <- c(
-        "North Carolina" = "UNC",
-        "Connecticut" = "UConn",
-        "Pittsburgh" = "Pitt",
-        "Saint John's" = "St. John's (NY)",
-        "Saint Peter's" = "St. Peter's",
-        "UC Santa Barbara" = "UCSB",
-        "Wichita State" = "Wichita State",
-        "Florida State" = "Florida State",
-        "Ohio State" = "Ohio State",
-        "Michigan State" = "Michigan State",
-        "Kansas State" = "Kansas State",
-        "San Diego State" = "San Diego State",
-        "Texas A&M Corpus Christi" = "Texas A&M-Corpus Christi",
-        "Saint Francis" = "Saint Francis (PA)"
-    )
-
-    # Mirror the parser's preferred aliases when generating fixture winners.
-    remap_name <- function(x) {
-        mapped <- alias_map[x]
-        dplyr::coalesce(unname(mapped), x)
-    }
-
-    results_data %>%
-        dplyr::mutate(
-            teamA = remap_name(teamA),
-            teamB = remap_name(teamB),
-            winner = remap_name(winner)
-        )
-}
-
 #' Build a Sports-Reference style bracket page from fixture results
 #'
 #' Mirrors the markup of sports-reference.com/cbb/postseason/men/{year}-ncaa.html:
@@ -613,88 +576,6 @@ override_candidate_matchup <- function(matchups, slot_key, values) {
     )
 
     matchups
-}
-
-#' Inject stable bracket-tree and divergence edge cases into fixture candidates
-#'
-#' @param candidates A list of generated candidate bracket objects.
-#'
-#' @return The candidate list with deterministic matchup overrides.
-#' @keywords internal
-prepare_bracket_tree_fixture_candidates <- function(candidates) {
-    for (candidate_index in seq_along(candidates)) {
-        matchups <- candidates[[candidate_index]]$matchups
-        first_main_game <- which(as.character(matchups$round) != "First Four")[[1]]
-        matchups <- override_candidate_matchup(matchups, as.character(matchups$slot_key[[first_main_game]]), list(
-            teamA = "St. John's",
-            teamB = "Texas A&M",
-            teamA_seed = 5L,
-            teamB_seed = 12L,
-            winner = "St. John's",
-            win_prob_A = 0.62,
-            rationale_short = "Don't break HTML attributes."
-        ))
-        candidates[[candidate_index]]$matchups <- matchups
-    }
-
-    candidates[[1]]$matchups <- override_candidate_matchup(candidates[[1]]$matchups, "East|Round of 64|5", list(
-        teamA = "Louisville",
-        teamB = "South Florida",
-        teamA_seed = 6L,
-        teamB_seed = 11L,
-        winner = "Louisville",
-        win_prob_A = 0.757,
-        confidence_tier = "Lean"
-    ))
-    candidates[[2]]$matchups <- override_candidate_matchup(candidates[[2]]$matchups, "East|Round of 64|5", list(
-        teamA = "Louisville",
-        teamB = "South Florida",
-        teamA_seed = 6L,
-        teamB_seed = 11L,
-        winner = "South Florida",
-        win_prob_A = 0.757,
-        confidence_tier = "Lean"
-    ))
-
-    candidates[[1]]$matchups <- override_candidate_matchup(candidates[[1]]$matchups, "East|Round of 32|3", list(
-        teamA = "Louisville",
-        teamB = "Michigan State",
-        teamA_seed = 6L,
-        teamB_seed = 3L,
-        winner = "Louisville",
-        win_prob_A = 0.56,
-        confidence_tier = "Toss-up"
-    ))
-    candidates[[2]]$matchups <- override_candidate_matchup(candidates[[2]]$matchups, "East|Round of 32|3", list(
-        teamA = "South Florida",
-        teamB = "Michigan State",
-        teamA_seed = 11L,
-        teamB_seed = 3L,
-        winner = "Michigan State",
-        win_prob_A = 0.44,
-        confidence_tier = "Toss-up"
-    ))
-
-    candidates[[1]]$matchups <- override_candidate_matchup(candidates[[1]]$matchups, "East|Sweet 16|2", list(
-        teamA = "Louisville",
-        teamB = "Connecticut",
-        teamA_seed = 6L,
-        teamB_seed = 2L,
-        winner = "Connecticut",
-        win_prob_A = 0.38,
-        confidence_tier = "Toss-up"
-    ))
-    candidates[[2]]$matchups <- override_candidate_matchup(candidates[[2]]$matchups, "East|Sweet 16|2", list(
-        teamA = "Michigan State",
-        teamB = "Connecticut",
-        teamA_seed = 3L,
-        teamB_seed = 2L,
-        winner = "Connecticut",
-        win_prob_A = 0.38,
-        confidence_tier = "Toss-up"
-    ))
-
-    candidates
 }
 
 #' Bracket-builder bundle from the checked-in dashboard fixture

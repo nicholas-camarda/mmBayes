@@ -144,8 +144,7 @@ for (candidate in candidates) {
         ))
     }
 }
-cat(sprintf("\nDashboard: %s\n", decision_outputs$dashboard))
-cat(sprintf("Technical dashboard: %s\n", decision_outputs$technical_dashboard))
+cat(sprintf("\nDashboard payload: %s\n", decision_outputs$bracket_payload))
 cat(sprintf("Decision sheet: %s\n", decision_outputs$decision_sheet_path))
 cat(sprintf("Summary: %s\n", decision_outputs$candidate_summary))
 cat(sprintf("RDS: %s\n", decision_outputs$candidates_rds))
@@ -159,10 +158,10 @@ if (isTRUE(decision_outputs$model_quality_used_cached_quality)) {
     cat("Model quality: used cached identical validation snapshot\n")
 }
 for (index in seq_along(decision_outputs$candidate_csvs)) {
-    cat(sprintf("Candidate %s CSV: %s\n", index, decision_outputs$candidate_csvs[[index]]))
+    cat(sprintf("Entry %s CSV: %s\n", index, decision_outputs$candidate_csvs[[index]]))
 }
 cat(sprintf("Tiebreaker summary CSV: %s\n", decision_outputs$championship_tiebreaker_summary))
 cat(sprintf("Tiebreaker distribution CSV: %s\n", decision_outputs$championship_tiebreaker_distribution))
 cat(sprintf("Matchup totals CSV: %s\n", decision_outputs$matchup_total_points))
 cat(sprintf("Log: %s\n", log_path))
-logger::log_info("Fast bracket-candidate pipeline complete; dashboard at {decision_outputs$dashboard}")
+logger::log_info("Fast bracket-candidate pipeline complete; dashboard payload at {decision_outputs$bracket_payload}")

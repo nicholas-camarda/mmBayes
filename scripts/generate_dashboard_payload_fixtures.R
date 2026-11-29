@@ -54,7 +54,6 @@ builder <- build_bracket_builder(
     pool_settings = resolve_pool_settings(config),
     draws = 25L
 )
-candidates <- prepare_bracket_tree_fixture_candidates(candidates)
 attr(candidates, "builder") <- builder
 decision_sheet <- build_decision_sheet(candidates)
 play_in_resolution <- summarize_play_in_resolution(
@@ -97,20 +96,10 @@ build_metadata <- list(
     render_timestamp = "2026-01-01T00:00:00+0000",
     repo_snapshot_synced = TRUE
 )
-dashboard_context <- build_bracket_dashboard_context(
-    current_teams = loaded$current_teams,
-    decision_sheet = decision_sheet,
-    candidates = candidates,
-    play_in_resolution = play_in_resolution,
-    dashboard_build_metadata = build_metadata
-)
-
 bracket_payload <- build_bracket_dashboard_payload(
     bracket_year = 2026L,
     candidates = candidates,
-    decision_sheet = decision_sheet,
-    dashboard_context = dashboard_context,
-    play_in_resolution = play_in_resolution
+    build_metadata = build_metadata
 )
 technical_payload <- build_technical_dashboard_payload(
     bracket_year = 2026L,

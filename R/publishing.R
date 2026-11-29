@@ -12,7 +12,6 @@ release_deliverable_manifest <- function(output_dir = NULL) {
     manifest <- c(
         "app",
         "bracket_decision_sheet.csv",
-        "bracket_matchup_context.csv",
         "candidate_matchup_total_points.csv",
         "championship_tiebreaker_summary.csv",
         "championship_tiebreaker_distribution.csv",
