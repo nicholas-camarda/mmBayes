@@ -44,19 +44,23 @@ roster <- workbook %>% transmute(Year, Team, Seed = as.integer(Seed), Region, Co
 years <- sort(as.integer(unique(workbook$Year)))
 holdouts <- setdiff(2016:2026, 2020)
 
-season_games <- lapply(stats::setNames(c(min(years) - 1L, years), c(min(years) - 1L, years)), function(year) {
+# Prior seasons: the year before the first tournament, and 2020 (no tournament;
+# its season ended at the cancellation, before the scheduled Selection Sunday).
+rated_years <- sort(unique(c(min(years) - 1L, years, 2020L)))
+cutoff_for <- function(year) if (year == 2020L) as.Date("2020-03-15") else ratings_cutoff_date(year)
+season_games <- lapply(stats::setNames(rated_years, rated_years), function(year) {
     paths <- download_espn_season_files(year, config$data$espn_raw_dir)
     data <- read_espn_season_files(paths)
     build_espn_team_games(data$team_box, data$schedule)
 })
 conferences <- espn_conference_names()
 season_ratings <- function(year, ...) {
-    compute_team_ratings(season_games[[as.character(year)]], ratings_cutoff_date(year), conferences, ...) %>%
+    compute_team_ratings(season_games[[as.character(year)]], cutoff_for(year), conferences, ...) %>%
         mutate(Year = as.character(year), .before = 1)
 }
 
-cat("Computing current ratings for", min(years) - 1L, "-", max(years), "\n")
-base_ratings <- lapply(stats::setNames(c(min(years) - 1L, years), c(min(years) - 1L, years)), season_ratings)
+cat("Computing current ratings for", paste(range(rated_years), collapse = "-"), "\n")
+base_ratings <- lapply(stats::setNames(rated_years, rated_years), season_ratings)
 
 #' Last season's ratings regressed toward the mean, as a prior
 prior_for <- function(year, keep = 0.6) {
