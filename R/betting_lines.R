@@ -382,7 +382,8 @@ first_game_market_adjustments <- function(games) {
 #'
 #' @return One row per holdout season and model (`barthag`, `barthag_market`)
 #'   with metrics on all main-bracket games and on first-round and later games
-#'   separately, the fitted coefficients, and a `predictions` list column.
+#'   separately, the fitted coefficients, the teams that played no first game
+#'   (adjustment 0), and a `predictions` list column.
 #' @keywords internal
 evaluate_market_adjustment <- function(matchups, holdout_years) {
     matchups <- matchups %>% dplyr::mutate(Year = as.integer(as.character(Year)), round = as.character(round))
@@ -409,13 +410,19 @@ evaluate_market_adjustment <- function(matchups, holdout_years) {
                 p_market = stats::plogis(-slope * spread)
             ) %>%
             first_game_market_adjustments()
+        # A team with no played first game (a no-contest, as for Oregon in
+        # 2021) has no line known at entry, so it carries no market information.
+        teams <- dplyr::bind_rows(
+            used %>% dplyr::transmute(Year, team = teamA),
+            used %>% dplyr::transmute(Year, team = teamB)
+        ) %>%
+            dplyr::distinct()
+        no_first_game <- teams %>% dplyr::anti_join(adjustments, by = c("Year", "team"))
+        adjustments <- dplyr::bind_rows(adjustments, no_first_game %>% dplyr::mutate(market_adj = 0))
         with_adj <- used %>%
             dplyr::left_join(adjustments %>% dplyr::rename(teamA = team, adj_a = market_adj), by = c("Year", "teamA")) %>%
             dplyr::left_join(adjustments %>% dplyr::rename(teamB = team, adj_b = market_adj), by = c("Year", "teamB")) %>%
             dplyr::mutate(adj_diff = adj_a - adj_b)
-        if (any(is.na(with_adj$adj_diff))) {
-            stop_with_message(sprintf("Holdout %d: some teams have no first-game adjustment", holdout))
-        }
         combined_fit <- stats::glm(
             actual_outcome ~ 0 + barthag_logit_diff + adj_diff,
             family = stats::binomial(),
@@ -436,6 +443,7 @@ evaluate_market_adjustment <- function(matchups, holdout_years) {
                 holdout_metrics(p[!first], test$actual_outcome[!first]) %>%
                     dplyr::rename_with(~ paste0("later_", .x)),
                 tibble::tibble(
+                    teams_without_first_game = paste(sprintf("%s %s", no_first_game$team, no_first_game$Year), collapse = "; "),
                     spread_slope = slope,
                     b_barthag = if (model == "barthag") stats::coef(barthag_fit)[["barthag_logit_diff"]] else stats::coef(combined_fit)[["barthag_logit_diff"]],
                     b_market = if (model == "barthag") NA_real_ else stats::coef(combined_fit)[["adj_diff"]],

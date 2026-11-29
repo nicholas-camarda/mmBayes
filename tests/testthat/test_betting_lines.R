@@ -102,3 +102,30 @@ test_that("spreads attach to matchups in each matchup's own team order", {
     attached <- attach_spreads(matchups, lines)
     expect_equal(attached$spread, c(-4, -6))
 })
+
+test_that("the market test fits forward in time and gives a team with no first game no adjustment", {
+    set.seed(11)
+    make_year <- function(year) {
+        teams <- paste0("T", year, "_", 1:8)
+        strength <- stats::rnorm(8)
+        r64 <- tibble::tibble(Year = year, round = "Round of 64", teamA = teams[c(1, 3, 5, 7)], teamB = teams[c(2, 4, 6, 8)])
+        r32 <- tibble::tibble(Year = year, round = "Round of 32", teamA = teams[c(1, 5)], teamB = teams[c(3, 7)])
+        dplyr::bind_rows(r64, r32) %>%
+            dplyr::mutate(
+                gap = strength[match(teamA, teams)] - strength[match(teamB, teams)],
+                barthag_logit_diff = gap + stats::rnorm(dplyr::n(), sd = 0.5),
+                spread = -6 * gap,
+                actual_outcome = as.numeric(stats::runif(dplyr::n()) < stats::plogis(gap))
+            )
+    }
+    matchups <- purrr::map_dfr(2008:2017, make_year)
+    # A no-contest: the first team of 2016's first game advanced without playing.
+    matchups <- matchups %>% dplyr::filter(!(Year == 2016 & round == "Round of 64" & teamA == "T2016_1"))
+    results <- evaluate_market_adjustment(matchups, c(2016L, 2017L))
+    expect_equal(nrow(results), 4L)
+    expect_setequal(results$model, c("barthag", "barthag_market"))
+    expect_match(results$teams_without_first_game[results$holdout_year == 2016][[1]], "T2016_1 2016")
+    expect_true(all(results$spread_slope > 0))
+    expect_true(all(is.finite(results$log_loss)))
+    expect_equal(unique(results$games), c(5, 6))
+})
