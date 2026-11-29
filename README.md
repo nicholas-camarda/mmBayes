@@ -17,12 +17,18 @@ mmBayes rates every team from game results through Selection Sunday, turns the r
 - **Add entry** creates another bracket whose champion no other entry uses, for another pool. Entries and changes are saved in your browser.
 - **Download picks** writes the current entry as a CSV, with the recommended championship tiebreaker.
 - **How the model sees it** shows the rating-to-probability curve against past tournaments, each team's chance of reaching each round, where the model disagrees with seeding, how hard each contender's road is, and how the entries differ from picking the favorite in every game.
+- **Results** appears once games are played: each entry's points, correct picks and maximum still possible, whether this year's probabilities held up against the outcomes, and the bracket as played, marked against your picks.
+- **Diagnostics** (second page) holds the evidence behind the model: the comparison with other winner models, calibration of past predictions, and the backtest by tournament and by round.
 
 | Evidence for a game | After changing a pick | On a phone |
 |---|---|---|
 | ![Decision panel](docs/figures/dashboard-decision-panel.png) | ![Bracket after a change](docs/figures/dashboard-after-change.png) | ![Phone layout](docs/figures/dashboard-phone.png) |
 
 ![Model views](docs/figures/dashboard-model-views.png)
+
+| Results after the tournament | Diagnostics page |
+|---|---|
+| ![Results view, 2026](docs/figures/dashboard-results.png) | ![Diagnostics page](docs/figures/dashboard-diagnostics.png) |
 
 ## How it works
 
@@ -87,15 +93,17 @@ During the tournament, `Rscript scripts/update_data.R` adds completed games from
 | `Rscript scripts/run_simulation.R` | Full pipeline: fit, backtest, choose entries, export, sync the app |
 | `Rscript scripts/regenerate_and_sync_dashboards.R` | Rebuild the app from the saved run without refitting |
 | `Rscript scripts/run_bracket_candidates.R` | Refit and choose entries without the full backtest |
-| `Rscript scripts/evaluate_model_selection.R` | Forward-in-time comparison of winner models |
+| `Rscript scripts/evaluate_model_selection.R` | Forward-in-time comparison of winner models (shown on the diagnostics page) |
+| `Rscript scripts/evaluate_betting_lines.R` | Test historical betting lines against Barthag (#25) |
+| `Rscript scripts/evaluate_ratings_variants.R` | Test ratings changes against the current ratings (#24) |
 | `Rscript scripts/backtest_pool_entries.R` | Score past entries against actual results |
 | `Rscript scripts/publish_release.R` | Copy deliverables to a dated release folder |
 
-Outputs in `runtime/output/` include `bracket_candidate_{id}.csv` (one per entry), `bracket_decision_sheet.csv`, the championship tiebreaker summaries, `model_selection/` and `pool_entries_backtest/`.
+Outputs in `runtime/output/` include `bracket_candidate_{id}.csv` (one per entry), `bracket_decision_sheet.csv`, the championship tiebreaker summaries, and the evaluation folders `model_selection/`, `pool_entries_backtest/`, `betting_lines/` and `ratings_variants/`. The model-selection, betting-line and ratings evaluations each write a `run_info.json` recording when and from which commit they ran.
 
 ## Limits
 
-The model sees only team-strength ratings: injuries, suspensions and late news after Selection Sunday are not in it (betting lines may add that; see [#25](https://github.com/nicholas-camarda/mmBayes/issues/25)). Expected score is the right target for small pools; for large pools where only first place pays, the target would be the chance of winning the pool, which is not modeled. One tournament's bracket score varies by about 20 points from luck alone, so a single year says little about the method.
+The model sees only team-strength ratings through Selection Sunday: injuries, suspensions and late news are not in it. Betting lines, which would carry some of that, added nothing measurable in a ten-tournament test ([#25](https://github.com/nicholas-camarda/mmBayes/issues/25)). Expected score is the right target for small pools; for large pools where only first place pays, the target would be the chance of winning the pool, which is not modeled. One tournament's bracket score varies by about 20 points from luck alone, so a single year says little about the method.
 
 ## Development
 
