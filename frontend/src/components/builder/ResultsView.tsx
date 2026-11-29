@@ -59,8 +59,8 @@ export function ResultsView({ builder, model, entries, activeId }: Props) {
             ? `All ${MAIN_BRACKET_GAMES} main-bracket games are played.`
             : `${played.played} of ${MAIN_BRACKET_GAMES} main-bracket games are played.`}{" "}
           Each pick earns its round's points when that team wins the game (
-          {MAX_POINTS(model.points)} points in all). Max possible adds every remaining pick whose
-          team is still in.
+          {MAX_POINTS(model.points)} points in all).
+          {complete ? "" : " Max possible adds every remaining pick whose team is still in."}
         </p>
         <table className="bb-results">
           <thead>

@@ -52,20 +52,28 @@ export function GameCard({
       <span className="bb-prob">{pct(chance)}</span>
     </span>
   );
+  const label = result
+    ? `${node.round}: ${a} vs ${b}. ${
+        result === "pending"
+          ? `Not played; projected ${winner}`
+          : `Won by ${winner}; ${result === "hit" ? "your entry picked it" : "your entry missed it"}`
+      }`
+    : `${node.round}: ${a} vs ${b}. Pick: ${winner}${changed ? " (your pick)" : ""}`;
+  if (result) {
+    // The played-out bracket is read-only: a labelled group, not a control.
+    return (
+      <div className="bb-game is-static" role="group" aria-label={label} data-game={node.id}>
+        {row(a, p)}
+        {row(b, 1 - p)}
+      </div>
+    );
+  }
   return (
     <button
       type="button"
       className={`bb-game${selected === node.id ? " is-selected" : ""}${close ? " is-close" : ""}`}
       onClick={() => onSelect(node.id)}
-      aria-label={
-        result
-          ? `${node.round}: ${a} vs ${b}. ${
-              result === "pending"
-                ? `Not played; projected ${winner}`
-                : `Won by ${winner}; ${result === "hit" ? "your entry picked it" : "your entry missed it"}`
-            }`
-          : `${node.round}: ${a} vs ${b}. Pick: ${winner}${changed ? " (your pick)" : ""}`
-      }
+      aria-label={label}
       data-game={node.id}
     >
       {row(a, p)}

@@ -625,6 +625,10 @@
 }
 
 /* Results view (#14) */
+.bb-game.is-static {
+  background: var(--bb-panel);
+  border: 1px solid var(--bb-line);
+}
 .bb-results {
   border-collapse: collapse;
   font-size: 13px;
