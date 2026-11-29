@@ -918,7 +918,7 @@ Each runtime output file `bracket_candidate_{id}.csv` holds one pool entry, one 
 - chosen winner
 - upset flag
 
-Release publishing discovers these entry CSVs dynamically from the runtime output directory, so the release bundle stays aligned with whatever candidate files the supported simulation run actually produced.
+Release publishing discovers these entry CSVs dynamically from the runtime output directory, so the release bundle stays aligned with the entry files the run produced.
 
 ### Decision sheet
 
