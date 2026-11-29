@@ -746,3 +746,34 @@
 .bb-root h2[tabindex="-1"]:focus {
   outline: none;
 }
+
+/* Shared legend under a pair of charts */
+.bb-legend {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--bb-line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.bb-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bb-card .bb-legend svg {
+  width: 26px;
+  min-width: 0;
+  flex: none;
+}
+.bb-leader {
+  stroke: var(--bb-line-strong);
+  stroke-width: 1;
+}
+.bb-legend-meta {
+  font-weight: 400;
+  color: var(--bb-muted);
+}
