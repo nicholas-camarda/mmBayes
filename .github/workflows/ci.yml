@@ -84,6 +84,12 @@ jobs:
         if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium
 
+      # The cache holds only the browser binaries; its system libraries
+      # still have to be installed on a fresh runner.
+      - name: Install Playwright system dependencies
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+
       # Visual-regression baselines are macOS screenshots, so only the
       # interaction tests run here; run `npm run test:visual` locally.
       - name: Interaction tests (Playwright)
