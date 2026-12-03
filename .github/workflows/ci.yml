@@ -29,7 +29,9 @@ jobs:
           dependencies: '"all"'
           extra-packages: any::pkgload, any::testthat
 
-      - name: Run testthat suite
+      - name: Run testthat suite (4 parallel workers)
+        env:
+          TESTTHAT_CPUS: 4
         run: Rscript tests/testthat.R
 
   frontend:
