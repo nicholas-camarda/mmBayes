@@ -147,3 +147,27 @@ test_that("the builder carries completed games for the results view, and nothing
     expect_true(is.character(rows$round))
     expect_identical(rows$winner, c("A", "C"))
 })
+
+
+test_that("only 64 champions remain eligible after the 2027 Opening Round", {
+    local_fake_model()
+    testthat::local_mocked_bindings(final_four_pairings = function() tibble::tibble(
+        Year = "2027", game1_a = "East", game1_b = "West", game2_a = "South", game2_b = "Midwest"
+    ))
+    teams <- current_fixture_teams(2027L)
+    pairs <- teams %>%
+        dplyr::add_count(Region, Seed) %>%
+        dplyr::filter(n == 2L) %>%
+        dplyr::summarise(winner = dplyr::last(Team), loser = dplyr::first(Team), .by = c(Region, Seed))
+    winners <- c(stats::setNames(pairs$winner, pairs$winner), stats::setNames(pairs$winner, pairs$loser))
+    tree <- build_bracket_tree(teams, 2027L) %>%
+        annotate_win_probabilities(split(teams, teams$Team), list(engine = "fake"), draws = 10L, play_in_winners = winners) %>%
+        annotate_best_values(default_round_weights())
+
+    expect_length(tree$win_prob, 76L)
+    expect_identical(unname(tree$win_prob[pairs$loser]), rep(0, 12L))
+    entries <- choose_pool_entries(tree, teams, n_entries = 76L)
+    expect_length(entries$champion, 64L)
+    expect_setequal(entries$champion, setdiff(teams$Team, pairs$loser))
+    expect_false(any(vapply(entries$picks, function(picks) any(picks$winner %in% pairs$loser), logical(1))))
+})
