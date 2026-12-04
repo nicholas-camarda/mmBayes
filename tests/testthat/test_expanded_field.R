@@ -72,3 +72,29 @@ test_that("2027 refresh persists all twelve Opening Round slots across partial f
     expect_identical(refresh$status, "degraded_success")
     expect_identical(get_bracket_year(read_table_file(refresh$team_features)), "2027")
 })
+
+
+test_that("ESPN Opening Round JSON can use homeAway without a competitor order", {
+    teams <- make_fixture_team_features(current_year = 2027L, history_years = integer())
+    pair <- dplyr::filter(teams, Region == "East", Seed == 16L)
+    event <- list(
+        events = list(list(
+            name = "NCAA Men's Basketball Championship - Opening Round",
+            competitions = list(list(
+                status = list(type = list(completed = TRUE)),
+                notes = list(list(headline = "NCAA Men's Basketball Championship - Opening Round")),
+                competitors = list(
+                    list(homeAway = "home", score = "67", team = list(shortDisplayName = pair$Team[[1]])),
+                    list(homeAway = "away", score = "71", team = list(shortDisplayName = pair$Team[[2]]))
+                )
+            ))
+        ))
+    )
+    parsed_json <- jsonlite::fromJSON(jsonlite::toJSON(event, auto_unbox = TRUE))
+    testthat::local_mocked_bindings(fromJSON = function(...) parsed_json, .package = "jsonlite")
+    result <- scrape_espn_tournament_results(2027L, teams, date_values = "20270316")
+    expect_equal(nrow(result), 1L)
+    expect_identical(result$teamA, pair$Team[[2]])
+    expect_identical(result$winner, pair$Team[[2]])
+    expect_identical(as.character(result$round), "First Four")
+})

@@ -1333,8 +1333,8 @@ scrape_espn_tournament_results <- function(bracket_year, team_features, date_val
         }
 
         notes_tbl <- competition$notes[[1]] %||% tibble::tibble()
-        headline <- notes_tbl$headline[[1]] %||% events$name[[index]] %||% events$shortName[[index]] %||% ""
-        round_label <- extract_espn_tournament_round(headline, events$name[[index]] %||% "", events$shortName[[index]] %||% "")
+        headline <- notes_tbl$headline[[1]] %||% events[["name"]][[index]] %||% events[["shortName"]][[index]] %||% ""
+        round_label <- extract_espn_tournament_round(headline, events[["name"]][[index]] %||% "", events[["shortName"]][[index]] %||% "")
         if (is.na(round_label)) {
             return(tibble::tibble())
         }
@@ -1349,7 +1349,7 @@ scrape_espn_tournament_results <- function(bracket_year, team_features, date_val
         if ("order" %in% names(competitors)) {
             competitors <- competitors %>% dplyr::arrange(order)
         } else if ("homeAway" %in% names(competitors)) {
-            competitors <- competitors %>% dplyr::arrange(dplyr::match(homeAway, c("away", "home")))
+            competitors <- competitors %>% dplyr::arrange(match(homeAway, c("away", "home")))
         }
 
         region_value <- extract_espn_tournament_region(headline)
@@ -1407,7 +1407,7 @@ scrape_espn_tournament_results <- function(bracket_year, team_features, date_val
             teamB_score = team_b_score,
             total_points = as.integer(team_a_score + team_b_score),
             winner = ifelse(team_a_score > team_b_score, team_a_name, team_b_name),
-            completed_at = as.character(competition$date[[1]] %||% events$date[[index]] %||% NA_character_),
+            completed_at = as.character(competition$date[[1]] %||% events[["date"]][[index]] %||% NA_character_),
             source = "espn_scoreboard",
             play_in_region = dplyr::coalesce(region_value, team_a_lookup$lookup_region[[1]], team_b_lookup$lookup_region[[1]]),
             slot_seed = dplyr::coalesce(as.integer(team_a_lookup$lookup_seed[[1]]), as.integer(team_b_lookup$lookup_seed[[1]]))

@@ -953,3 +953,18 @@ test_that("Excel import retains scoreboard metadata after historical rows", {
     writexl::write_xlsx(tibble::tibble(source = c(rep(NA_character_, 1200L), "espn_scoreboard"), score = 1:1201), path)
     expect_identical(tail(read_table_file(path)$source, 1L), "espn_scoreboard")
 })
+
+
+test_that("live validation detects a previously eliminated team in a later game", {
+    teams <- make_fixture_team_features(current_year = 2025L, history_years = 2024L)
+    historical <- make_fixture_game_results(teams, history_years = 2024L)
+    latest <- make_fixture_game_results(teams, history_years = 2025L) %>%
+        dplyr::filter(region == "East", round %in% c("Round of 64", "Round of 32"))
+    previous <- which(latest$round == "Round of 64" & latest$game_index == 1L)
+    expect_no_error(assert_canonical_data_quality(teams, dplyr::bind_rows(historical, latest)))
+    latest$winner[previous] <- if (latest$winner[previous] == latest$teamA[previous]) latest$teamB[previous] else latest$teamA[previous]
+    scores <- c(latest$teamB_score[previous], latest$teamA_score[previous])
+    latest$teamA_score[previous] <- scores[[1]]
+    latest$teamB_score[previous] <- scores[[2]]
+    expect_error(assert_canonical_data_quality(teams, dplyr::bind_rows(historical, latest)), "impossible game-index assignments or participants")
+})
