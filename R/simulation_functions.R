@@ -442,8 +442,8 @@ simulate_region_bayesian <- function(region_teams, model_results, draws = 1000, 
 #'
 #' The NCAA sets which regional champions meet in each semifinal every year.
 #' Rows list the regions of semifinal 1 and semifinal 2 in the order the
-#' canonical results store them (`game_index`). Add the next year's pairing,
-#' announced on Selection Sunday, together with its Selection Sunday date.
+#' canonical results store them (`game_index`). The official NCAA bracket
+#' supplies the pairing for the expanded tournament.
 #'
 #' @return A tibble with `Year`, `game1_a`, `game1_b`, `game2_a`, `game2_b`.
 #' @keywords internal
@@ -475,32 +475,42 @@ final_four_pairings <- function() {
 #'
 #' @param year Tournament year.
 #'
-#' @param picks Optional named list of chosen winners by round (team names);
-#'   when given, each game's winner is the picked team instead of the model's
-#'   favorite.
+#' @param team_features Team rows carrying the official semifinal entry.
 #' @return A list of two character vectors, the regions meeting in semifinal 1
 #'   and semifinal 2.
 #' @keywords internal
-final_four_pairing <- function(year) {
-    row <- final_four_pairings() %>% dplyr::filter(Year == as.character(year))
-    if (nrow(row) != 1L) {
-        stop_with_message(sprintf(
-            "No Final Four pairing for %s; add it to final_four_pairings() in R/simulation_functions.R (announced on Selection Sunday)",
-            year
-        ))
+final_four_pairing <- function(year, team_features = NULL) {
+    archived <- final_four_pairings() %>% dplyr::filter(Year == as.character(year))
+    if (nrow(archived) == 1L) {
+        return(list(c(archived$game1_a, archived$game1_b), c(archived$game2_a, archived$game2_b)))
     }
-    list(c(row$game1_a, row$game1_b), c(row$game2_a, row$game2_b))
+
+    entries <- c("1-top", "1-bottom", "2-top", "2-bottom")
+    if (!"semifinal_entry" %in% names(team_features)) {
+        stop_with_message(sprintf("No Final Four pairing for %s in the official field. Refresh the tournament data first.", year))
+    }
+    region_slots <- team_features %>%
+        dplyr::filter(Year == as.character(year)) %>%
+        dplyr::distinct(Region, semifinal_entry)
+    if (nrow(region_slots) != 4L ||
+        !setequal(region_slots$Region, bracket_region_levels()) ||
+        !setequal(region_slots$semifinal_entry, entries)) {
+        stop_with_message(sprintf("Incomplete or conflicting official Final Four pairings for %s", year))
+    }
+    regions <- region_slots$Region[match(entries, region_slots$semifinal_entry)]
+    list(regions[1:2], regions[3:4])
 }
 
-simulate_final_four <- function(region_champions, model_results, draws = 1000, deterministic = TRUE, log_matchups = TRUE, log_stage_progress = NULL, posterior_draw_index = NULL, picks = NULL) {
+simulate_final_four <- function(region_champions, model_results, draws = 1000, deterministic = TRUE,
+                                log_matchups = TRUE, log_stage_progress = NULL, posterior_draw_index = NULL,
+                                picks = NULL, pairing = NULL) {
+    pairing <- pairing %||% final_four_pairing(region_champions[[1]]$Year[[1]], dplyr::bind_rows(region_champions))
     if (is.null(log_stage_progress)) {
         log_stage_progress <- !isTRUE(log_matchups)
     }
     if (isTRUE(log_stage_progress)) {
         logger::log_info("Simulating Final Four and championship")
     }
-    year <- region_champions[[1]]$Year[[1]]
-    pairing <- final_four_pairing(year)
     semifinal1 <- simulate_matchup(
         region_champions[[pairing[[1]][[1]]]],
         region_champions[[pairing[[1]][[2]]]],
@@ -583,7 +593,8 @@ simulate_final_four <- function(region_champions, model_results, draws = 1000, d
 #' @return A list containing regional results and Final Four results.
 #' @export
 simulate_full_bracket <- function(all_teams, model_results, draws = 1000, actual_play_in_results = NULL, deterministic = TRUE, log_matchups = TRUE, log_stage_progress = NULL, posterior_draw_index = NULL, picks = NULL) {
-    regions <- unlist(final_four_pairing(all_teams$Year[[1]]))
+    pairing <- final_four_pairing(all_teams$Year[[1]], all_teams)
+    regions <- unlist(pairing)
     region_counts <- table(all_teams$Region)
     if (is.null(log_stage_progress)) {
         log_stage_progress <- !isTRUE(log_matchups)
@@ -621,7 +632,8 @@ simulate_full_bracket <- function(all_teams, model_results, draws = 1000, actual
         log_matchups = log_matchups,
         log_stage_progress = log_stage_progress,
         posterior_draw_index = posterior_draw_index,
-        picks = picks
+        picks = picks,
+        pairing = pairing
     )
 
     list(

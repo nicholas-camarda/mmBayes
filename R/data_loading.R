@@ -534,6 +534,7 @@ load_tournament_data <- function(config) {
     historical_teams <- team_features %>%
         dplyr::filter(Year %in% historical_years)
     current_teams <- prepare_current_teams(team_features, bracket_year)
+    final_four_pairing(bracket_year, current_teams)
     current_play_in_results <- prepare_current_play_in_results(team_features, game_results, bracket_year)
     current_completed_results <- game_results %>%
         dplyr::filter(

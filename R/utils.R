@@ -211,6 +211,7 @@ team_name_aliases <- function() {
         "miami" = "Miami (FL)",
         "miamifl" = "Miami (FL)",
         "miamioh" = "Miami OH",
+        "miamiohio" = "Miami OH",
         "michiganst" = "Michigan State",
         "mississippi" = "Mississippi",
         "mississippist" = "Mississippi State",
