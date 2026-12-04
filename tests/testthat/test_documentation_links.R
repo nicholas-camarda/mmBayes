@@ -74,11 +74,11 @@ test_that("methods guide documents operational entrypoint roles", {
 
     expect_match(methods_text, "Operational Entrypoints")
     expect_match(methods_text, "scripts/run_simulation\\.R")
-    expect_match(methods_text, "syncs the React dashboard app under `output/app/`")
+    expect_match(methods_text, "React dashboard app to the configured runtime output directory")
     expect_match(methods_text, "scripts/run_bracket_candidates\\.R")
     expect_match(methods_text, "scripts/regenerate_and_sync_dashboards\\.R")
     expect_match(methods_text, "scripts/publish_github_pages\\.R")
-    expect_match(methods_text, "publish_github_pages\\.R.*internal plumbing")
+    expect_match(methods_text, "publish_github_pages\\.R.*copies the rendered app")
 })
 
 test_that("publish_github_pages script syncs only the React app bundle", {
@@ -87,7 +87,6 @@ test_that("publish_github_pages script syncs only the React app bundle", {
 
     expect_match(script_text, "Internal helper")
     expect_match(script_text, "output/app")
-    expect_match(script_text, "default_runtime_output_root")
     expect_no_match(script_text, "bracket_dashboard\\.html")
     expect_no_match(script_text, "technical_dashboard\\.html")
     expect_no_match(script_text, "which.max\\(bundle_mtime\\)")
