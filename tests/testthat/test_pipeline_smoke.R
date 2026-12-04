@@ -37,6 +37,20 @@ test_that("run_tournament_simulation writes outputs and backtest summaries", {
     expect_true(file.exists(file.path(output_dir, "dashboard_payloads.js")))
     expect_true(file.exists(file.path(output_dir, "bracket_decision_sheet.csv")))
     expect_true(file.exists(file.path(output_dir, "bracket_candidate_1.csv")))
+    bracket_payload <- jsonlite::read_json(file.path(output_dir, "bracket_dashboard_payload.json"), simplifyVector = TRUE)
+    dashboard_titles <- bracket_payload$builder$title_tiebreakers
+    csv_titles <- utils::read.csv(file.path(output_dir, "championship_tiebreaker_summary.csv"))
+    distribution <- utils::read.csv(file.path(output_dir, "championship_tiebreaker_distribution.csv"))
+    for (i in seq_len(nrow(csv_titles))) {
+        a <- csv_titles$finalist_a[[i]]
+        b <- csv_titles$finalist_b[[i]]
+        tiebreaker <- csv_titles$recommended_tiebreaker_points[[i]]
+        pair <- (dashboard_titles$a == a & dashboard_titles$b == b) |
+            (dashboard_titles$a == b & dashboard_titles$b == a)
+        expect_equal(dashboard_titles$tiebreaker[pair], tiebreaker)
+        draws <- dplyr::filter(distribution, candidate_id == csv_titles$candidate_id[[i]])
+        expect_equal(stats::median(rep(draws$total_points, round(draws$probability * config$model$n_draws))), tiebreaker)
+    }
     expect_true(file.exists(file.path(output_dir, "model_quality", "latest_model_quality.rds")))
     expect_equal(length(list.files(file.path(output_dir, "model_quality"), pattern = "^model_quality_.*_pid.*\\.rds$")), 0L)
     expect_true(file.exists(results$output$log_path))
