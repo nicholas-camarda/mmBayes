@@ -26,7 +26,7 @@ project_root <- normalizePath(file.path(dirname(find_script_path()), ".."))
 suppressMessages(pkgload::load_all(project_root, export_all = TRUE, helpers = FALSE, quiet = TRUE))
 library(dplyr)
 
-config <- load_project_config(file.path(project_root, "config.yml"))
+config <- load_project_config(project_root = project_root)
 reference_arg <- grep("^--torvik-reference=", commandArgs(trailingOnly = TRUE), value = TRUE)
 if (length(reference_arg) != 1L) {
     stop_with_message("Pass --torvik-reference=PATH to an archived May 1 Torvik workbook")

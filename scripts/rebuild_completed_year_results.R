@@ -32,7 +32,7 @@ if (length(args) != 1L) {
 }
 year <- as.character(as.integer(args[[1]]))
 
-config <- load_project_config(file.path(project_root, "config.yml"))
+config <- load_project_config(project_root = project_root)
 initialize_logging(config$output$refresh_log_path)
 results_path <- config$data$game_results_path
 features <- read_table_file(config$data$team_features_path)

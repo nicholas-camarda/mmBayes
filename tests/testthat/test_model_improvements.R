@@ -158,10 +158,8 @@ test_that("direct BART matchup fits still reject explicit interaction terms", {
 })
 
 test_that("committed fixture CSV files load correctly as team features and game results", {
-    fixture_team_path <- testthat::test_path("fixtures", "team_features.csv")
-    fixture_results_path <- testthat::test_path("fixtures", "game_results.csv")
-
-    skip_if_not(file.exists(fixture_team_path), "Committed fixture files not found")
+    fixture_team_path <- testthat::test_path("..", "fixtures", "team_features.csv")
+    fixture_results_path <- testthat::test_path("..", "fixtures", "game_results.csv")
 
     team_data <- read_table_file(fixture_team_path)
     results_data <- read_table_file(fixture_results_path)

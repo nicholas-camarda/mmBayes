@@ -25,7 +25,7 @@ project_root <- normalizePath(file.path(dirname(find_script_path()), ".."))
 suppressMessages(pkgload::load_all(project_root, export_all = TRUE, helpers = FALSE, quiet = TRUE))
 library(dplyr)
 
-config <- load_project_config(file.path(project_root, "config.yml"))
+config <- load_project_config(project_root = project_root)
 initialize_logging(config$output$refresh_log_path)
 
 features_path <- config$data$team_features_path
