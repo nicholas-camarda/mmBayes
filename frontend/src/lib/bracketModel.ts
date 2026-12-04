@@ -199,6 +199,7 @@ export function solve(model: BracketModel, locks: Locks, champion?: string): Sol
       const [left, right] = node.kids.map(values);
       const bestLeft = maxOf(left);
       const bestRight = maxOf(right);
+      if (!Number.isFinite(bestLeft) || !Number.isFinite(bestRight)) return out;
       const weight = model.points[node.round!] ?? 0;
       for (const [team, value] of Object.entries(left)) {
         if (locks[node.id] && locks[node.id] !== team) continue;

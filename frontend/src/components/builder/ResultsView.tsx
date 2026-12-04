@@ -14,6 +14,7 @@ import { pct } from "./format";
 interface Entry {
   id: number;
   solution: { picks: Picks; champion: string };
+  submittedPicks?: Picks;
 }
 
 interface Props {
@@ -37,16 +38,17 @@ export function ResultsView({ builder, model, entries, activeId }: Props) {
     () => playOut(model, builder.results, active.solution.picks),
     [model, builder.results, active.solution.picks],
   );
-  const scores = entries.map((entry) => ({
-    entry,
-    ...scoreEntry(model, played, entry.solution.picks),
-  }));
+  const scoredPicks = active.submittedPicks ?? active.solution.picks;
+  const scores = entries.map((entry) => {
+    const picks = entry.submittedPicks ?? entry.solution.picks;
+    return { entry, champion: picks[model.root.id], ...scoreEntry(model, played, picks) };
+  });
   const calibration = useMemo(() => yearCalibration(model, played), [model, played]);
   const complete = played.played === MAIN_BRACKET_GAMES;
   const outcome = (gameId: string) =>
     played.winners[gameId] === undefined
       ? ("pending" as const)
-      : played.winners[gameId] === active.solution.picks[gameId]
+      : played.winners[gameId] === scoredPicks[gameId]
         ? ("hit" as const)
         : ("miss" as const);
 
@@ -58,8 +60,9 @@ export function ResultsView({ builder, model, entries, activeId }: Props) {
           {complete
             ? `All ${MAIN_BRACKET_GAMES} main-bracket games are played.`
             : `${played.played} of ${MAIN_BRACKET_GAMES} main-bracket games are played.`}{" "}
-          Each pick earns its round's points when that team wins the game (
-          {MAX_POINTS(model.points)} points in all).
+          Recorded submissions use the saved picks. Draft scores follow the editable bracket. Each
+          pick earns its round's points when that team wins the game ({MAX_POINTS(model.points)}{" "}
+          points in all).
           {complete ? "" : " Max possible adds every remaining pick whose team is still in."}
         </p>
         <table className="bb-results">
@@ -73,11 +76,14 @@ export function ResultsView({ builder, model, entries, activeId }: Props) {
             </tr>
           </thead>
           <tbody>
-            {scores.map(({ entry, points, correct, maxPossible, championAlive }) => (
+            {scores.map(({ entry, champion, points, correct, maxPossible, championAlive }) => (
               <tr key={entry.id} className={entry.id === active.id ? "is-active" : undefined}>
-                <th scope="row">Entry {entry.id}</th>
+                <th scope="row">
+                  Entry {entry.id}{" "}
+                  <span className="bb-note">{entry.submittedPicks ? "Submitted" : "Draft"}</span>
+                </th>
                 <td>
-                  {entry.solution.champion}{" "}
+                  {champion}{" "}
                   <span className={championAlive ? "bb-hit" : "bb-miss"}>
                     {complete ? (championAlive ? "won" : "lost") : championAlive ? "alive" : "out"}
                   </span>
