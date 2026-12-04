@@ -36,7 +36,7 @@ build_bracket_tree <- function(current_teams, year) {
         }
         nodes[[1]]
     }
-    pairing <- final_four_pairing(year)
+    pairing <- final_four_pairing(year, current_teams)
     semifinals <- lapply(pairing, function(pair) {
         list(type = "game", round = "Final Four", left = region_tree(pair[[1]]), right = region_tree(pair[[2]]))
     })

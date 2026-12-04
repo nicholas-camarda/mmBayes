@@ -67,7 +67,7 @@ predict_championship_totals <- function(current_teams, total_points_model, draws
     teams_by_name <- split(current_teams, current_teams$Team)
     field <- current_teams %>%
         dplyr::arrange(match(Seed, standard_bracket_order()))
-    pairing <- final_four_pairing(year)
+    pairing <- final_four_pairing(year, current_teams)
     finalists <- lapply(pairing, function(regions) {
         unlist(lapply(regions, function(region) field$Team[field$Region == region]), use.names = FALSE)
     })
@@ -185,7 +185,7 @@ build_bracket_builder <- function(candidates, current_teams, model_results, tota
         year = as.integer(year),
         round_points = as.list(pool_settings$round_points),
         champion_margin_points = pool_settings$champion_margin_points,
-        final_four_pairing = lapply(final_four_pairing(year), I),
+        final_four_pairing = lapply(final_four_pairing(year, current_teams), I),
         regions = regions,
         teams = current_teams %>%
             dplyr::transmute(

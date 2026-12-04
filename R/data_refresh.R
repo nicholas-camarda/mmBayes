@@ -613,7 +613,7 @@ validate_tournament_roster <- function(conf_assignments, require_seed = TRUE) {
     if (nrow(yearly_counts) > 0) {
         stop_with_message(
             sprintf(
-                "Tournament roster must contain the full field (68 teams from 2011, 65 before): %s",
+                "Tournament roster must contain the full field: %s",
                 paste(sprintf("%s=%s", yearly_counts$Year, yearly_counts$teams), collapse = ", ")
             )
         )
@@ -669,7 +669,7 @@ validate_tournament_roster <- function(conf_assignments, require_seed = TRUE) {
         if (nrow(duplicate_slot_years) > 0) {
             stop_with_message(
                 sprintf(
-                    "Tournament roster must contain one play-in seed slot per play-in game (four from 2011, one before): %s",
+                    "Tournament roster must contain one play-in seed slot per opening game: %s",
                     paste(sprintf("%s=%s", duplicate_slot_years$Year, duplicate_slot_years$duplicate_slots), collapse = ", ")
                 )
             )
@@ -769,6 +769,7 @@ build_team_feature_dataset <- function(team_ratings, conf_assignments) {
             Region,
             Conf,
             ratings_cutoff,
+            dplyr::any_of("semifinal_entry"),
             Barthag,
             AdjOE,
             AdjDE,
@@ -1097,6 +1098,9 @@ parse_tournament_results_lines <- function(lines, year) {
 #'   attribute when the source cannot be parsed.
 #' @keywords internal
 scrape_tournament_roster <- function(year) {
+    if (as.integer(year) >= 2027L) {
+        return(read_official_tournament_roster(year))
+    }
     refresh_issues <- empty_refresh_issues_table()
     roster <- tryCatch(
         {
@@ -1474,8 +1478,7 @@ bracket_game_indices <- function(rows, current_teams, bracket_year) {
     national <- round %in% c("Final Four", "Championship")
     semifinal_a <- semifinal_b <- rep(NA_integer_, nrow(rows))
     if (any(national)) {
-        pairing <- final_four_pairings() %>% dplyr::filter(Year == as.character(bracket_year))
-        regions <- c(pairing$game1_a, pairing$game1_b, pairing$game2_a, pairing$game2_b)
+        regions <- unlist(final_four_pairing(bracket_year, current_teams), use.names = FALSE)
         semifinal_a <- ceiling(match(a$Region, regions) / 2)
         semifinal_b <- ceiling(match(b$Region, regions) / 2)
     }
@@ -1671,6 +1674,14 @@ update_tournament_data <- function(config = NULL, start_year = NULL, bracket_yea
         "Historical cache misses requiring refresh: {format_year_labels(historical_cache_decisions %>% dplyr::filter(cache_action == 'refresh', !is.na(completeness_issue)) %>% dplyr::transmute(label = sprintf('%s (%s)', Year, completeness_issue)) %>% dplyr::pull(label))}"
     )
 
+    tournament_rosters <- purrr::map_dfr(scrape_years, function(year) {
+        logger::log_info("Refreshing tournament roster for {year}")
+        roster_tbl <- scrape_tournament_roster(year)
+        register_refresh_issues(attr(roster_tbl, "refresh_issues", exact = TRUE))
+        roster_tbl
+    })
+    roster_counts <- count_rows_by_year(tournament_rosters, count_name = "roster_rows")
+
     team_ratings <- purrr::map_dfr(scrape_years, function(year) {
         logger::log_info("Computing team ratings for {year} through Selection Sunday {ratings_cutoff_date(year)}")
         compute_season_team_ratings(
@@ -1680,14 +1691,6 @@ update_tournament_data <- function(config = NULL, start_year = NULL, bracket_yea
         )
     })
     ratings_counts <- count_rows_by_year(team_ratings, count_name = "rating_rows")
-
-    tournament_rosters <- purrr::map_dfr(scrape_years, function(year) {
-        logger::log_info("Refreshing tournament roster for {year}")
-        roster_tbl <- scrape_tournament_roster(year)
-        register_refresh_issues(attr(roster_tbl, "refresh_issues", exact = TRUE))
-        roster_tbl
-    })
-    roster_counts <- count_rows_by_year(tournament_rosters, count_name = "roster_rows")
 
     logger::log_info("Joining tournament rosters to year-wide team ratings")
     refreshed_team_features <- build_team_feature_dataset(team_ratings, tournament_rosters)
@@ -1711,7 +1714,12 @@ update_tournament_data <- function(config = NULL, start_year = NULL, bracket_yea
     )
     refreshed_historical_results <- purrr::map_dfr(completed_years, function(year) {
         logger::log_info("Refreshing tournament results for {year}")
-        scrape_tournament_results(year)
+        results <- scrape_tournament_results(year)
+        if (as.integer(year) >= 2027L) {
+            field <- team_features %>% dplyr::filter(Year == as.character(year))
+            results <- assign_bracket_game_index(results, field, year)
+        }
+        results
     })
     reused_historical_results <- existing_game_results %>%
         dplyr::filter(Year %in% reused_historical_years)

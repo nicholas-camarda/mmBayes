@@ -72,11 +72,16 @@ find_unresolved_result_teams <- function(team_features, game_results) {
 find_final_four_pairing_issues <- function(team_features, game_results) {
     regions <- team_features %>%
         dplyr::distinct(Year = as.character(Year), team_key = normalize_team_key(Team), Region)
-    pairings <- final_four_pairings() %>%
-        tidyr::pivot_longer(-Year, names_to = "slot", values_to = "Region") %>%
-        dplyr::mutate(game_index = ifelse(grepl("^game1", slot), 1L, 2L)) %>%
-        dplyr::group_by(Year, game_index) %>%
-        dplyr::summarise(expected_pair = paste(sort(Region), collapse = "-"), .groups = "drop")
+    years <- unique(as.character(game_results$Year[game_results$round == "Final Four"]))
+    pairings <- tibble::tibble(Year = character(), game_index = integer(), expected_pair = character())
+    pairings <- dplyr::bind_rows(pairings, purrr::map_dfr(years, function(year) {
+        pairs <- final_four_pairing(year, team_features)
+        tibble::tibble(
+            Year = year,
+            game_index = seq_along(pairs),
+            expected_pair = vapply(pairs, function(regions) paste(sort(regions), collapse = "-"), character(1))
+        )
+    }))
 
     game_results %>%
         dplyr::filter(round == "Final Four") %>%
@@ -522,7 +527,7 @@ assert_canonical_data_quality <- function(team_features, game_results) {
         pairing_text <- report$final_four_pairing_issues %>%
             dplyr::mutate(text = sprintf("%s semifinal %s: %s vs %s is %s, table says %s", Year, game_index, teamA, teamB, observed_pair, dplyr::coalesce(expected_pair, "missing"))) %>%
             dplyr::pull(text)
-        issues <- c(issues, paste("Final Four games do not match final_four_pairings():", paste(pairing_text, collapse = "; ")))
+        issues <- c(issues, paste("Final Four games do not match the bracket pairing:", paste(pairing_text, collapse = "; ")))
     }
     bad_game_years <- report$games_per_year %>%
         dplyr::filter(!ok)
