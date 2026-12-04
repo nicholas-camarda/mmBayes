@@ -148,3 +148,29 @@ test_that("score_bracket_against_results rejects ambiguous actual results", {
         regexp = "Actual tournament results are ambiguous"
     )
 })
+
+
+test_that("rolling validation gives identical results from fresh and cached fits", {
+    withr::local_options(list(mmBayes.stan_chains = 1L, mmBayes.stan_iter = 100L, mmBayes.stan_refresh = 0L))
+    all_teams <- make_fixture_team_features(current_year = 2025L, history_years = 2023:2024)
+    teams <- dplyr::filter(all_teams, Year != "2025")
+    results <- make_fixture_game_results(teams, history_years = 2023:2024)
+    actual <- build_actual_game_reference(teams, results)
+    cache_dir <- tempfile("mmbayes-reproducibility-")
+    run <- function() {
+        run_rolling_backtest(
+            historical_teams = teams,
+            historical_actual_results = actual,
+            predictor_columns = "barthag_logit_diff",
+            random_seed = 42L,
+            draws = 10L,
+            cache_dir = cache_dir
+        )
+    }
+    cold <- withr::with_seed(901L, run())
+    expect_length(list.files(cache_dir, pattern = "[.]rds$"), 1L)
+    warm <- withr::with_seed(902L, run())
+    expect_identical(cold$predictions, warm$predictions)
+    expect_identical(cold$bracket_scores, warm$bracket_scores)
+    expect_identical(cold$summary, warm$summary)
+})
