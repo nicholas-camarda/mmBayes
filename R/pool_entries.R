@@ -84,6 +84,7 @@ annotate_win_probabilities <- function(node, teams_by_name, model_results, draws
         } else if (length(node$teams) == 2L) {
             known <- unname(play_in_winners[node$teams[[1]]] %||% NA_character_)
             if (!is.na(known)) {
+                node$resolved_winner <- known
                 node$win_draws <- matrix(as.numeric(node$teams == known), nrow = draws, ncol = 2L, byrow = TRUE)
             } else {
                 p <- pairwise_win_draws(node$teams[[1]], node$teams[[2]], "First Four", teams_by_name, model_results, draws)[, 1]
@@ -133,6 +134,9 @@ annotate_best_values <- function(node, round_weights) {
     if (identical(node$type, "slot")) {
         weight <- if (length(node$teams) == 2L) round_weights[["First Four"]] %||% 0 else 0
         node$best_value <- stats::setNames(weight * colMeans(node$win_draws), node$teams)
+        if (!is.null(node$resolved_winner)) {
+            node$best_value <- node$best_value[node$resolved_winner]
+        }
         return(node)
     }
     node$left <- annotate_best_values(node$left, round_weights)
@@ -140,7 +144,7 @@ annotate_best_values <- function(node, round_weights) {
     weight <- round_weights[[node$round]]
     best_left <- max(node$left$best_value)
     best_right <- max(node$right$best_value)
-    teams <- names(node$win_prob)
+    teams <- c(names(node$left$best_value), names(node$right$best_value))
     node$best_value <- stats::setNames(vapply(teams, function(team) {
         if (team %in% names(node$left$best_value)) {
             weight * node$win_prob[[team]] + node$left$best_value[[team]] + best_right
