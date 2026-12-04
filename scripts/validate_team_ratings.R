@@ -3,7 +3,7 @@
 # Validate ESPN-derived team ratings against Torvik and measure tournament
 # leakage (issue #10).
 #
-# For each tournament year in the canonical team-features workbook:
+# With an independent archived May 1 workbook passed as --torvik-reference=PATH:
 #   1. compute our ratings through May 1 (full season, includes the tournament)
 #      and compare with the stored Torvik values, which were scraped with the
 #      same May 1 window;
@@ -27,10 +27,15 @@ suppressMessages(pkgload::load_all(project_root, export_all = TRUE, helpers = FA
 library(dplyr)
 
 config <- load_project_config(file.path(project_root, "config.yml"))
+reference_arg <- grep("^--torvik-reference=", commandArgs(trailingOnly = TRUE), value = TRUE)
+if (length(reference_arg) != 1L) {
+    stop_with_message("Pass --torvik-reference=PATH to an archived May 1 Torvik workbook")
+}
+reference_path <- path.expand(sub("^--torvik-reference=", "", reference_arg))
 out_dir <- file.path(config$output$path, "ratings_validation")
-dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 
 features <- c("Barthag", "AdjOE", "AdjDE", "WAB", "TOR", "TORD", "ORB", "DRB", "3P%", "3P%D", "Adj T.")
+reference <- read_torvik_reference(reference_path, features)
 stored <- read_table_file(config$data$team_features_path) %>%
     dplyr::mutate(Year = as.character(Year), team_key = normalize_team_key(Team))
 results <- normalize_game_results(read_table_file(config$data$game_results_path))
@@ -54,10 +59,9 @@ ours_full <- dplyr::bind_rows(lapply(season_rows, `[[`, "full_season")) %>% dply
 unmatched <- stored %>%
     dplyr::anti_join(ours_ss, by = c("Year", "team_key")) %>%
     dplyr::select(Year, Team, Seed, Region)
-readr::write_csv(unmatched, file.path(out_dir, "unmatched_tournament_teams.csv"))
 
 # 2. Agreement with Torvik over the same full-season window.
-long_compare <- stored %>%
+long_compare <- reference %>%
     dplyr::select(Year, Team, team_key, dplyr::all_of(features)) %>%
     tidyr::pivot_longer(dplyr::all_of(features), names_to = "feature", values_to = "torvik") %>%
     dplyr::inner_join(
@@ -65,7 +69,11 @@ long_compare <- stored %>%
             dplyr::select(Year, team_key, dplyr::all_of(features)) %>%
             tidyr::pivot_longer(dplyr::all_of(features), names_to = "feature", values_to = "ours"),
         by = c("Year", "team_key", "feature")
-    )
+    ) %>%
+    dplyr::filter(is.finite(ours), is.finite(torvik))
+if (nrow(long_compare) == 0L) {
+    stop_with_message("No comparable ratings matched the independent Torvik reference")
+}
 agreement <- long_compare %>%
     dplyr::group_by(feature) %>%
     dplyr::summarise(
@@ -78,7 +86,6 @@ agreement <- long_compare %>%
         .groups = "drop"
     ) %>%
     dplyr::arrange(match(feature, features))
-readr::write_csv(agreement, file.path(out_dir, "agreement_with_torvik_full_season.csv"))
 
 # 3. Leak size: full season minus Selection Sunday, by tournament outcome.
 tournament_games <- results %>%
@@ -113,8 +120,24 @@ leak_summary <- leak %>%
         wab_change = mean(WAB_full - WAB_ss),
         .groups = "drop"
     )
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+readr::write_csv(unmatched, file.path(out_dir, "unmatched_tournament_teams.csv"))
+readr::write_csv(agreement, file.path(out_dir, "agreement_with_torvik_full_season.csv"))
 readr::write_csv(leak, file.path(out_dir, "leak_by_team.csv"))
 readr::write_csv(leak_summary, file.path(out_dir, "leak_summary.csv"))
+
+jsonlite::write_json(
+    list(
+        source = "independent May 1 Torvik workbook",
+        sha256 = digest::digest(file = reference_path, algo = "sha256"),
+        reference_team_seasons = nrow(reference),
+        matched_team_seasons = nrow(dplyr::distinct(long_compare, Year, team_key)),
+        matched_years = sort(unique(long_compare$Year))
+    ),
+    file.path(out_dir, "torvik_reference.json"),
+    auto_unbox = TRUE,
+    pretty = TRUE
+)
 
 cat("\nTournament teams not matched to ESPN ratings:", nrow(unmatched), "\n")
 if (nrow(unmatched) > 0) print(unmatched, n = 100)

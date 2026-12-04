@@ -534,3 +534,27 @@ compute_season_team_ratings <- function(season, raw_dir, cutoff_date = ratings_c
     compute_team_ratings(games, cutoff_date, conference_names = espn_conference_names()) %>%
         dplyr::mutate(Year = as.character(season), .before = 1)
 }
+
+
+#' Read the independent archived May 1 ratings used for comparison
+#'
+#' @param path Path to an archived Torvik feature workbook.
+#' @param features Rating columns to compare.
+#' @return A table of comparison rows keyed by season and canonical team.
+#' @keywords internal
+read_torvik_reference <- function(path, features) {
+    reference <- read_table_file(path)
+    if ("ratings_cutoff" %in% names(reference)) {
+        stop_with_message("The Torvik reference must be an archived May 1 workbook, without canonical ratings_cutoff provenance")
+    }
+    missing <- setdiff(c("Year", "Team", features), names(reference))
+    if (length(missing) > 0L || nrow(reference) == 0L) {
+        stop_with_message("The Torvik reference must contain team seasons and all requested rating columns")
+    }
+    reference <- reference %>%
+        dplyr::mutate(Year = as.character(Year), team_key = normalize_team_key(Team))
+    if (anyDuplicated(reference[c("Year", "team_key")]) > 0L) {
+        stop_with_message("The Torvik reference contains duplicate year/team rows")
+    }
+    reference
+}
