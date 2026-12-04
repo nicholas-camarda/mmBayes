@@ -28,6 +28,6 @@
 Each dated release folder should contain:
 
 - `deliverables/` for human-facing outputs such as dashboards, CSV summaries, and text summaries.
-- a plain-text release manifest with the release date, runtime source role, relative deliverables folder, and copied deliverable list.
+- a plain-text release manifest with the release date, run ID, source commit, and SHA-256 for each deliverable.
 
-The publish command is `Rscript scripts/publish_release.R`. It copies approved deliverables from the configured runtime output directory into `releases/<YYYY-MM-DD>/deliverables` under the configured synced project home, writes a public-safe plain-text release manifest, and fails closed if a deliverable is missing or if the dated publish folder already exists. Runtime artifacts outside the deliverable manifest are outside the release contract.
+Run `Rscript scripts/run_simulation.R` from a clean checkout after building the frontend. This writes a completed run record to the runtime output directory. The publish command, `Rscript scripts/publish_release.R`, checks each deliverable against that record, verifies the staged copy, then moves the complete bundle into its dated release folder. A failed attempt leaves the date available for retry. Files from another run and existing successful releases are protected by the manifest and the dated destination check.

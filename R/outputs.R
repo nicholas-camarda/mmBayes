@@ -122,7 +122,7 @@ build_dashboard_build_metadata <- function(project_root,
 
     run_git <- function(args) {
         output <- tryCatch(
-            system2("git", c("-C", project_root, args), stdout = TRUE, stderr = FALSE),
+            system2("git", c("-C", shQuote(project_root), args), stdout = TRUE, stderr = FALSE),
             error = function(e) structure(character(), status = 1L)
         )
         status <- attr(output, "status")
