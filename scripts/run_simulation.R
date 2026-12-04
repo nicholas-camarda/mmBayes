@@ -21,7 +21,7 @@ pkgload::load_all(project_root, export_all = TRUE, helpers = FALSE, quiet = TRUE
 
 load_dotenv_file(".env", override = FALSE)
 
-config <- load_project_config("config.yml")
+config <- load_project_config()
 results <- run_tournament_simulation(config)
 runtime_dashboard_dir <- path.expand(normalize_project_paths(config)$output$path)
 repo_output_dir <- file.path(project_root, "output")

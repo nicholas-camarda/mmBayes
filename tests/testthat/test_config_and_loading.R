@@ -163,3 +163,13 @@ test_that("load_tournament_data is invariant to input row order", {
     expect_equal(ordered$current_teams %>% dplyr::arrange(Region, Seed, Team) %>% dplyr::pull(Team), shuffled$current_teams %>% dplyr::arrange(Region, Seed, Team) %>% dplyr::pull(Team))
     expect_equal(ordered_keys, shuffled_keys)
 })
+
+
+test_that("an external configuration supplies overrides without modifying the checkout", {
+    external <- tempfile(fileext = ".yml")
+    yaml::write_yaml(list(model = list(n_draws = 37L)), external)
+    withr::local_envvar(c(MMBAYES_CONFIG = external))
+    expect_identical(load_project_config()$model$n_draws, 37L)
+    unlink(external)
+    expect_error(load_project_config(), "Configuration file not found")
+})

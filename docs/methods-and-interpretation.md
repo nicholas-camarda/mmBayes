@@ -153,9 +153,9 @@ This alias layer is important because every historical result row must join back
 
 `validate_tournament_roster()` enforces structural assumptions about the field:
 
-- the full field each year: 68 teams from 2011, 65 teams (one play-in game) for 2008-2010
+- the full field each year: 76 teams from 2027, 68 from 2011 through 2026, and 65 from 2008 through 2010
 - each region contains 16 teams plus the play-in games assigned to it (in 2014 three of the four First Four games were in the Midwest)
-- one duplicate seed slot per play-in game (four from 2011, one before)
+- one duplicate seed slot per play-in game (twelve from 2027, four from 2011 through 2026, and one before 2011)
 - duplicate seed slots must be pairs, not triples or other counts
 
 ### Canonical result checks

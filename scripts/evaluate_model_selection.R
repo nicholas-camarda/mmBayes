@@ -39,7 +39,7 @@ suppressMessages(pkgload::load_all(project_root, export_all = TRUE, helpers = FA
 library(dplyr)
 logger::log_threshold(logger::WARN)
 
-config <- load_project_config(file.path(project_root, "config.yml"))
+config <- load_project_config(project_root = project_root)
 out_dir <- file.path(config$output$path, "model_selection")
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 # The run record is written only when both stages finish.

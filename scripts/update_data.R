@@ -19,7 +19,7 @@ setwd(project_root)
 
 pkgload::load_all(project_root, export_all = TRUE, helpers = FALSE, quiet = TRUE)
 
-config <- load_project_config("config.yml")
+config <- load_project_config()
 log_path <- config$output$refresh_log_path %||% file.path(config$output$path %||% default_runtime_output_root(), "logs", "data_refresh.log")
 
 initialize_logging(log_path)
