@@ -60,7 +60,7 @@ The full run needs the pre-tournament ratings and tournament results workbooks. 
 MMBAYES_CONFIG=/absolute/path/to/mmbayes.yml Rscript scripts/run_simulation.R
 ```
 
-For a checkout without the canonical workbooks, verify the pipeline on the committed synthetic fixtures with `Rscript tests/testthat.R`. The dashboard build uses the Node version specified in CI. The generated bracket app is in the configured runtime output directory.
+For a checkout without the canonical workbooks, verify the pipeline on the committed synthetic fixtures with `Rscript tests/testthat.R`. The dashboard build uses the Node version specified in CI. The generated bracket app is in the `app/` folder of the configured output directory (default `runtime/output/app/`).
 
 
 ## Selection Sunday runbook
