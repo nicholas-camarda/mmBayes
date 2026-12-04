@@ -61,7 +61,11 @@ pairwise_win_draws <- function(team_a, team_b, round_name, teams_by_name, model_
     rows <- purrr::map2_dfr(team_a, team_b, function(a, b) {
         prepare_prediction_row(teams_by_name[[a]], teams_by_name[[b]], round_name)
     })
-    withr::with_seed(bracket_posterior_seed, predict_matchup_rows(rows, model_results, draws = draws))
+    probabilities <- withr::with_seed(bracket_posterior_seed, predict_matchup_rows(rows, model_results, draws = draws))
+    if (!identical(dim(probabilities), c(as.integer(draws), nrow(rows)))) {
+        stop_with_message("Pool advancement received unexpected posterior draw dimensions")
+    }
+    probabilities
 }
 
 #' Probability that each team wins each node of the bracket
@@ -270,6 +274,15 @@ collect_advancement_probabilities <- function(tree) {
 #'   The annotated bracket tree is attached as the `tree` attribute.
 #' @export
 generate_pool_entries <- function(all_teams, model_results, draws = 1000, actual_play_in_results = NULL, n_entries = 2L, round_weights = default_round_weights(), champion_margin = 1) {
+    if (!is.numeric(draws) || length(draws) != 1L || !is.finite(draws) || draws < 1L || draws != floor(draws)) {
+        stop_with_message("The pool draw count must be a positive whole number")
+    }
+    capacity <- if (inherits(model_results$model, "stanreg")) {
+        nrow(as.matrix(model_results$model))
+    } else {
+        model_results$bart_config$n_post %||% draws
+    }
+    draws <- min(draws, capacity)
     year <- all_teams$Year[[1]]
     teams_by_name <- split(all_teams, all_teams$Team)
     teams_by_name <- lapply(teams_by_name, function(team) team[1, , drop = FALSE])
