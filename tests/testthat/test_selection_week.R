@@ -46,7 +46,7 @@ test_that("Selection Week previews, retries, and delivers one verified release",
             state
         },
         read_espn_bracket_deadline = function(year) {
-            if (delayed && open == 12L && counts["release"] == 3L) return(NULL)
+            if (delayed && open == 12L && counts["release"] == 2L) return(NULL)
             deadline
         },
         scrape_tournament_roster = function(year) {
@@ -101,7 +101,7 @@ test_that("Selection Week previews, retries, and delivers one verified release",
     now <- as.POSIXct("2027-03-17 23:30:00", tz = "America/New_York")
     open <- 8L
     expect_identical(tick()$phase, "preview")
-    expect_equal(counts["release"], c(release = 2))
+    expect_equal(counts["release"], c(release = 1))
     expect_false(dir.exists(file.path(publish, "releases")))
     open <- 12L
     delayed <- TRUE
@@ -113,10 +113,10 @@ test_that("Selection Week previews, retries, and delivers one verified release",
     expect_identical(ready$phase, "ready")
     expect_true(file.exists(ready$bracket))
     expect_length(list.files(file.path(publish, "releases")), 1L)
-    expect_equal(counts["release"], c(release = 3))
+    expect_equal(counts["release"], c(release = 2))
     now <- deadline + 300
     expect_identical(tick()$bracket, ready$bracket)
-    expect_equal(counts["release"], c(release = 3))
+    expect_equal(counts["release"], c(release = 2))
 
     # Simulate a fresh run whose final build crosses the published lock.
     config$runtime$root <- file.path(root, "separate-run")
@@ -125,5 +125,5 @@ test_that("Selection Week previews, retries, and delivers one verified release",
     locked <- TRUE
     expect_identical(tick()$phase, "missed_deadline")
     expect_false(dir.exists(file.path(publish, "releases")))
-    expect_equal(counts["release"], c(release = 4))
+    expect_equal(counts["release"], c(release = 3))
 })

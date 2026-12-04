@@ -123,12 +123,11 @@ run_tournament_simulation <- function(config = NULL) {
 
 #' Run and assemble a release from a checkout
 #'
-#' @param config Project configuration used for simulation and runtime output.
+#' @param config Normalized project configuration with the final runtime paths.
 #' @param project_root Checkout containing the built frontend and source commit.
 #' @return The completed simulation results.
 #' @keywords internal
 build_tournament_release <- function(config, project_root) {
-    config <- normalize_project_paths(config)
     source_clean <- release_source_is_clean(project_root)
     dashboard_build_metadata <- build_dashboard_build_metadata(project_root)
     results <- run_tournament_simulation(config)

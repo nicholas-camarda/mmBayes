@@ -266,7 +266,8 @@ run_selection_week <- function(year, config, project_root, publish_root = defaul
 
         final <- completed == expected && !is.null(deadline)
         signature <- digest::digest(list(state$source_commit, config$model, config$pool,
-            data$historical_matchups, data$historical_actual_results, data$current_teams, data$current_play_in_results),
+            data$historical_matchups, data$historical_actual_results, data$current_teams,
+            if (final) data$current_play_in_results),
             algo = "sha256")
         stage <- if (final) "entry" else "preview"
         config$output$path <- file.path(run_root, paste0(stage, "-", substr(signature, 1, 16)))
