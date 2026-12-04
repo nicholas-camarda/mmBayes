@@ -142,9 +142,8 @@ function DeliveredScores({ scores }: { scores: NonNullable<BuilderPayload["seaso
           <tr>
             <th scope="col">Bracket</th>
             <th scope="col">Champion pick</th>
-            <th scope="col">Points</th>
+            <th scope="col">Points (vs. favorites)</th>
             <th scope="col">Correct picks</th>
-            <th scope="col">Difference from favorites</th>
           </tr>
         </thead>
         <tbody>
@@ -152,13 +151,15 @@ function DeliveredScores({ scores }: { scores: NonNullable<BuilderPayload["seaso
             <tr key={entry.id}>
               <th scope="row">Entry {entry.id}</th>
               <td>{entry.champion}</td>
-              <td>{entry.points}</td>
               <td>
-                {entry.correct} of {scores.played}
+                {entry.points}{" "}
+                <span className="bb-note">
+                  ({entry.points_vs_favorites > 0 ? "+" : ""}
+                  {entry.points_vs_favorites})
+                </span>
               </td>
               <td>
-                {entry.points_vs_favorites > 0 ? "+" : ""}
-                {entry.points_vs_favorites}
+                {entry.correct} of {scores.played}
               </td>
             </tr>
           ))}
@@ -169,7 +170,6 @@ function DeliveredScores({ scores }: { scores: NonNullable<BuilderPayload["seaso
             <td>
               {scores.favorites.correct} of {scores.played}
             </td>
-            <td>–</td>
           </tr>
         </tbody>
       </table>

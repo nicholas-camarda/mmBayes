@@ -117,12 +117,16 @@ test.describe("static frontend dashboards", () => {
   test("results open to the frozen scores and keep drafts separate", async ({ page }) => {
     const stageDir = stageApp({ results: true, seasonScores: true });
     const errors = collectBrowserErrors(page);
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`file://${path.join(stageDir, "index.html")}`);
     const delivered = page.getByRole("region", { name: "How the delivered brackets scored" });
     await expect(delivered.getByRole("row", { name: /Entry 1/ })).toContainText("24 of 32");
     await expect(delivered.getByRole("row", { name: /Entry 2/ })).toContainText("-1");
     await expect(delivered.getByRole("row", { name: /Favorites baseline/ })).toContainText("23 of 32");
     await expect(page.getByRole("region", { name: "Your draft and recorded submission scores" })).toBeVisible();
+    expect(await delivered.getByRole("table").evaluate((table) =>
+      table.getBoundingClientRect().right <= window.innerWidth,
+    )).toBe(true);
     expect(errors).toEqual([]);
   });
 
