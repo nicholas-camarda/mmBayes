@@ -121,11 +121,13 @@ run_tournament_simulation <- function(config = NULL) {
     decision_sheet <- build_decision_sheet(candidate_results, round_weights = pool_settings$round_points)
     logger::log_info("Decision sheet built with {nrow(decision_sheet)} matchup row(s)")
     logger::log_info("Predicting candidate championship tiebreakers and matchup totals")
+    championship_totals <- predict_championship_totals(data$current_teams, total_points_model, draws_budget)
     total_points_predictions <- predict_candidate_total_points(
         candidates = candidate_results,
         current_teams = data$current_teams,
         total_points_model = total_points_model,
-        draws = draws_budget
+        draws = draws_budget,
+        championship_totals = championship_totals
     )
     if (!is.null(total_points_predictions$candidate_summaries)) {
         logger::log_info("Tiebreaker summaries built for {nrow(total_points_predictions$candidate_summaries)} candidate(s)")
@@ -138,7 +140,8 @@ run_tournament_simulation <- function(config = NULL) {
         total_points_model = total_points_model,
         data = data,
         pool_settings = pool_settings,
-        draws = draws_budget
+        draws = draws_budget,
+        championship_totals = championship_totals
     )
     model_overview <- summarize_model_overview(model_results, draws = draws_budget, history_summary = data$history_summary)
     total_points_model_overview <- summarize_model_overview(total_points_model, draws = draws_budget)

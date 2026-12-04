@@ -54,18 +54,24 @@ collect_possible_pairings <- function(tree, teams_by_name, model_results, draws)
         dplyr::select(-row)
 }
 
-#' Recommended tiebreaker for every possible championship game
+#' Predict totals for every possible championship matchup once
 #'
-#' @param tree An annotated bracket tree.
-#' @param teams_by_name Named list of one-row team tibbles.
+#' @param current_teams The tournament field with one row per team.
 #' @param total_points_model A fitted total-points model bundle.
-#' @param draws Number of posterior draws.
+#' @param draws Number of posterior predictive draws.
 #'
-#' @return A tibble with `a`, `b` and `tiebreaker` (median predicted total,
-#'   rounded) for each possible final.
+#' @return A table of finalist pairs and their numeric predictive draws.
 #' @keywords internal
-collect_title_tiebreakers <- function(tree, teams_by_name, total_points_model, draws) {
-    grid <- expand.grid(a = colnames(tree$left$win_draws), b = colnames(tree$right$win_draws), stringsAsFactors = FALSE)
+predict_championship_totals <- function(current_teams, total_points_model, draws) {
+    year <- current_teams$Year[[1]]
+    teams_by_name <- split(current_teams, current_teams$Team)
+    field <- current_teams %>%
+        dplyr::arrange(match(Seed, standard_bracket_order()))
+    pairing <- final_four_pairing(year)
+    finalists <- lapply(pairing, function(regions) {
+        unlist(lapply(regions, function(region) field$Team[field$Region == region]), use.names = FALSE)
+    })
+    grid <- expand.grid(a = finalists[[1]], b = finalists[[2]], stringsAsFactors = FALSE)
     rows <- purrr::map2_dfr(grid$a, grid$b, function(a, b) {
         build_total_points_feature_row(
             team_a = teams_by_name[[a]],
@@ -75,7 +81,7 @@ collect_title_tiebreakers <- function(tree, teams_by_name, total_points_model, d
         )
     })
     totals <- withr::with_seed(20270314L, predict_total_points_rows(rows, total_points_model, draws = draws))
-    tibble::tibble(a = grid$a, b = grid$b, tiebreaker = as.integer(round(apply(totals, 2, stats::median))))
+    tibble::tibble(a = grid$a, b = grid$b, draws = asplit(totals, 2L))
 }
 
 #' Model views for the dashboard: fitted curve, calibration and seed history
@@ -156,12 +162,14 @@ builder_results_rows <- function(completed_results) {
 #' @param data The loaded tournament data bundle.
 #' @param pool_settings Settings from [resolve_pool_settings()].
 #' @param draws Number of posterior draws.
+#' @param championship_totals Shared draws from [predict_championship_totals()].
 #'
 #' @return A list serialized into the bracket payload as `builder`. Once
 #'   current-year games are played it carries `results`, one row per completed
 #'   game (`round`, `teamA`, `teamB`, `winner`), for the results view.
 #' @export
-build_bracket_builder <- function(candidates, current_teams, model_results, total_points_model, data, pool_settings, draws) {
+build_bracket_builder <- function(candidates, current_teams, model_results, total_points_model, data, pool_settings, draws,
+                                  championship_totals = predict_championship_totals(current_teams, total_points_model, draws)) {
     tree <- attr(candidates, "tree")
     if (is.null(tree)) {
         stop_with_message("Pool entries are missing their bracket tree; build them with generate_pool_entries()")
@@ -189,7 +197,9 @@ build_bracket_builder <- function(candidates, current_teams, model_results, tota
             as.data.frame(),
         advancement = as.data.frame(collect_advancement_probabilities(tree)),
         pairings = as.data.frame(collect_possible_pairings(tree, teams_by_name, model_results, draws)),
-        title_tiebreakers = as.data.frame(collect_title_tiebreakers(tree, teams_by_name, total_points_model, draws)),
+        title_tiebreakers = championship_totals %>%
+            dplyr::transmute(a, b, tiebreaker = as.integer(round(vapply(.data$draws, stats::median, numeric(1))))) %>%
+            as.data.frame(),
         play_in_winners = if (!is.null(play_in) && nrow(play_in) > 0) as.data.frame(play_in %>% dplyr::select(teamA, teamB, winner)) else NULL,
         results = builder_results_rows(data$current_completed_results),
         entries = lapply(candidates, function(candidate) list(id = as.integer(candidate$candidate_id), champion = candidate$champion, expected_score = candidate$expected_score)),

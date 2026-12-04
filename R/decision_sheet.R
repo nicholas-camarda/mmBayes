@@ -426,11 +426,13 @@ build_candidate_total_points_rows <- function(candidate, team_lookup) {
 #' @param current_teams A current-year team feature table.
 #' @param total_points_model A fitted total-points model result bundle.
 #' @param draws Number of posterior predictive draws to retain per matchup.
+#' @param championship_totals Shared draws from [predict_championship_totals()].
 #'
 #' @return A list containing candidate summaries, championship distributions,
 #'   and full matchup-level total summaries.
 #' @export
-predict_candidate_total_points <- function(candidates, current_teams, total_points_model, draws = 1000) {
+predict_candidate_total_points <- function(candidates, current_teams, total_points_model, draws = 1000,
+                                           championship_totals = predict_championship_totals(current_teams, total_points_model, draws)) {
     if (length(candidates) == 0 || is.null(total_points_model)) {
         return(list(
             candidate_summaries = tibble::tibble(),
@@ -445,12 +447,25 @@ predict_candidate_total_points <- function(candidates, current_teams, total_poin
 
     candidate_rows <- purrr::map(candidates, build_candidate_total_points_rows, team_lookup = team_lookup)
 
-    matchup_summaries <- purrr::map_dfr(candidate_rows, function(candidate_rows_tbl) {
-        if (nrow(candidate_rows_tbl) == 0) {
-            return(tibble::tibble())
+    candidate_draws <- lapply(candidate_rows, function(rows) {
+        title <- which(rows$round == "Championship")
+        if (length(title) != 1L) {
+            stop_with_message("Each bracket entry must have one championship matchup")
         }
+        a <- rows$teamA[[title]]
+        b <- rows$teamB[[title]]
+        pair <- which((championship_totals$a == a & championship_totals$b == b) |
+            (championship_totals$a == b & championship_totals$b == a))
+        if (length(pair) != 1L) {
+            stop_with_message(sprintf("Missing shared championship prediction for %s vs %s", a, b))
+        }
+        totals <- matrix(NA_real_, nrow = length(championship_totals$draws[[pair]]), ncol = nrow(rows))
+        totals[, -title] <- predict_total_points_rows(rows[-title, ], total_points_model, draws = draws)
+        totals[, title] <- championship_totals$draws[[pair]]
+        totals
+    })
 
-        draw_matrix <- predict_total_points_rows(candidate_rows_tbl, total_points_model, draws = draws)
+    matchup_summaries <- purrr::map2_dfr(candidate_rows, candidate_draws, function(candidate_rows_tbl, draw_matrix) {
         draw_summaries <- purrr::map_dfr(seq_len(ncol(draw_matrix)), function(index) {
             summarize_total_points_draws(draw_matrix[, index])
         })
@@ -501,18 +516,10 @@ predict_candidate_total_points <- function(candidates, current_teams, total_poin
             predicted_total_95_upper
         )
 
-    championship_distribution <- purrr::map_dfr(candidate_rows, function(candidate_rows_tbl) {
-        if (nrow(candidate_rows_tbl) == 0) {
-            return(tibble::tibble())
-        }
-
-        championship_index <- which(as.character(candidate_rows_tbl$round) == "Championship")
-        if (length(championship_index) != 1L) {
-            return(tibble::tibble())
-        }
-
+    championship_distribution <- purrr::map2_dfr(candidate_rows, candidate_draws, function(candidate_rows_tbl, draw_matrix) {
+        championship_index <- which(candidate_rows_tbl$round == "Championship")
         championship_row <- candidate_rows_tbl[championship_index, , drop = FALSE]
-        championship_draws <- predict_total_points_rows(championship_row, total_points_model, draws = draws)[, 1]
+        championship_draws <- draw_matrix[, championship_index]
         championship_draws <- pmax(0, round(championship_draws))
         distribution <- as.data.frame(table(championship_draws), stringsAsFactors = FALSE)
         names(distribution) <- c("total_points", "n")
