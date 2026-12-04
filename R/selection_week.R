@@ -132,10 +132,10 @@ prepare_selection_history <- function(config, year, state) {
 #' @param config Project configuration.
 #' @param publish_root Project Vault root.
 #' @param deadline Published entry lock time, if known.
-#' @param now Current instant.
+#' @param clock Function providing the current instant.
 #' @return The finished or pending checkpoint.
 #' @keywords internal
-finish_selection_release <- function(state, config, publish_root, deadline, now) {
+finish_selection_release <- function(state, config, publish_root, deadline, clock) {
     release <- state$release
     root <- project_publish_release_root(release$date, publish_root)
     deliverables <- file.path(root, "deliverables")
@@ -145,7 +145,7 @@ finish_selection_release <- function(state, config, publish_root, deadline, now)
         if (identical(state$phase, "ready")) {
             stop_with_message("The recorded bracket release is missing from the Project Vault")
         }
-        if (is.null(deadline) || now >= deadline) {
+        if (is.null(deadline) || clock() >= deadline) {
             return(state)
         }
         receipt <- jsonlite::read_json(file.path(release$output, "release_run.json"), simplifyVector = TRUE)
@@ -154,7 +154,12 @@ finish_selection_release <- function(state, config, publish_root, deadline, now)
             stop_with_message("The entry-ready release receipt changed before publishing")
         }
         config$output$path <- release$output
-        publish_release_bundle(config, as.Date(release$date), publish_root)
+        publish_release_bundle(config, as.Date(release$date), publish_root, before_publish = function() {
+            if (clock() >= deadline) {
+                stop(errorCondition("ESPN locked entries before the staged release could be delivered",
+                    class = "selection_entry_locked"))
+            }
+        })
     }
     manifest <- readLines(file.path(root, "release_manifest.txt"), warn = FALSE)
     if (!sprintf("run_id: %s", release$run_id) %in% manifest ||
@@ -202,7 +207,7 @@ run_selection_week <- function(year, config, project_root, publish_root = defaul
     }
     advance <- function(state) {
         if (identical(state$phase, "ready")) {
-            return(finish_selection_release(state, config, publish_root, NULL, clock()))
+            return(finish_selection_release(state, config, publish_root, NULL, clock))
         }
         if (today > selection_day + 5L) {
             return(save_status(state, "missed_deadline", "Selection Week ended without a verified release"))
@@ -223,7 +228,7 @@ run_selection_week <- function(year, config, project_root, publish_root = defaul
         }
         if (!is.null(state$release) &&
             dir.exists(project_publish_release_root(state$release$date, publish_root))) {
-            state <- finish_selection_release(state, config, publish_root, deadline, clock())
+            state <- finish_selection_release(state, config, publish_root, deadline, clock)
             return(save_status(state, "ready", "Verified entry-ready bracket is in the Project Vault"))
         }
         if (!is.null(deadline) && clock() >= deadline) {
@@ -298,7 +303,7 @@ run_selection_week <- function(year, config, project_root, publish_root = defaul
             state <- save_status(state, "staged", "Built and checked the final brackets. Confirming the live ESPN deadline.")
         }
         deadline <- read_espn_bracket_deadline(year)
-        state <- finish_selection_release(state, config, publish_root, deadline, clock())
+        state <- finish_selection_release(state, config, publish_root, deadline, clock)
         if (identical(state$phase, "ready")) {
             return(save_status(state, "ready", "Verified entry-ready bracket is in the Project Vault"))
         }
@@ -313,7 +318,8 @@ run_selection_week <- function(year, config, project_root, publish_root = defaul
         },
         error = function(problem) {
             current <- if (file.exists(checkpoint)) jsonlite::read_json(checkpoint) else state
-            save_status(current, "needs_attention", conditionMessage(problem))
+            phase <- if (inherits(problem, "selection_entry_locked")) "missed_deadline" else "needs_attention"
+            save_status(current, phase, conditionMessage(problem))
         }
     )
 }

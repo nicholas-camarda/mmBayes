@@ -127,3 +127,29 @@ test_that("Selection Week previews, retries, and delivers one verified release",
     expect_false(dir.exists(file.path(publish, "releases")))
     expect_equal(counts["release"], c(release = 3))
 })
+
+test_that("an entry lock during Vault staging leaves the destination untouched", {
+    root <- withr::local_tempdir()
+    output <- file.path(root, "output")
+    paths <- release_deliverable_manifest(entries = 2L)
+    for (path in file.path(output, paths)) {
+        dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
+        writeLines("bracket fixture", path)
+    }
+    record_completed_release(output, "tournament_sim", 2L, "fixture", strrep("1", 40), TRUE)
+    state <- list(phase = "staged", release = list(
+        date = "2027-03-18", output = output, run_id = "fixture", paths = as.list(paths),
+        hashes = as.list(release_checksums(output, paths))
+    ))
+    deadline <- as.POSIXct("2027-03-18 12:00:00", tz = "America/New_York")
+    checks <- 0L
+    clock <- function() {
+        checks <<- checks + 1L
+        deadline + c(-10, 1)[checks]
+    }
+    vault <- file.path(root, "vault")
+    expect_error(finish_selection_release(state, list(output = list(path = output)), vault, deadline, clock),
+        class = "selection_entry_locked")
+    expect_false(dir.exists(project_publish_release_root("2027-03-18", vault)))
+    expect_length(list.files(file.path(vault, "releases"), all.files = TRUE, no.. = TRUE), 0L)
+})
