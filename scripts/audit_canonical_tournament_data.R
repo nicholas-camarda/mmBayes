@@ -20,7 +20,7 @@ setwd(project_root)
 
 pkgload::load_all(project_root, export_all = TRUE, helpers = FALSE, quiet = TRUE)
 
-config <- load_project_config("config.yml")
+config <- load_project_config()
 team_features <- read_table_file(config$data$team_features_path)
 game_results <- read_table_file(config$data$game_results_path)
 report <- evaluate_canonical_tournament_audit(team_features, game_results)

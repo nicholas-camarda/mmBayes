@@ -228,14 +228,21 @@ merge_config_lists <- function(base, override) {
 
 #' Load the project configuration
 #'
-#' @param path Path to a YAML configuration file.
+#' @param path Path to a YAML configuration file. Defaults to the path in
+#'   `MMBAYES_CONFIG`, or `config.yml` when unset.
+#' @param project_root Root where the default configuration lives.
 #'
 #' @return A configuration list combining defaults with any file-based overrides.
 #' @export
-load_project_config <- function(path = "config.yml") {
+load_project_config <- function(path = NULL, project_root = ".") {
     config <- default_project_config()
+    configured_path <- path %||% Sys.getenv("MMBAYES_CONFIG", unset = "")
+    path <- if (nzchar(configured_path)) path.expand(configured_path) else file.path(project_root, "config.yml")
 
     if (!file.exists(path)) {
+        if (nzchar(configured_path)) {
+            stop_with_message(sprintf("Configuration file not found: %s", path))
+        }
         return(config)
     }
 

@@ -57,7 +57,7 @@ load_dotenv_file(".env", override = FALSE)
 args <- commandArgs(trailingOnly = TRUE)
 release_date <- parse_date_arg(args) %||% Sys.Date()
 publish_root <- parse_publish_root_arg(args) %||% default_publish_root()
-config <- load_project_config("config.yml")
+config <- load_project_config()
 
 result <- publish_release_bundle(
     config = config,

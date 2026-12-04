@@ -21,7 +21,7 @@ pkgload::load_all(project_root, export_all = TRUE, helpers = FALSE, quiet = TRUE
 
 load_dotenv_file(".env", override = FALSE)
 
-config <- load_project_config("config.yml")
+config <- load_project_config()
 source_clean <- release_source_is_clean(project_root)
 dashboard_build_metadata <- build_dashboard_build_metadata(project_root, repo_snapshot_synced = TRUE)
 results <- run_tournament_simulation(config)
