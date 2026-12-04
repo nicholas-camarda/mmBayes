@@ -6,7 +6,7 @@ import { DecisionPanel } from "../components/builder/DecisionPanel";
 import { ModelViews } from "../components/builder/ModelViews";
 import { ResultsView } from "../components/builder/ResultsView";
 import { hasResults } from "../lib/results";
-import { useEntries } from "../components/builder/useEntries";
+import { startingBracket, useEntries } from "../components/builder/useEntries";
 import { signed } from "../components/builder/format";
 import "../styles/builder.css";
 
@@ -29,17 +29,26 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
   } = useEntries(builder, model);
   const [selected, setSelected] = useState<string | null>(null);
   const showResults = useMemo(() => hasResults(builder), [builder]);
-  const [view, setView] = useState<"bracket" | "model" | "results">("bracket");
+  const [view, setView] = useState<"bracket" | "model" | "results">(
+    builder.season_scores && showResults ? "results" : "bracket",
+  );
   const [panelOpen, setPanelOpen] = useState(false);
 
   const startPicks = useMemo(
-    () => solve(model, { [model.root.id]: active.startChampion })!.picks,
-    [model, active.startChampion],
+    () => startingBracket(builder, model, active.id, active.startChampion).picks,
+    [builder, model, active.id, active.startChampion],
   );
   const [finalA, finalB] = matchup(model.root, active.solution.picks);
-  const tiebreaker = builder.title_tiebreakers.find(
-    (t) => (t.a === finalA && t.b === finalB) || (t.a === finalB && t.b === finalA),
-  )?.tiebreaker;
+  const recommended = builder.entries.find((record) => record.id === active.id);
+  const frozen =
+    !active.ownPicks && active.solution.champion === recommended?.champion
+      ? builder.frozen_entries?.entries.find((record) => record.id === active.id)
+      : undefined;
+  const tiebreaker =
+    frozen?.tiebreaker ??
+    builder.title_tiebreakers.find(
+      (t) => (t.a === finalA && t.b === finalB) || (t.a === finalB && t.b === finalA),
+    )?.tiebreaker;
 
   // Escape closes the phone drawer and returns focus to the game it was opened from.
   useEffect(() => {

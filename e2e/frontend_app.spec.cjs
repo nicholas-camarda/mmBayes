@@ -34,14 +34,27 @@ function withFirstRoundResults(bracketJson) {
   return JSON.stringify(payload);
 }
 
-function stageApp({ results = false } = {}) {
+function stageApp({ results = false, seasonScores = false } = {}) {
   const stageDir = fs.mkdtempSync(path.join(os.tmpdir(), "mmbayes-frontend-e2e-"));
   fs.cpSync(distDir, stageDir, { recursive: true });
   const fixture = fs.readFileSync(
     path.join(repoRoot, "tests", "fixtures", "dashboard_payload_bracket.json"),
     "utf8",
   );
-  const bracket = results ? withFirstRoundResults(fixture) : fixture;
+  let bracket = results ? withFirstRoundResults(fixture) : fixture;
+  if (seasonScores) {
+    const payload = JSON.parse(bracket);
+    const [first, second] = payload.builder.entries;
+    payload.builder.season_scores = {
+      run_id: "frozen_fixture", played: 32, complete: false,
+      entries: [
+        { id: first.id, champion: first.champion, points: 24, correct: 24, tiebreaker: 146, points_vs_favorites: 1 },
+        { id: second.id, champion: second.champion, points: 22, correct: 22, tiebreaker: 151, points_vs_favorites: -1 },
+      ],
+      favorites: { champion: first.champion, points: 23, correct: 23 },
+    };
+    bracket = JSON.stringify(payload);
+  }
   const technical = fs.readFileSync(
     path.join(repoRoot, "tests", "fixtures", "dashboard_payload_technical.json"),
     "utf8",
@@ -98,6 +111,18 @@ test.describe("static frontend dashboards", () => {
     await expect(page.getByRole("region", { name: "Backtest by tournament" }).locator("tbody tr")).toHaveCount(3);
     await page.getByRole("link", { name: "Bracket" }).click();
     await expect(page.locator(".bb-region .bb-game")).toHaveCount(60);
+    expect(errors).toEqual([]);
+  });
+
+  test("results open to the frozen scores and keep drafts separate", async ({ page }) => {
+    const stageDir = stageApp({ results: true, seasonScores: true });
+    const errors = collectBrowserErrors(page);
+    await page.goto(`file://${path.join(stageDir, "index.html")}`);
+    const delivered = page.getByRole("region", { name: "How the delivered brackets scored" });
+    await expect(delivered.getByRole("row", { name: /Entry 1/ })).toContainText("24 of 32");
+    await expect(delivered.getByRole("row", { name: /Entry 2/ })).toContainText("-1");
+    await expect(delivered.getByRole("row", { name: /Favorites baseline/ })).toContainText("23 of 32");
+    await expect(page.getByRole("region", { name: "Your draft and recorded submission scores" })).toBeVisible();
     expect(errors).toEqual([]);
   });
 

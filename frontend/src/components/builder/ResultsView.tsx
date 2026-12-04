@@ -54,8 +54,13 @@ export function ResultsView({ builder, model, entries, activeId }: Props) {
 
   return (
     <div className="bb-views">
+      {builder.season_scores && <DeliveredScores scores={builder.season_scores} />}
       <section className="bb-card bb-wide" aria-labelledby="results-scores">
-        <h2 id="results-scores">How the entries scored</h2>
+        <h2 id="results-scores">
+          {builder.season_scores
+            ? "Your draft and recorded submission scores"
+            : "How the entries scored"}
+        </h2>
         <p className="bb-note">
           {complete
             ? `All ${MAIN_BRACKET_GAMES} main-bracket games are played.`
@@ -121,6 +126,59 @@ export function ResultsView({ builder, model, entries, activeId }: Props) {
         />
       </section>
     </div>
+  );
+}
+
+function DeliveredScores({ scores }: { scores: NonNullable<BuilderPayload["season_scores"]> }) {
+  return (
+    <section className="bb-card bb-wide" aria-labelledby="delivered-scores">
+      <h2 id="delivered-scores">How the delivered brackets scored</h2>
+      <p className="bb-note">
+        {scores.played} of {MAIN_BRACKET_GAMES} games complete. The favorites bracket picks the
+        model favorite in each matchup and was saved with the entries.
+      </p>
+      <table className="bb-results">
+        <thead>
+          <tr>
+            <th scope="col">Bracket</th>
+            <th scope="col">Champion pick</th>
+            <th scope="col">Points</th>
+            <th scope="col">Correct picks</th>
+            <th scope="col">Difference from favorites</th>
+          </tr>
+        </thead>
+        <tbody>
+          {scores.entries.map((entry) => (
+            <tr key={entry.id}>
+              <th scope="row">Entry {entry.id}</th>
+              <td>{entry.champion}</td>
+              <td>{entry.points}</td>
+              <td>
+                {entry.correct} of {scores.played}
+              </td>
+              <td>
+                {entry.points_vs_favorites > 0 ? "+" : ""}
+                {entry.points_vs_favorites}
+              </td>
+            </tr>
+          ))}
+          <tr>
+            <th scope="row">Favorites baseline</th>
+            <td>{scores.favorites.champion}</td>
+            <td>{scores.favorites.points}</td>
+            <td>
+              {scores.favorites.correct} of {scores.played}
+            </td>
+            <td>–</td>
+          </tr>
+        </tbody>
+      </table>
+      {scores.complete && (
+        <p>
+          <a href="../season_results.md">Download final results report</a>
+        </p>
+      )}
+    </section>
   );
 }
 

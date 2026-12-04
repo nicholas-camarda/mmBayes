@@ -2,8 +2,8 @@
 
 args <- commandArgs(trailingOnly = TRUE)
 year_arg <- grep("^--year=[0-9]{4}$", args, value = TRUE)
-if (length(year_arg) != 1L || length(setdiff(args, c(year_arg, "--dry-run"))) > 0L) {
-    stop("Usage: Rscript scripts/install_selection_week.R --year=2027 [--dry-run]", call. = FALSE)
+if (length(year_arg) != 1L || length(setdiff(args, c(year_arg, "--dry-run", "--results"))) > 0L) {
+    stop("Usage: Rscript scripts/install_selection_week.R --year=2027 [--dry-run] [--results]", call. = FALSE)
 }
 
 script <- sub("^--file=", "", grep("^--file=", commandArgs(trailingOnly = FALSE), value = TRUE))
@@ -16,7 +16,8 @@ config_file <- Sys.getenv("MMBAYES_CONFIG")
 if (nzchar(config_file)) config_file <- normalizePath(path.expand(config_file))
 config <- normalize_project_paths(load_project_config())
 log_dir <- file.path(config$runtime$root, "selection-week", year)
-plist <- selection_week_launch_agent(year, project_root, log_dir, config_file)
+job <- if ("--results" %in% args) "season-results" else "selection-week"
+plist <- selection_week_launch_agent(year, project_root, log_dir, config_file, job)
 
 if ("--dry-run" %in% args) {
     writeLines(plist)
@@ -29,14 +30,14 @@ if (Sys.which("launchctl") == "" || Sys.which("plutil") == "") {
     stop("The macOS scheduler commands are unavailable.", call. = FALSE)
 }
 
-label <- sprintf("org.mmbayes.selection-week.%s", year)
+label <- sprintf("org.mmbayes.%s.%s", job, year)
 destination <- path.expand(file.path("~/Library/LaunchAgents", paste0(label, ".plist")))
 domain <- paste0("gui/", system2("/usr/bin/id", "-u", stdout = TRUE))
 dir.create(log_dir, recursive = TRUE, showWarnings = FALSE)
 dir.create(dirname(destination), recursive = TRUE, showWarnings = FALSE)
 
 if (file.exists(destination) && !identical(readLines(destination, warn = FALSE), plist)) {
-    stop("A different Selection Week job is already present. Inspect its plist before replacing it.", call. = FALSE)
+    stop("A different schedule is already present. Inspect its plist before replacing it.", call. = FALSE)
 }
 if (!file.exists(destination)) {
     staged <- tempfile(".mmbayes-launch-agent-", dirname(destination), fileext = ".plist")

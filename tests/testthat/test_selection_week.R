@@ -66,8 +66,9 @@ test_that("Selection Week previews, retries, and delivers one verified release",
             results$current_play_in_results <- tibble::tibble(game_index = seq_len(open))
             results
         },
-        build_tournament_release = function(config, project_root) {
+        build_tournament_release = function(config, project_root, entry_deadline) {
             counts["release"] <<- counts["release"] + 1L
+            expect_identical(entry_deadline, if (open == 12L) deadline)
             for (file in release_deliverable_manifest(entries = 2L)) {
                 path <- file.path(config$output$path, file)
                 dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)

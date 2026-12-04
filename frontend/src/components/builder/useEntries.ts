@@ -28,6 +28,26 @@ export interface EntryView extends Entry {
 
 const storageKey = (year: number) => `mmbayes-entries-${year}`;
 
+export function startingBracket(
+  builder: BuilderPayload,
+  model: BracketModel,
+  id: number,
+  champion: string,
+) {
+  const start = solve(model, { [model.root.id]: champion })!;
+  const recommended = builder.entries.find(
+    (record) => record.id === id && record.champion === champion,
+  );
+  const frozen = builder.frozen_entries?.entries.find((record) => record.id === id);
+  if (!recommended || !frozen) return start;
+
+  const picks = { ...start.picks };
+  for (const pick of frozen.picks) {
+    picks[`${pick.region}|${pick.round}|${pick.matchup_number}`] = pick.winner;
+  }
+  return { ...start, picks, score: recommended.expected_score };
+}
+
 function startingEntries(builder: BuilderPayload, model: BracketModel): Entry[] {
   return builder.entries.map((entry) => ({
     id: entry.id,
@@ -99,14 +119,14 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
   const views: EntryView[] = useMemo(
     () =>
       entries.map((entry) => {
-        const solution = solve(model, entry.locks)!;
-        const start = solve(model, { [model.root.id]: entry.startChampion })!;
+        const start = startingBracket(builder, model, entry.id, entry.startChampion);
         const ownPicks = Object.keys(entry.locks).filter(
           (id) => entry.locks[id] !== start.picks[id],
         ).length;
+        const solution = ownPicks ? solve(model, entry.locks)! : start;
         return { ...entry, solution, ownPicks };
       }),
-    [entries, model],
+    [builder, entries, model],
   );
   const active = views.find((entry) => entry.id === activeId) ?? views[0];
 
