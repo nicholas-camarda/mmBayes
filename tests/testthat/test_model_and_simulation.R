@@ -176,6 +176,27 @@ test_that("simulate_full_bracket returns region and final four structure", {
     expect_true(all(c("semifinalists", "semifinals", "championship", "champion") %in% names(simulation$final_four)))
 })
 
+test_that("deterministic matchup summaries reuse the pool posterior subsample", {
+    teams <- make_fixture_team_features(current_year = 2025L, history_years = integer())
+    testthat::local_mocked_bindings(predict_matchup_rows = function(rows, model_results, draws) {
+        matrix(stats::runif(draws * nrow(rows)), nrow = draws)
+    })
+    team_a <- teams[1L, , drop = FALSE]
+    team_b <- teams[2L, , drop = FALSE]
+    matchup <- function(deterministic) {
+        simulate_matchup(team_a, team_b, "Round of 64", 1L, list(), draws = 8L,
+            deterministic = deterministic, log_matchup = FALSE)
+    }
+    first <- withr::with_seed(1L, matchup(TRUE))
+    second <- withr::with_seed(2L, matchup(TRUE))
+    expected <- pairwise_win_draws(team_a$Team, team_b$Team, "Round of 64",
+        stats::setNames(list(team_a, team_b), c(team_a$Team, team_b$Team)), list(), draws = 8L)
+
+    expect_identical(first, second)
+    expect_equal(first$win_prob_A, mean(expected))
+    expect_false(identical(withr::with_seed(1L, matchup(FALSE)), withr::with_seed(2L, matchup(FALSE))))
+})
+
 test_that("stochastic bracket simulation can use one coherent posterior draw index", {
     team_data <- make_fixture_team_features(current_year = 2025, history_years = 2024)
     current_teams <- team_data %>%

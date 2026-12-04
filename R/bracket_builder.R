@@ -80,7 +80,7 @@ predict_championship_totals <- function(current_teams, total_points_model, draws
             metadata = list(Year = teams_by_name[[a]]$Year[[1]], region = "National", game_index = 1L, teamA = a, teamB = b)
         )
     })
-    totals <- withr::with_seed(20270314L, predict_total_points_rows(rows, total_points_model, draws = draws))
+    totals <- withr::with_seed(bracket_posterior_seed, predict_total_points_rows(rows, total_points_model, draws = draws))
     tibble::tibble(a = grid$a, b = grid$b, draws = asplit(totals, 2L))
 }
 
@@ -106,7 +106,7 @@ build_model_views <- function(model_results, current_teams, historical_matchups,
         curve_rows[[column]] <- 0
     }
     curve_rows$barthag_logit_diff <- gaps
-    curve_draws <- withr::with_seed(20270314L, predict_matchup_rows(curve_rows, model_results, draws = draws))
+    curve_draws <- withr::with_seed(bracket_posterior_seed, predict_matchup_rows(curve_rows, model_results, draws = draws))
     curve <- tibble::tibble(
         gap = gaps,
         p = colMeans(curve_draws),

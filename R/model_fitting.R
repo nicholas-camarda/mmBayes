@@ -1461,15 +1461,12 @@ run_rolling_backtest <- function(historical_teams,
         metrics <- compute_binary_metrics(predicted_prob, holdout_rows$actual_outcome) %>%
             dplyr::mutate(year = holdout_year)
 
-        simulated_bracket <- withr::with_seed(
-            random_seed,
-            simulate_full_bracket(
-                all_teams = holdout_teams,
-                model_results = model_results,
-                draws = draws,
-                log_matchups = FALSE,
-                log_stage_progress = FALSE
-            )
+        simulated_bracket <- simulate_full_bracket(
+            all_teams = holdout_teams,
+            model_results = model_results,
+            draws = draws,
+            log_matchups = FALSE,
+            log_stage_progress = FALSE
         )
         predicted_matchups <- flatten_matchup_results(simulated_bracket)
         predicted_matchups <- predicted_matchups %>%

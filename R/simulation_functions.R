@@ -2,6 +2,9 @@ library(dplyr)
 library(logger)
 library(tibble)
 
+# Keep the posterior subsample consistent across deterministic bracket views.
+bracket_posterior_seed <- 20270314L
+
 #' Build a single prediction row for a matchup
 #'
 #' @param teamA A one-row team feature data frame for team A.
@@ -48,11 +51,16 @@ predict_matchup_probabilities <- function(teamA, teamB, round_name, model_result
 #' @param round_name The round label for the matchup.
 #' @param model_results A fitted matchup-model result bundle.
 #' @param draws Number of posterior draws to use.
+#' @param deterministic Use the same posterior subsample as the bracket optimizer.
 #'
 #' @return A list containing posterior summary statistics and draws.
 #' @export
-calculate_win_probabilities <- function(teamA, teamB, round_name, model_results, draws = 1000) {
-    model_draw_probs <- predict_matchup_probabilities(teamA, teamB, round_name, model_results, draws)
+calculate_win_probabilities <- function(teamA, teamB, round_name, model_results, draws = 1000, deterministic = FALSE) {
+    model_draw_probs <- if (isTRUE(deterministic)) {
+        withr::with_seed(bracket_posterior_seed, predict_matchup_probabilities(teamA, teamB, round_name, model_results, draws))
+    } else {
+        predict_matchup_probabilities(teamA, teamB, round_name, model_results, draws)
+    }
     model_mean <- mean(model_draw_probs)
 
     list(
@@ -155,7 +163,8 @@ simulate_matchup <- function(teamA, teamB, round_name, matchup_number, model_res
         logger::log_debug("Evaluating matchup: {teamA$Team[1]} vs {teamB$Team[1]} ({round_name})")
     }
 
-    win_probs <- calculate_win_probabilities(teamA, teamB, round_name, model_results, draws)
+    win_probs <- calculate_win_probabilities(teamA, teamB, round_name, model_results, draws,
+        deterministic = deterministic)
     matchup_stats <- generate_matchup_stats(teamA, teamB, win_probs)
     decision_prob_A <- if (isTRUE(deterministic) || is.null(posterior_draw_index)) {
         win_probs$mean
@@ -300,7 +309,8 @@ resolve_play_in_games <- function(region_teams, model_results, draws, actual_pla
                 duplicate_rows[2, , drop = FALSE],
                 "First Four",
                 model_results,
-                draws
+                draws,
+                deterministic = deterministic
             )
             matchup_stats <- generate_matchup_stats(
                 duplicate_rows[1, , drop = FALSE],
