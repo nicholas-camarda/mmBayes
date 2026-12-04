@@ -167,6 +167,9 @@ finish_selection_release <- function(state, config, publish_root, deadline, cloc
         stop_with_message("The dated Project Vault release does not match the staged bracket")
     }
     state$phase <- "ready"
+    if (is.null(state$release$verified_at)) {
+        state$release$verified_at <- format(clock(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
+    }
     state$bracket <- file.path(deliverables, "app", "index.html")
     state
 }
@@ -282,7 +285,7 @@ run_selection_week <- function(year, config, project_root, publish_root = defaul
         }
 
         if (!final || !identical(state$release$signature, signature)) {
-            results <- build_tournament_release(config, project_root)
+            results <- build_tournament_release(config, project_root, entry_deadline = if (final) deadline)
             entries <- results$candidates
             picks <- vapply(entries, function(entry) sum(entry$matchups$round != "First Four"), integer(1))
             tiebreakers <- results$total_points_predictions$candidate_summaries$recommended_tiebreaker_points
@@ -330,12 +333,22 @@ run_selection_week <- function(year, config, project_root, publish_root = defaul
 #' @param project_root Absolute path to the checkout.
 #' @param log_dir Directory for launch agent logs.
 #' @param config_file Optional absolute configuration path.
+#' @param job Scheduled Selection Week or season results runner.
 #' @return XML lines for the launch agent.
 #' @keywords internal
-selection_week_launch_agent <- function(year, project_root, log_dir, config_file = "") {
+selection_week_launch_agent <- function(year, project_root, log_dir, config_file = "",
+                                       job = c("selection-week", "season-results")) {
+    job <- match.arg(job)
     selection_day <- ratings_cutoff_date(year)
-    dates <- rep(seq(selection_day - 7L, selection_day + 5L, by = "day"), each = 6L)
-    minute <- rep(seq(0L, 50L, by = 10L), length.out = length(dates))
+    selection <- job == "selection-week"
+    window <- if (selection) {
+        seq(selection_day - 7L, selection_day + 5L, by = "day")
+    } else {
+        seq(selection_day + 4L, as.Date(sprintf("%s-04-15", year)), by = "day")
+    }
+    minutes <- if (selection) seq(0L, 50L, by = 10L) else c(0L, 30L)
+    dates <- rep(window, each = length(minutes))
+    minute <- rep(minutes, length.out = length(dates))
     xml_text <- function(text) {
         text <- gsub("&", "&amp;", text, fixed = TRUE)
         text <- gsub("<", "&lt;", text, fixed = TRUE)
@@ -350,14 +363,15 @@ selection_week_launch_agent <- function(year, project_root, log_dir, config_file
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
         '<plist version="1.0"><dict>',
-        "<key>Label</key>", strings(sprintf("org.mmbayes.selection-week.%s", year)),
+        "<key>Label</key>", strings(sprintf("org.mmbayes.%s.%s", job, year)),
         "<key>ProgramArguments</key><array>",
-        strings(c(file.path(R.home("bin"), "Rscript"), file.path(project_root, "scripts", "run_selection_week.R"),
-            sprintf("--year=%s", year), "--notify")),
+        strings(c(file.path(R.home("bin"), "Rscript"),
+            file.path(project_root, "scripts", sprintf("run_%s.R", gsub("-", "_", job))),
+            sprintf("--year=%s", year), if (selection) "--notify")),
         "</array>",
         "<key>WorkingDirectory</key>", strings(project_root),
-        "<key>StandardOutPath</key>", strings(file.path(log_dir, "launchd-output.log")),
-        "<key>StandardErrorPath</key>", strings(file.path(log_dir, "launchd-error.log")),
+        "<key>StandardOutPath</key>", strings(file.path(log_dir, if (selection) "launchd-output.log" else "results-output.log")),
+        "<key>StandardErrorPath</key>", strings(file.path(log_dir, if (selection) "launchd-error.log" else "results-error.log")),
         environment,
         "<key>StartCalendarInterval</key><array>",
         sprintf("<dict><key>Month</key><integer>%d</integer><key>Day</key><integer>%d</integer><key>Minute</key><integer>%d</integer></dict>",

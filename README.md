@@ -69,16 +69,20 @@ On macOS, install the seasonal schedule from the main checkout after building th
 
 ```sh
 Rscript scripts/install_selection_week.R --year=2027
+Rscript scripts/install_selection_week.R --year=2027 --results
 ```
 
 The job runs every ten minutes during Selection Week while the Mac is running with the user logged in. It prepares the historical fits, forecasts the published 76-team field, then waits for the twelve Opening Round results and a verified ESPN entry deadline. It sends a local notification when the final bracket is ready or the deadline is at risk.
 
 The status is saved at `runtime/selection-week/2027/status.json`. The ready message points to the verified bracket in the Project Vault release, with two 63-pick entries and their championship tiebreakers. Copy your picks into ESPN by hand. The preview is available while the Opening Round is unresolved.
 
+The results job refreshes completed games every 30 minutes through the tournament. The `results-status.json` file beside the Selection Week status links to the updated results view and, once all 63 scoring games are complete, the final report. Both are in the dated Vault release's `results/` folder. The original deliverables keep the picks and scoring rules used before the entry deadline.
+
 To run the same scheduled command on demand or from a different host scheduler, use:
 
 ```sh
 Rscript scripts/run_selection_week.R --year=2027
+Rscript scripts/run_season_results.R --year=2027
 ```
 
 For a manual data check, `Rscript scripts/update_data.R` reads the official NCAA field, downloads ESPN box scores, and rebuilds ratings through Selection Sunday. The forecast reads the semifinal pairings directly from the NCAA release. For optional public publication, run `Rscript scripts/publish_github_pages.R` after reviewing the results and commit the updated `output/app/` snapshot.

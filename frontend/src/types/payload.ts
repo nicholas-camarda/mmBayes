@@ -69,6 +69,19 @@ export interface BuilderTeam {
   three_pct_allowed: number;
 }
 
+export interface FrozenPick {
+  region: string;
+  round: string;
+  matchup_number: number;
+  winner: string;
+}
+
+interface BracketScore {
+  champion: string;
+  points: number;
+  correct: number;
+}
+
 export interface BuilderPayload {
   year: number;
   round_points: Record<string, number>;
@@ -90,6 +103,18 @@ export interface BuilderPayload {
   play_in_winners?: { teamA: string; teamB: string; winner: string }[];
   /** Completed games of this tournament, present once games are played. */
   results?: { round: string; teamA: string; teamB: string; winner: string }[] | null;
+  frozen_entries?: {
+    entry_deadline: string;
+    entries: { id: number; tiebreaker: number; picks: FrozenPick[] }[];
+    favorites: FrozenPick[];
+  };
+  season_scores?: {
+    run_id: string;
+    played: number;
+    complete: boolean;
+    favorites: BracketScore;
+    entries: (BracketScore & { id: number; tiebreaker: number; points_vs_favorites: number })[];
+  };
   entries: { id: number; champion: string; expected_score: number }[];
   model_views: {
     curve: { gap: number; p: number; lo: number; hi: number }[];

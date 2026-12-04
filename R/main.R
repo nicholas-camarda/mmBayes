@@ -125,12 +125,16 @@ run_tournament_simulation <- function(config = NULL) {
 #'
 #' @param config Normalized project configuration with the final runtime paths.
 #' @param project_root Checkout containing the built frontend and source commit.
+#' @param entry_deadline ESPN entry lock time for the final Selection Week release.
 #' @return The completed simulation results.
 #' @keywords internal
-build_tournament_release <- function(config, project_root) {
+build_tournament_release <- function(config, project_root, entry_deadline = NULL) {
     source_clean <- release_source_is_clean(project_root)
     dashboard_build_metadata <- build_dashboard_build_metadata(project_root)
     results <- run_tournament_simulation(config)
+    if (!is.null(entry_deadline)) {
+        attr(results$candidates, "builder")$frozen_entries <- freeze_entry_picks(results, entry_deadline)
+    }
     runtime_dashboard_dir <- config$output$path
     regenerate_dashboard_outputs_from_results(
         results = results,
