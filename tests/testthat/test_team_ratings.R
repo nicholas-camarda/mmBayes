@@ -280,6 +280,17 @@ test_that("a preseason prior pulls ratings toward it, less as its weight falls",
 })
 
 
+test_that("Torvik validation requires an independent archived workbook", {
+    clean <- tibble::tibble(Year = 2025L, Team = "Synthetic A", Barthag = 0.8)
+    file <- tempfile(fileext = ".xlsx")
+    writexl::write_xlsx(clean, file)
+    expect_identical(read_torvik_reference(file, "Barthag")$Year, "2025")
+    writexl::write_xlsx(dplyr::mutate(clean, ratings_cutoff = "2025-03-16"), file)
+    expect_error(read_torvik_reference(file, "Barthag"), "archived May 1 workbook")
+    writexl::write_xlsx(dplyr::bind_rows(clean, clean), file)
+    expect_error(read_torvik_reference(file, "Barthag"), "duplicate year/team rows")
+})
+
 test_that("late games cannot qualify a team to enter earlier ratings", {
     season <- make_synthetic_espn_season()
     cutoff <- as.Date("2025-03-16")
