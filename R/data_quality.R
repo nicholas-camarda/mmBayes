@@ -203,13 +203,19 @@ evaluate_canonical_data_quality <- function(team_features, game_results) {
         max_game_index = c(rep(c(8L, 4L, 2L, 1L), times = length(bracket_region_levels())), 2L, 1L, expected_play_in_games(current_year))
     )
 
+    current_field <- dplyr::filter(team_features, Year == current_year)
     current_year_game_index_issues <- current_year_completed_results %>%
+        dplyr::mutate(expected_index = bracket_game_indices(., current_field, current_year)) %>%
+        dplyr::add_count(region, round, game_index, name = "games_in_slot") %>%
         dplyr::left_join(current_year_game_index_limits, by = c("region", "round")) %>%
         dplyr::filter(
             is.na(max_game_index) |
                 is.na(game_index) |
                 game_index < 1L |
-                game_index > max_game_index
+                game_index > max_game_index |
+                is.na(expected_index) |
+                (round != "First Four" & game_index != expected_index) |
+                games_in_slot > 1L
         ) %>%
         dplyr::select(Year, region, round, game_index, teamA, teamB, max_game_index) %>%
         dplyr::arrange(round, region, game_index)

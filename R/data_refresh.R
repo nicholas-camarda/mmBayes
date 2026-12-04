@@ -1165,8 +1165,8 @@ scrape_tournament_results <- function(year, allow_empty = FALSE) {
 #' @param bracket_year The active bracket year.
 #' @param today Optional current date override for testing.
 #'
-#' @return A character vector of `YYYYMMDD` date keys covering the First Four
-#'   window.
+#' @return Character date keys from Selection Sunday through the current date
+#'   or the end of the tournament window, whichever comes first.
 #' @keywords internal
 tournament_scoreboard_dates <- function(bracket_year, today = Sys.Date()) {
     end_date <- min(
@@ -1174,14 +1174,11 @@ tournament_scoreboard_dates <- function(bracket_year, today = Sys.Date()) {
         as.Date(today)
     )
 
-    format(
-        seq.Date(
-            as.Date(sprintf("%s-03-15", bracket_year)),
-            end_date,
-            by = "day"
-        ),
-        "%Y%m%d"
-    )
+    start_date <- ratings_cutoff_date(bracket_year)
+    if (end_date < start_date) {
+        return(character())
+    }
+    format(seq.Date(start_date, end_date, by = "day"), "%Y%m%d")
 }
 
 #' Extract a round label from ESPN tournament metadata
@@ -1447,80 +1444,67 @@ scrape_espn_tournament_results <- function(bracket_year, team_features, date_val
         )
 }
 
-#' Fill missing current-year tournament rows with fallback results
+#' Locate tournament games in the bracket
 #'
-#' @param game_results A canonical game-results table.
-#' @param team_features A canonical team feature table.
-#' @param bracket_year The active bracket year.
-#' @param fallback_results Optional canonical result rows to merge in place of a
-#'   live fallback scrape.
-#' @param round_filter Optional character vector restricting the rows that can
-#'   be merged from the fallback.
-#'
-#' @return The game-results table with missing current-year rows filled when
-#'   fallback results are available.
+#' @param rows Tournament results for one year.
+#' @param current_teams That year's field with team, region and seed.
+#' @param bracket_year The year used to look up the semifinal pairing.
+#' @return Integer game indices. Incompatible participants or regions return NA.
 #' @keywords internal
-#' Assign each current-year game its bracket slot
-#'
-#' Slots come from the bracket, not from when games finish, so a game keeps
-#' its `game_index` however the feed is ordered or batched (#26). Regional
-#' games use the team's seed position in [standard_bracket_order()]: a team in
-#' position `p` (1-16) plays game `ceiling(p / 2^r)` of regional round `r`
-#' (Round of 64 = 1). Final Four games follow [final_four_pairing()], the
-#' championship is game 1, and First Four games are numbered by the field's
-#' play-in slots in region order, then seed (within the region when a row is
-#' filed under its bracket region).
-#'
-#' @param rows Current-year result rows with `round`, `teamA` and `teamB`.
-#' @param current_teams The current year's field with `Team`, `Region` and
-#'   `Seed`.
-#' @param bracket_year The active bracket year.
-#'
-#' @return `rows` with `game_index` set from the bracket slot.
-#' @keywords internal
-assign_bracket_game_index <- function(rows, current_teams, bracket_year) {
-    if (nrow(rows) == 0) {
-        return(rows %>% dplyr::mutate(game_index = integer()))
-    }
+bracket_game_indices <- function(rows, current_teams, bracket_year) {
     field <- current_teams %>%
         dplyr::transmute(team_key = normalize_team_key(Team), Region = as.character(Region), Seed = as.integer(Seed)) %>%
-        dplyr::distinct(team_key, .keep_all = TRUE)
+        dplyr::distinct()
     play_in_slots <- field %>%
         dplyr::count(Region, Seed) %>%
         dplyr::filter(n == 2L) %>%
         dplyr::arrange(match(Region, bracket_region_levels()), Seed) %>%
-        dplyr::mutate(slot = dplyr::row_number()) %>%
-        dplyr::group_by(Region) %>%
-        dplyr::mutate(region_slot = dplyr::row_number()) %>%
-        dplyr::ungroup()
-    regional_rounds <- c("Round of 64", "Round of 32", "Sweet 16", "Elite 8")
+        dplyr::mutate(region_slot = dplyr::row_number(), .by = Region) %>%
+        dplyr::mutate(slot = dplyr::row_number())
     a <- field[match(normalize_team_key(rows$teamA), field$team_key), ]
-    round_name <- as.character(rows$round)
-    position <- match(a$Seed, standard_bracket_order())
-    regional_index <- ceiling(position / 2^match(round_name, regional_rounds))
-    final_four_index <- if (any(round_name == "Final Four")) {
-        pairing <- final_four_pairing(bracket_year)
-        vapply(a$Region, function(region) {
-            which(vapply(pairing, function(pair) region %in% pair, logical(1)))[1] %||% NA_integer_
-        }, integer(1), USE.NAMES = FALSE)
-    } else {
-        rep(NA_integer_, nrow(rows))
+    b <- field[match(normalize_team_key(rows$teamB), field$team_key), ]
+    round <- as.character(rows$round)
+    region <- as.character(rows$region)
+    stage <- match(round, c("Round of 64", "Round of 32", "Sweet 16", "Elite 8"))
+    feeder_a <- ceiling(match(a$Seed, standard_bracket_order()) / 2^(stage - 1L))
+    feeder_b <- ceiling(match(b$Seed, standard_bracket_order()) / 2^(stage - 1L))
+    slot_a <- ceiling(feeder_a / 2)
+    slot_b <- ceiling(feeder_b / 2)
+
+    national <- round %in% c("Final Four", "Championship")
+    semifinal_a <- semifinal_b <- rep(NA_integer_, nrow(rows))
+    if (any(national)) {
+        pairing <- final_four_pairings() %>% dplyr::filter(Year == as.character(bracket_year))
+        regions <- c(pairing$game1_a, pairing$game1_b, pairing$game2_a, pairing$game2_b)
+        semifinal_a <- ceiling(match(a$Region, regions) / 2)
+        semifinal_b <- ceiling(match(b$Region, regions) / 2)
     }
-    play_in_row <- match(paste(a$Region, a$Seed), paste(play_in_slots$Region, play_in_slots$Seed))
-    # Rows filed under a "First Four" region are numbered across the field;
-    # rows filed under their bracket region are numbered within it.
-    play_in_index <- dplyr::if_else(
-        as.character(rows$region) == "First Four",
-        play_in_slots$slot[play_in_row],
-        play_in_slots$region_slot[play_in_row]
-    )
+
+    play_in <- match(paste(a$Region, a$Seed), paste(play_in_slots$Region, play_in_slots$Seed))
+    distinct_teams <- !is.na(a$team_key) & !is.na(b$team_key) & a$team_key != b$team_key
+    correct_seeds <- a$Seed == rows$teamA_seed & b$Seed == rows$teamB_seed
     index <- dplyr::case_when(
-        round_name %in% regional_rounds ~ as.integer(regional_index),
-        round_name == "Final Four" ~ as.integer(final_four_index),
-        round_name == "Championship" ~ 1L,
-        round_name == "First Four" ~ as.integer(play_in_index),
-        TRUE ~ NA_integer_
+        !is.na(stage) & region == a$Region & region == b$Region & slot_a == slot_b & feeder_a != feeder_b ~ slot_a,
+        round == "First Four" & a$Region == b$Region & a$Seed == b$Seed ~ dplyr::case_when(
+            region == "First Four" ~ play_in_slots$slot[play_in],
+            region == a$Region ~ play_in_slots$region_slot[play_in]
+        ),
+        round == "Final Four" & region == "National" & a$Region != b$Region & semifinal_a == semifinal_b ~ semifinal_a,
+        round == "Championship" & region == "National" & semifinal_a != semifinal_b ~ 1,
+        TRUE ~ NA_real_
     )
+    as.integer(ifelse(distinct_teams & correct_seeds, index, NA_real_))
+}
+
+#' Assign completed scoreboard games their bracket slots
+#'
+#' @param rows Tournament results for one year.
+#' @param current_teams That year's field with team, region and seed.
+#' @param bracket_year The year used to look up the semifinal pairing.
+#' @return The result rows with their assigned indices.
+#' @keywords internal
+assign_bracket_game_index <- function(rows, current_teams, bracket_year) {
+    index <- bracket_game_indices(rows, current_teams, bracket_year)
     unresolved <- rows[is.na(index), , drop = FALSE]
     if (nrow(unresolved) > 0) {
         stop_with_message(sprintf(
@@ -1533,139 +1517,62 @@ assign_bracket_game_index <- function(rows, current_teams, bracket_year) {
     rows
 }
 
-merge_current_year_tournament_results <- function(game_results, team_features, bracket_year, fallback_results = NULL, round_filter = NULL) {
+#' Merge completed scoreboard games into the canonical results
+#'
+#' @param game_results The stored canonical results.
+#' @param team_features The canonical team features and tournament field.
+#' @param bracket_year The year being updated.
+#' @param fallback_results Scoreboard results for the year being updated.
+#' @return The saved results and newly observed games, in canonical slots.
+#' @keywords internal
+merge_current_year_tournament_results <- function(game_results, team_features, bracket_year, fallback_results) {
     bracket_year <- as.character(bracket_year)
-    current_teams <- team_features %>%
-        dplyr::filter(Year == bracket_year)
-
-    # Ensure optional monitoring metadata exists before combining sources.
-    normalize_monitoring_columns <- function(tbl) {
-        if (!"completed_at" %in% names(tbl)) {
-            tbl <- tbl %>%
-                dplyr::mutate(completed_at = NA_character_)
-        }
-        if (!"source" %in% names(tbl)) {
-            tbl <- tbl %>%
-                dplyr::mutate(source = NA_character_)
-        }
-        tbl
-    }
-
-    if (nrow(current_teams) == 0) {
+    if (nrow(fallback_results) == 0L) {
         return(game_results)
     }
 
-    current_results <- game_results %>%
-        dplyr::filter(Year == bracket_year) %>%
-        normalize_monitoring_columns()
-    if (!is.null(round_filter)) {
-        current_results <- current_results %>%
-            dplyr::filter(round %in% round_filter)
-    }
-
-    if (nrow(current_results) == 0 && is.null(fallback_results)) {
-        return(game_results)
-    }
-
-    fallback_results <- fallback_results %||% tryCatch(
-        scrape_espn_tournament_results(bracket_year, team_features),
-        error = function(err) {
-            logger::log_warn("Skipping ESPN scoreboard fallback for {bracket_year}: {err$message}")
-            empty_game_results_table()
-        }
+    field <- team_features %>% dplyr::filter(Year == bracket_year)
+    current_results <- game_results %>% dplyr::filter(Year == bracket_year)
+    normalized_rows <- dplyr::bind_rows(
+        normalize_game_results(current_results),
+        normalize_game_results(fallback_results),
+        .id = "input"
     ) %>%
-        normalize_monitoring_columns()
-    if (!is.null(round_filter)) {
-        fallback_results <- fallback_results %>%
-            dplyr::filter(round %in% round_filter)
-    }
-    if (nrow(fallback_results) == 0) {
-        return(game_results)
-    }
-
-    team_lookup <- current_teams %>%
-        dplyr::transmute(
-            Year = as.character(Year),
-            team_key = normalize_team_key(Team),
-            lookup_region = Region,
-            lookup_seed = Seed
+        dplyr::mutate(
+            key_a = normalize_team_key(teamA),
+            key_b = normalize_team_key(teamB),
+            first_team = pmin(key_a, key_b),
+            second_team = pmax(key_a, key_b),
+            first_score = ifelse(key_a == first_team, teamA_score, teamB_score),
+            second_score = ifelse(key_a == first_team, teamB_score, teamA_score)
         ) %>%
-        dplyr::distinct()
-
-    # Build deterministic deduplication keys across existing and fallback rows.
-    add_sort_keys <- function(tbl, source_priority) {
-        if (nrow(tbl) == 0) {
-            return(tbl %>% dplyr::mutate(source_priority = integer(), teamA_key = character(), teamB_key = character(), game_pair_key = character()))
-        }
-
-        tbl %>%
-            dplyr::mutate(
-                source_priority = source_priority,
-                teamA_key = normalize_team_key(teamA),
-                teamB_key = normalize_team_key(teamB),
-                game_pair_key = dplyr::if_else(
-                    teamA_key <= teamB_key,
-                    paste(teamA_key, teamB_key, sep = "|"),
-                    paste(teamB_key, teamA_key, sep = "|")
-                )
-            )
+        assign_bracket_game_index(field, bracket_year)
+    if (any(normalized_rows$Year != bracket_year)) {
+        stop_with_message("Scoreboard results must belong to the requested bracket year")
     }
 
-    existing_with_slot <- add_sort_keys(current_results, 1L) %>%
-        dplyr::mutate(
-            play_in_region = dplyr::coalesce(
-                team_lookup$lookup_region[match(teamA_key, team_lookup$team_key)],
-                team_lookup$lookup_region[match(teamB_key, team_lookup$team_key)]
-            ),
-            slot_seed = dplyr::coalesce(
-                teamA_seed,
-                teamB_seed,
-                team_lookup$lookup_seed[match(teamA_key, team_lookup$team_key)],
-                team_lookup$lookup_seed[match(teamB_key, team_lookup$team_key)]
-            )
-        )
-
-    fallback_with_slot <- add_sort_keys(fallback_results, 2L) %>%
-        dplyr::mutate(
-            play_in_region = team_lookup$lookup_region[match(normalize_team_key(teamA), team_lookup$team_key)],
-            slot_seed = team_lookup$lookup_seed[match(normalize_team_key(teamA), team_lookup$team_key)]
-        )
-
-        merged_current <- dplyr::bind_rows(existing_with_slot, fallback_with_slot) %>%
-        dplyr::filter(!is.na(region), !is.na(round), !is.na(teamA), !is.na(teamB)) %>%
-        dplyr::mutate(
-            region = as.character(region),
-            round = as.character(round),
-            completed_at = dplyr::coalesce(as.character(completed_at), NA_character_),
-            source = dplyr::coalesce(as.character(source), "unknown")
+    conflicting <- normalized_rows %>%
+        dplyr::group_by(round, region, game_index) %>%
+        dplyr::summarise(
+            pairs = dplyr::n_distinct(first_team, second_team),
+            winners = dplyr::n_distinct(winner),
+            scores = dplyr::n_distinct(first_score, second_score, na.rm = TRUE),
+            .groups = "drop"
         ) %>%
-        dplyr::arrange(source_priority, completed_at, round, region, teamA, teamB) %>%
-        dplyr::group_by(Year, round, game_pair_key) %>%
-        dplyr::slice(1) %>%
-        dplyr::ungroup() %>%
-        assign_bracket_game_index(current_teams, bracket_year) %>%
-        dplyr::arrange(round, region, game_index) %>%
-        dplyr::select(
-            Year,
-            region,
-            round,
-            game_index,
-            teamA,
-            teamB,
-            teamA_seed,
-            teamB_seed,
-            teamA_score,
-            teamB_score,
-            total_points,
-            winner,
-            completed_at,
-            source
-        )
+        dplyr::filter(pairs > 1L | winners > 1L | scores > 1L)
+    if (nrow(conflicting) > 0L) {
+        stop_with_message(sprintf(
+            "Conflicting completed results for %s",
+            paste(sprintf("%s %s #%d", conflicting$region, conflicting$round, conflicting$game_index), collapse = "; ")
+        ))
+    }
 
-    historical_results <- game_results %>%
-        dplyr::filter(Year != bracket_year)
-
-    dplyr::bind_rows(historical_results, merged_current)
+    merged_current <- normalized_rows %>%
+        dplyr::arrange(is.na(teamA_score), input) %>%
+        dplyr::distinct(round, region, game_index, .keep_all = TRUE) %>%
+        dplyr::select(-input, -key_a, -key_b, -first_team, -second_team, -first_score, -second_score) %>%
+        dplyr::arrange(round, region, game_index)
+    dplyr::bind_rows(dplyr::filter(game_results, Year != bracket_year), merged_current)
 }
 
 #' Refresh canonical tournament data files
@@ -1810,7 +1717,7 @@ update_tournament_data <- function(config = NULL, start_year = NULL, bracket_yea
         dplyr::filter(Year %in% reused_historical_years)
 
     logger::log_info("Refreshing current-year results for {bracket_year} from the scoreboard monitoring feed")
-    current_year_results <- empty_game_results_table()
+    current_year_results <- existing_game_results %>% dplyr::filter(Year == bracket_year)
     current_year_fallback <- tryCatch(
         scrape_espn_tournament_results(bracket_year, team_features),
         error = function(err) {
@@ -1841,7 +1748,7 @@ update_tournament_data <- function(config = NULL, start_year = NULL, bracket_yea
                 source = "ESPN scoreboard API",
                 severity = "warning",
                 message = sprintf(
-                    "No completed current-year fallback results were available for %s; current-year rows remain empty until games are completed.",
+                    "No completed scoreboard results were available for %s; retained previously recorded results.",
                     bracket_year
                 )
             )

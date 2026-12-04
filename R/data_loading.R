@@ -95,7 +95,9 @@ normalize_game_results <- function(data) {
                     NA_integer_
                 )
             ),
-            winner = canonicalize_team_name(winner)
+            winner = canonicalize_team_name(winner),
+            completed_at = as.character(if ("completed_at" %in% names(.)) completed_at else NA_character_),
+            source = as.character(if ("source" %in% names(.)) source else NA_character_)
         )
 }
 
@@ -261,17 +263,10 @@ validate_game_results <- function(data) {
 #' @return A character scalar containing the active bracket year.
 #' @keywords internal
 get_bracket_year <- function(team_data = NULL) {
-    preferred_year <- format(Sys.Date(), "%Y")
     if (is.null(team_data)) {
-        return(preferred_year)
+        return(format(Sys.Date(), "%Y"))
     }
-
-    available_years <- sort(unique(as.character(team_data$Year)))
-    if (preferred_year %in% available_years) {
-        preferred_year
-    } else {
-        max(available_years)
-    }
+    max(as.character(team_data$Year), na.rm = TRUE)
 }
 
 #' Select historical tournament years for training

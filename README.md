@@ -79,6 +79,8 @@ Brackets lock before the first Round of 64 game (Thursday after Selection Sunday
     Rscript scripts/run_simulation.R
     ```
 
+    Confirm the reported bracket year matches the official field before using the outputs.
+
 5. **After the Opening Round** (Wednesday night), rerun steps 3 and 4 so play-in winners are resolved from completed games.
 6. **Publish to GitHub Pages** by committing the synced `output/app/` folder to `master`.
 7. **Submit and record.** Enter the brackets and save what was entered as `submitted_entries.csv` (pool, entry, round, region, game, pick) in the dated release folder in the Project Vault.
