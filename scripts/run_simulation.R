@@ -22,28 +22,8 @@ pkgload::load_all(project_root, export_all = TRUE, helpers = FALSE, quiet = TRUE
 load_dotenv_file(".env", override = FALSE)
 
 config <- load_project_config()
-source_clean <- release_source_is_clean(project_root)
-dashboard_build_metadata <- build_dashboard_build_metadata(project_root)
-results <- run_tournament_simulation(config)
-runtime_dashboard_dir <- path.expand(normalize_project_paths(config)$output$path)
-regenerate_dashboard_outputs_from_results(
-    results = results,
-    output_dir = runtime_dashboard_dir,
-    dashboard_build_metadata = dashboard_build_metadata
-)
-sync_frontend_app(
-    project_root = project_root,
-    runtime_output_dir = runtime_dashboard_dir
-)
-
-record_completed_release(
-    output_dir = runtime_dashboard_dir,
-    prefix = config$output$prefix %||% "tournament_sim",
-    entries = length(results$candidates),
-    run_id = tools::file_path_sans_ext(basename(results$output$log_path)),
-    source_commit = dashboard_build_metadata$commit_full,
-    source_clean = source_clean
-)
+results <- build_tournament_release(config, project_root)
+runtime_dashboard_dir <- normalize_project_paths(config)$output$path
 
 champion <- results$final_four$champion
 cat("\n=============================================\n")
