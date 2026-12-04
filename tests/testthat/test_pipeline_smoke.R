@@ -85,3 +85,27 @@ test_that("run_tournament_simulation writes outputs and backtest summaries", {
     expect_true(file.exists(regenerated$payload_js))
     expect_equal(regenerated$repo_output_files, character(0))
 })
+
+
+test_that("full pipeline rejects a disabled backtest before fitting or writing files", {
+    config <- default_project_config()
+    config$model$backtest <- FALSE
+    config$output$path <- tempfile("mmBayes-disabled-backtest-")
+    testthat::local_mocked_bindings(load_tournament_data = function(...) stop("data loading should not run"))
+    expect_error(
+        run_tournament_simulation(config),
+        "full pipeline requires model.backtest: true.*run_bracket_candidates"
+    )
+    expect_false(dir.exists(config$output$path))
+})
+
+test_that("full pipeline checks for enough historical seasons before fitting", {
+    config <- default_project_config()
+    config$output$path <- tempfile("mmBayes-short-history-")
+    testthat::local_mocked_bindings(
+        load_tournament_data = function(...) list(historical_years = "2026"),
+        fit_tournament_model = function(...) stop("model fitting should not run")
+    )
+    expect_error(run_tournament_simulation(config), "at least two completed historical tournaments")
+    expect_false(length(list.files(config$output$path, pattern = "[.]rds$")) > 0L)
+})
