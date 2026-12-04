@@ -31,7 +31,7 @@ test_that("a 76-team field resolves twelve play-in games into a 64-team bracket"
     expect_equal(nrow(rounds %>% dplyr::filter(round == "Round of 64")), 32L)
 })
 
-test_that("current-year quality gate accepts twelve completed play-in games", {
+test_that("2027 refresh persists all twelve Opening Round slots across partial feeds", {
     team_data <- make_fixture_team_features(current_year = 2027, history_years = 2025:2026)
     results <- make_fixture_game_results(team_data, history_years = 2025:2026)
     play_in_teams <- team_data %>%
@@ -47,5 +47,54 @@ test_that("current-year quality gate accepts twelve completed play-in games", {
             teamA, teamB, teamA_seed = Seed, teamB_seed = Seed, teamA_score = 70L, teamB_score = 60L,
             total_points = 130L, winner = teamA
         )
-    expect_no_error(assert_canonical_data_quality(team_data, dplyr::bind_rows(results, current_play_in)))
+    config <- default_project_config()
+    config$data$team_features_path <- tempfile(fileext = ".xlsx")
+    config$data$game_results_path <- tempfile(fileext = ".xlsx")
+    writexl::write_xlsx(dplyr::filter(team_data, Year != "2027"), config$data$team_features_path)
+    writexl::write_xlsx(results, config$data$game_results_path)
+    ratings <- make_fixture_bart_ratings(team_data)
+    rosters <- make_fixture_conf_assignments(team_data)
+    testthat::local_mocked_bindings(
+        compute_season_team_ratings = function(year, ...) dplyr::filter(ratings, Year == as.character(year)),
+        scrape_tournament_roster = function(year) dplyr::filter(rosters, Year == as.character(year)),
+        scrape_espn_tournament_results = function(...) batch
+    )
+
+    for (slots in list(c(12L, 7L, 2L, 9L), c(11L, 1L, 4L, 3L, 8L, 6L, 5L, 10L), integer())) {
+        batch <- current_play_in[slots, ] %>% dplyr::mutate(game_index = NA_integer_)
+        refresh <- update_tournament_data(config, bracket_year = 2027L, history_window = 2L)
+        saved <- read_table_file(refresh$game_results)
+        active <- dplyr::filter(saved, Year == "2027") %>% dplyr::arrange(game_index)
+        expected <- if (length(slots) == 4L) sort(slots) else seq_len(12L)
+        expect_identical(as.integer(active$game_index), expected)
+        expect_identical(active$winner, current_play_in$winner[expected])
+    }
+    expect_identical(refresh$status, "degraded_success")
+    expect_identical(get_bracket_year(read_table_file(refresh$team_features)), "2027")
+})
+
+
+test_that("ESPN Opening Round JSON can use homeAway without a competitor order", {
+    teams <- make_fixture_team_features(current_year = 2027L, history_years = integer())
+    pair <- dplyr::filter(teams, Region == "East", Seed == 16L)
+    event <- list(
+        events = list(list(
+            name = "NCAA Men's Basketball Championship - Opening Round",
+            competitions = list(list(
+                status = list(type = list(completed = TRUE)),
+                notes = list(list(headline = "NCAA Men's Basketball Championship - Opening Round")),
+                competitors = list(
+                    list(homeAway = "home", score = "67", team = list(shortDisplayName = pair$Team[[1]])),
+                    list(homeAway = "away", score = "71", team = list(shortDisplayName = pair$Team[[2]]))
+                )
+            ))
+        ))
+    )
+    parsed_json <- jsonlite::fromJSON(jsonlite::toJSON(event, auto_unbox = TRUE))
+    testthat::local_mocked_bindings(fromJSON = function(...) parsed_json, .package = "jsonlite")
+    result <- scrape_espn_tournament_results(2027L, teams, date_values = "20270316")
+    expect_equal(nrow(result), 1L)
+    expect_identical(result$teamA, pair$Team[[2]])
+    expect_identical(result$winner, pair$Team[[2]])
+    expect_identical(as.character(result$round), "First Four")
 })

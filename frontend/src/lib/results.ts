@@ -15,37 +15,48 @@ export interface PlayedOut {
   eliminated: Set<string>;
 }
 
-/**
- * Lay the completed games onto the bracket. Each team plays at most one game
- * per round, so a game's winner is whichever of its two teams won a game in
- * that round. Unplayed games keep `projectFrom`'s pick when that team is still
- * in the game, and otherwise the team the model favors.
- */
+/** Place results from the two actual participants, even if a feeder result is missing. */
 export function playOut(
   model: BracketModel,
   results: BuilderPayload["results"],
   projectFrom: Picks,
 ): PlayedOut {
-  const wonIn = new Map<string, Set<string>>();
-  const eliminated = new Set<string>();
-  for (const row of results ?? []) {
-    if (!wonIn.has(row.round)) wonIn.set(row.round, new Set());
-    wonIn.get(row.round)!.add(row.winner);
-    eliminated.add(row.winner === row.teamA ? row.teamB : row.teamA);
-  }
   const winners: Picks = {};
-  const picks: Picks = {};
+  const inferred: Picks = {};
+  const eliminated = new Set<string>();
   let played = 0;
+
+  const trace = (node: BracketNode, team: string) => {
+    const child = node.kids?.find((side) => side.teams.includes(team));
+    if (!child?.round) return;
+    inferred[child.id] = team;
+    trace(child, team);
+  };
+
+  for (const row of results ?? []) {
+    const game = model.games.find((node) => {
+      if (node.round !== row.round) return false;
+      if (!node.kids) return node.teams.includes(row.teamA) && node.teams.includes(row.teamB);
+      const sideA = node.kids.findIndex((child) => child.teams.includes(row.teamA));
+      const sideB = node.kids.findIndex((child) => child.teams.includes(row.teamB));
+      return sideA !== -1 && sideB !== -1 && sideA !== sideB;
+    });
+    if (!game || winners[game.id]) continue;
+    winners[game.id] = row.winner;
+    eliminated.add(row.winner === row.teamA ? row.teamB : row.teamA);
+    trace(game, row.teamA);
+    trace(game, row.teamB);
+    if (game.round !== "First Four") played += 1;
+  }
+
+  const picks: Picks = {};
   const fill = (node: BracketNode) => {
     node.kids?.forEach(fill);
     if (!node.round) return;
     const [a, b] = matchup(node, picks);
-    const won = wonIn.get(node.round);
-    const actual = won?.has(a) ? a : won?.has(b) ? b : undefined;
-    if (actual) {
-      winners[node.id] = actual;
-      picks[node.id] = actual;
-      if (node.round !== "First Four") played += 1;
+    const known = winners[node.id] ?? inferred[node.id];
+    if (known) {
+      picks[node.id] = known;
     } else if (projectFrom[node.id] === a || projectFrom[node.id] === b) {
       picks[node.id] = projectFrom[node.id];
     } else {

@@ -81,6 +81,7 @@ candidates <- generate_pool_entries(
     round_weights = pool_settings$round_points,
     champion_margin = pool_settings$champion_margin_points
 )
+championship_totals <- predict_championship_totals(data$current_teams, total_points_model, draws_budget)
 attr(candidates, "builder") <- build_bracket_builder(
     candidates = candidates,
     current_teams = data$current_teams,
@@ -88,13 +89,15 @@ attr(candidates, "builder") <- build_bracket_builder(
     total_points_model = total_points_model,
     data = data,
     pool_settings = pool_settings,
-    draws = draws_budget
+    draws = draws_budget,
+    championship_totals = championship_totals
 )
 total_points_predictions <- predict_candidate_total_points(
     candidates = candidates,
     current_teams = data$current_teams,
     total_points_model = total_points_model,
-    draws = draws_budget
+    draws = draws_budget,
+    championship_totals = championship_totals
 )
 output_dir <- config$output$path %||% default_runtime_output_root()
 decision_outputs <- save_decision_outputs(

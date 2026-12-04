@@ -693,7 +693,8 @@ read_table_file <- function(path) {
 
     extension <- tolower(tools::file_ext(path))
     if (extension %in% c("xlsx", "xls")) {
-        return(readxl::read_excel(path))
+        # Monitoring columns can be empty until the latest season at the bottom of the workbook.
+        return(readxl::read_excel(path, guess_max = 10000L))
     }
     if (extension == "csv") {
         return(utils::read.csv(path, stringsAsFactors = FALSE, check.names = FALSE))

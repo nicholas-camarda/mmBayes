@@ -38,10 +38,12 @@ make_fixture_team_features <- function(current_year = 2025, history_years = 2022
     # Add duplicate-seed rows that exercise First Four paths.
     build_play_in_rows <- function(year) {
         if (as.integer(year) >= 2027L) {
-            # Expanded 76-team field: twelve play-in slots, three per region.
+            # Twelve Opening Round slots, including four 16 seeds and two 15 seeds.
             return(
-                expand.grid(Region = fixture_regions, Seed = c(11L, 12L, 16L), stringsAsFactors = FALSE) %>%
-                    dplyr::as_tibble() %>%
+                tibble::tibble(
+                    Region = rep(fixture_regions, c(4L, 2L, 3L, 3L)),
+                    Seed = c(10L, 11L, 15L, 16L, 11L, 16L, 11L, 12L, 16L, 11L, 15L, 16L)
+                ) %>%
                     dplyr::mutate(
                         Year = as.character(year),
                         Team = sprintf("%s_%02d_%s_playin", Region, Seed, year),

@@ -382,7 +382,9 @@ test_that("tournament scoreboard dates stop at today for the active bracket year
     expect_identical(utils::tail(active_dates, 1), "20260408")
     expect_false("20260409" %in% active_dates)
 
-    expect_identical(past_dates[[1]], "20250315")
+    expect_identical(past_dates[[1]], "20250316")
+    expect_identical(tournament_scoreboard_dates(2027L, today = as.Date("2027-03-14")), "20270314")
+    expect_identical(tournament_scoreboard_dates(2027L, today = as.Date("2027-03-13")), character())
     expect_identical(utils::tail(past_dates, 1), "20250415")
 })
 
@@ -783,7 +785,7 @@ test_that("update_tournament_data degrades when current-year fallback is empty b
     )
 
     expect_identical(result$status, "degraded_success")
-    expect_true(any(grepl("No completed current-year fallback results were available", result$refresh_issues$message, fixed = TRUE)))
+    expect_true(any(grepl("No completed scoreboard results were available", result$refresh_issues$message, fixed = TRUE)))
 
     summary_lines <- format_refresh_status_summary(result, log_path = "/tmp/data_refresh.log")
     expect_true(any(grepl("^Refresh status: Degraded success$", summary_lines)))
@@ -891,4 +893,78 @@ test_that("live results keep their bracket slot however the feed is ordered or b
     expect_equal(sort(key(partial)$game_index), c(5L, 8L))
     full <- merge_current_year_tournament_results(partial, team_data, 2024, fallback_results = feed)
     expect_equal(key(full), expected)
+})
+
+
+test_that("refresh preserves saved slots on partial, repeated and empty responses", {
+    teams <- make_fixture_team_features(current_year = 2025L, history_years = 2024L)
+    ratings <- make_fixture_bart_ratings(teams)
+    rosters <- make_fixture_conf_assignments(teams)
+    results <- make_fixture_game_results(teams, history_years = 2024:2025)
+    previous <- dplyr::filter(results, Year == "2024" | (region == "East" & round == "Round of 64" & game_index == 8L))
+    feed <- dplyr::filter(results, Year == "2025", region == "East", round == "Round of 64", game_index %in% c(2L, 8L))
+    feed <- dplyr::mutate(feed[nrow(feed):1, ], source = "espn_scoreboard")
+    config <- default_project_config()
+    config$data$team_features_path <- tempfile(fileext = ".xlsx")
+    config$data$game_results_path <- tempfile(fileext = ".xlsx")
+    writexl::write_xlsx(teams, config$data$team_features_path)
+    writexl::write_xlsx(previous, config$data$game_results_path)
+
+    testthat::local_mocked_bindings(
+        compute_season_team_ratings = function(year, ...) dplyr::filter(ratings, Year == as.character(year)),
+        scrape_tournament_roster = function(year) dplyr::filter(rosters, Year == as.character(year)),
+        scrape_espn_tournament_results = function(...) feed
+    )
+
+    for (batch in list(feed, feed, feed[FALSE, ])) {
+        feed <- batch
+        result <- update_tournament_data(config = config, bracket_year = 2025L, history_window = 1L)
+        saved <- read_table_file(result$game_results)
+        active <- dplyr::filter(saved, Year == "2025")
+        expect_identical(sort(as.integer(active$game_index)), c(2L, 8L))
+        expect_equal(nrow(saved), nrow(previous) + 1L)
+    }
+    expect_identical(result$status, "degraded_success")
+})
+
+test_that("live validation rejects swapped indices and teams from incompatible slots", {
+    teams <- make_fixture_team_features(current_year = 2025L, history_years = 2024L)
+    historical <- make_fixture_game_results(teams, history_years = 2024L)
+    results <- make_fixture_game_results(teams, history_years = 2025L)
+    east <- dplyr::filter(results, region == "East", round == "Round of 64", game_index %in% 1:2)
+    expect_no_error(assert_canonical_data_quality(teams, dplyr::bind_rows(historical, east)))
+
+    swapped <- dplyr::mutate(east, game_index = rev(game_index))
+    expect_error(assert_canonical_data_quality(teams, dplyr::bind_rows(historical, swapped)), "impossible game-index")
+    invalid <- dplyr::mutate(east, teamB = rev(teamB), teamB_seed = rev(teamB_seed))
+    expect_error(assign_bracket_game_index(invalid, dplyr::filter(teams, Year == "2025"), 2025L), "Could not place")
+})
+
+test_that("a conflicting scoreboard result cannot replace a completed game", {
+    teams <- make_fixture_team_features(current_year = 2025L, history_years = 2024L)
+    saved <- make_fixture_game_results(teams, history_years = 2025L) %>%
+        dplyr::filter(region == "East", round == "Round of 64", game_index == 1L)
+    conflicting <- saved %>% dplyr::mutate(teamA_score = teamA_score + 1L, total_points = total_points + 1L)
+    expect_error(merge_current_year_tournament_results(saved, teams, 2025L, conflicting), "Conflicting completed results")
+})
+
+test_that("Excel import retains scoreboard metadata after historical rows", {
+    path <- tempfile(fileext = ".xlsx")
+    writexl::write_xlsx(tibble::tibble(source = c(rep(NA_character_, 1200L), "espn_scoreboard"), score = 1:1201), path)
+    expect_identical(tail(read_table_file(path)$source, 1L), "espn_scoreboard")
+})
+
+
+test_that("live validation detects a previously eliminated team in a later game", {
+    teams <- make_fixture_team_features(current_year = 2025L, history_years = 2024L)
+    historical <- make_fixture_game_results(teams, history_years = 2024L)
+    latest <- make_fixture_game_results(teams, history_years = 2025L) %>%
+        dplyr::filter(region == "East", round %in% c("Round of 64", "Round of 32"))
+    previous <- which(latest$round == "Round of 64" & latest$game_index == 1L)
+    expect_no_error(assert_canonical_data_quality(teams, dplyr::bind_rows(historical, latest)))
+    latest$winner[previous] <- if (latest$winner[previous] == latest$teamA[previous]) latest$teamB[previous] else latest$teamA[previous]
+    scores <- c(latest$teamB_score[previous], latest$teamA_score[previous])
+    latest$teamA_score[previous] <- scores[[1]]
+    latest$teamB_score[previous] <- scores[[2]]
+    expect_error(assert_canonical_data_quality(teams, dplyr::bind_rows(historical, latest)), "impossible game-index assignments or participants")
 })

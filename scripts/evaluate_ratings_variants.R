@@ -51,7 +51,7 @@ cutoff_for <- function(year) if (year == 2020L) as.Date("2020-03-15") else ratin
 season_games <- lapply(stats::setNames(rated_years, rated_years), function(year) {
     paths <- download_espn_season_files(year, config$data$espn_raw_dir)
     data <- read_espn_season_files(paths)
-    build_espn_team_games(data$team_box, data$schedule)
+    build_espn_team_games(data$team_box, data$schedule, cutoff_date = cutoff_for(year))
 })
 conferences <- espn_conference_names()
 season_ratings <- function(year, ...) {
