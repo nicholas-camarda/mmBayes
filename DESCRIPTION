@@ -12,6 +12,7 @@ Imports:
     bayesplot,
     digest,
     dplyr,
+    filelock,
     httr,
     jsonlite,
     logger,

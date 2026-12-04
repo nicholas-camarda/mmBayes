@@ -16,78 +16,27 @@ run_tournament_simulation <- function(config = NULL) {
         stop_with_message("The full pipeline requires model.backtest: true. Use scripts/run_bracket_candidates.R for a candidate-only run.")
     }
     output_dir <- config$output$path %||% default_runtime_output_root()
-    engine <- config$model$engine %||% "stan_glm"
-    bart_config <- config$model$bart %||% list()
-    draws_budget <- if (identical(engine, "bart")) {
-        as.integer(bart_config$n_post %||% 1000L)
-    } else {
-        as.integer(config$model$n_draws %||% 1000L)
-    }
+    draws_budget <- tournament_draw_budget(config)
     log_basename <- basename(config$output$log_path %||% file.path(default_runtime_output_root(), "logs", "tournament_simulation.log"))
     base_log_path <- file.path(output_dir, "logs", log_basename)
     run_log_path <- build_run_log_path(base_log_path)
     initialize_logging(run_log_path)
-    model_cache_dir <- config$output$model_cache_path %||% file.path(output_dir, "model_cache")
-    use_model_cache <- isTRUE(config$output$use_model_cache %||% TRUE)
-
+    engine <- config$model$engine %||% "stan_glm"
     logger::log_info("Pipeline started")
     logger::log_info(
-        "Pipeline configuration: engine={engine}, draws={draws_budget}, backtest={isTRUE(config$model$backtest)}, model_cache={use_model_cache}"
+        "Pipeline configuration: engine={engine}, draws={draws_budget}"
     )
     logger::log_info("Runtime output directory: {output_dir}")
     logger::log_info("Run log path: {run_log_path}")
     logger::log_info("Loading tournament data")
     data <- load_tournament_data(config)
-    if (length(data$historical_years) < 2L) {
-        stop_with_message("The full pipeline needs at least two completed historical tournaments for a rolling backtest.")
-    }
     logger::log_info(
         "Loaded tournament data: bracket_year={data$bracket_year}, current_teams={nrow(data$current_teams)}, historical_team_rows={nrow(data$historical_teams)}, historical_game_rows={nrow(data$historical_games)}, matchup_training_rows={nrow(data$historical_matchups)}, completed_current_games={nrow(data$current_completed_results)}"
     )
-    logger::log_info("Fitting tournament model")
-    interaction_terms <- as.character(unlist(config$model$interaction_terms %||% character(0)))
-    if (length(interaction_terms) == 0L) interaction_terms <- NULL
-    matchup_predictors <- core_matchup_predictor_columns(config$model$required_predictors)
-    logger::log_info(
-        "Matchup predictors: {length(matchup_predictors)} columns; interaction_terms={if (is.null(interaction_terms)) 'none' else paste(interaction_terms, collapse = ', ')}"
-    )
-    model_results <- fit_tournament_model(
-        historical_matchups = data$historical_matchups,
-        predictor_columns = matchup_predictors,
-        engine = engine,
-        bart_config = bart_config,
-        random_seed = config$model$random_seed,
-        cache_dir = model_cache_dir,
-        use_cache = use_model_cache,
-        interaction_terms = interaction_terms,
-        prior_type = config$model$prior_type %||% "normal"
-    )
-
-    logger::log_info("Tournament model ready: primary_engine={model_results$engine %||% engine}")
-    logger::log_info("Fitting total-points model")
-    total_points_model <- fit_total_points_model(
-        historical_total_points = build_total_points_training_rows(data$historical_actual_results),
-        engine = engine,
-        bart_config = bart_config,
-        random_seed = config$model$random_seed,
-        cache_dir = model_cache_dir,
-        use_cache = use_model_cache
-    )
-    logger::log_info("Total-points model ready: engine={total_points_model$engine %||% engine}")
-    logger::log_info("Running backtest")
-    backtest_results <- run_rolling_backtest(
-        historical_teams = data$historical_teams,
-        historical_actual_results = data$historical_actual_results,
-        predictor_columns = matchup_predictors,
-        engine = engine,
-        bart_config = bart_config,
-        random_seed = config$model$random_seed,
-        draws = draws_budget,
-        cache_dir = model_cache_dir,
-        use_cache = use_model_cache,
-        interaction_terms = interaction_terms,
-        prior_type = config$model$prior_type %||% "normal"
-    )
+    history <- fit_tournament_history(config, data)
+    model_results <- history$model
+    total_points_model <- history$total_points_model
+    backtest_results <- history$backtest
     logger::log_info("Backtest summary rows available: {nrow(backtest_results$summary)}")
     logger::log_info("Simulating deterministic reference bracket")
     simulation_results <- simulate_full_bracket(
@@ -203,4 +152,80 @@ build_tournament_release <- function(config, project_root) {
         source_clean = source_clean
     )
     results
+}
+
+#' Get the configured posterior draw budget
+#'
+#' @param config Project configuration.
+#' @return Number of posterior draws for the configured engine.
+#' @keywords internal
+tournament_draw_budget <- function(config) {
+    if (identical(config$model$engine, "bart")) {
+        as.integer(config$model$bart$n_post %||% 1000L)
+    } else {
+        as.integer(config$model$n_draws %||% 1000L)
+    }
+}
+
+#' Fit and validate models using completed tournaments
+#'
+#' @param config Project configuration.
+#' @param data Historical inputs from [load_tournament_history()].
+#' @return Fitted winner and total-points models and the rolling backtest.
+#' @keywords internal
+fit_tournament_history <- function(config, data) {
+    if (length(data$historical_years) < 2L) {
+        stop_with_message("The full pipeline needs at least two completed historical tournaments for a rolling backtest.")
+    }
+    output_dir <- config$output$path %||% default_runtime_output_root()
+    model_cache_dir <- config$output$model_cache_path %||% file.path(output_dir, "model_cache")
+    use_model_cache <- isTRUE(config$output$use_model_cache %||% TRUE)
+    engine <- config$model$engine %||% "stan_glm"
+    bart_config <- config$model$bart %||% list()
+    draws_budget <- tournament_draw_budget(config)
+    logger::log_info("Fitting tournament model")
+    interaction_terms <- as.character(unlist(config$model$interaction_terms %||% character(0)))
+    if (length(interaction_terms) == 0L) interaction_terms <- NULL
+    matchup_predictors <- core_matchup_predictor_columns(config$model$required_predictors)
+    logger::log_info(
+        "Matchup predictors: {length(matchup_predictors)} columns; interaction_terms={if (is.null(interaction_terms)) 'none' else paste(interaction_terms, collapse = ', ')}"
+    )
+    model_results <- fit_tournament_model(
+        historical_matchups = data$historical_matchups,
+        predictor_columns = matchup_predictors,
+        engine = engine,
+        bart_config = bart_config,
+        random_seed = config$model$random_seed,
+        cache_dir = model_cache_dir,
+        use_cache = use_model_cache,
+        interaction_terms = interaction_terms,
+        prior_type = config$model$prior_type %||% "normal"
+    )
+
+    logger::log_info("Tournament model ready: primary_engine={model_results$engine %||% engine}")
+    logger::log_info("Fitting total-points model")
+    total_points_model <- fit_total_points_model(
+        historical_total_points = build_total_points_training_rows(data$historical_actual_results),
+        engine = engine,
+        bart_config = bart_config,
+        random_seed = config$model$random_seed,
+        cache_dir = model_cache_dir,
+        use_cache = use_model_cache
+    )
+    logger::log_info("Total-points model ready: engine={total_points_model$engine %||% engine}")
+    logger::log_info("Running backtest")
+    backtest_results <- run_rolling_backtest(
+        historical_teams = data$historical_teams,
+        historical_actual_results = data$historical_actual_results,
+        predictor_columns = matchup_predictors,
+        engine = engine,
+        bart_config = bart_config,
+        random_seed = config$model$random_seed,
+        draws = draws_budget,
+        cache_dir = model_cache_dir,
+        use_cache = use_model_cache,
+        interaction_terms = interaction_terms,
+        prior_type = config$model$prior_type %||% "normal"
+    )
+    list(model = model_results, total_points_model = total_points_model, backtest = backtest_results)
 }

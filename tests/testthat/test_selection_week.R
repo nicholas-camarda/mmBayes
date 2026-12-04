@@ -15,3 +15,115 @@ test_that("the ESPN deadline belongs to the requested men's challenge", {
     expect_error(parse_espn_bracket_deadline(challenge_page(2027L, NULL), 2027L), "no valid bracket deadline")
     expect_error(parse_espn_bracket_deadline(challenge_page(2027L, 1773937440000), 2027L), "does not belong to 2027")
 })
+
+test_that("Selection Week previews, retries, and delivers one verified release", {
+    root <- withr::local_tempdir()
+    config <- default_project_config()
+    config$runtime$root <- root
+    config$data$team_features_path <- file.path(root, "teams.xlsx")
+    config$data$game_results_path <- file.path(root, "games.xlsx")
+    config$output$path <- file.path(root, "output")
+    publish <- file.path(root, "vault")
+    now <- as.POSIXct("2027-03-10 14:00:00", tz = "America/New_York")
+    deadline <- as.POSIXct("2027-03-18 12:15:00", tz = "America/New_York")
+    source_ready <- FALSE
+    locked <- FALSE
+    delayed <- FALSE
+    open <- 0L
+    counts <- c(prepared = 0L, field = 0L, scoreboard = 0L, release = 0L)
+    results <- list(
+        bracket_year = "2027",
+        historical_matchups = tibble::tibble(),
+        historical_actual_results = tibble::tibble(),
+        current_teams = tibble::tibble(),
+        current_play_in_results = tibble::tibble(game_index = integer())
+    )
+    fake_roster <- tibble::tibble(Year = "2027", Region = "East", Seed = 1L, Team = "Team A")
+    testthat::local_mocked_bindings(
+        build_dashboard_build_metadata = function(...) list(commit_full = strrep("a", 40)),
+        prepare_selection_history = function(config, year, state) {
+            counts["prepared"] <<- counts["prepared"] + 1L
+            state
+        },
+        read_espn_bracket_deadline = function(year) {
+            if (delayed && open == 12L && counts["release"] == 3L) return(NULL)
+            deadline
+        },
+        scrape_tournament_roster = function(year) {
+            if (!source_ready) stop(errorCondition("no published contests", class = "tournament_field_unpublished"))
+            fake_roster
+        },
+        update_tournament_data = function(config, ...) {
+            counts["field"] <<- counts["field"] + 1L
+            writexl::write_xlsx(fake_roster, config$data$team_features_path)
+            file.create(config$data$game_results_path)
+            list(status = "success")
+        },
+        refresh_tournament_scoreboard = function(...) {
+            counts["scoreboard"] <<- counts["scoreboard"] + 1L
+        },
+        load_tournament_data = function(...) {
+            results$current_play_in_results <- tibble::tibble(game_index = seq_len(open))
+            results
+        },
+        build_tournament_release = function(config, project_root) {
+            counts["release"] <<- counts["release"] + 1L
+            for (file in release_deliverable_manifest(entries = 2L)) {
+                path <- file.path(config$output$path, file)
+                dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
+                writeLines(c("contents", as.character(open)), path)
+            }
+            record_completed_release(config$output$path, "tournament_sim", 2L, "fixture",
+                strrep("a", 40), TRUE)
+            if (locked && open == 12L) now <<- deadline
+            picks <- list(matchups = tibble::tibble(round = c(rep("First Four", 12), rep("Round of 64", 63))))
+            list(candidates = list(picks, picks),
+                total_points_predictions = list(candidate_summaries = tibble::tibble(
+                    recommended_tiebreaker_points = c(145, 151))))
+        }
+    )
+    tick <- function() run_selection_week(2027L, config, project_root = root, publish_root = publish,
+        clock = function() now)
+
+    expect_identical(tick()$phase, "prepared")
+    expect_equal(counts["prepared"], c(prepared = 1))
+    now <- as.POSIXct("2027-03-14 22:00:00", tz = "America/New_York")
+    expect_identical(tick()$phase, "waiting_for_field")
+    expect_equal(counts["release"], c(release = 0))
+    source_ready <- TRUE
+    preview <- tick()
+    expect_identical(preview$phase, "preview")
+    expect_true(file.exists(preview$bracket))
+    expect_identical(tick()$bracket, preview$bracket)
+    expect_equal(counts["release"], c(release = 1))
+    expect_equal(counts["field"], c(field = 1))
+
+    now <- as.POSIXct("2027-03-17 23:30:00", tz = "America/New_York")
+    open <- 8L
+    expect_identical(tick()$phase, "preview")
+    expect_equal(counts["release"], c(release = 2))
+    expect_false(dir.exists(file.path(publish, "releases")))
+    open <- 12L
+    delayed <- TRUE
+    staged <- tick()
+    expect_identical(staged$phase, "staged")
+    expect_false(dir.exists(file.path(publish, "releases")))
+    delayed <- FALSE
+    ready <- tick()
+    expect_identical(ready$phase, "ready")
+    expect_true(file.exists(ready$bracket))
+    expect_length(list.files(file.path(publish, "releases")), 1L)
+    expect_equal(counts["release"], c(release = 3))
+    now <- deadline + 300
+    expect_identical(tick()$bracket, ready$bracket)
+    expect_equal(counts["release"], c(release = 3))
+
+    # Simulate a fresh run whose final build crosses the published lock.
+    config$runtime$root <- file.path(root, "separate-run")
+    publish <- file.path(root, "separate-vault")
+    now <- deadline - 60
+    locked <- TRUE
+    expect_identical(tick()$phase, "missed_deadline")
+    expect_false(dir.exists(file.path(publish, "releases")))
+    expect_equal(counts["release"], c(release = 4))
+})

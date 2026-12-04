@@ -513,6 +513,34 @@ load_tournament_data <- function(config) {
     bracket_year <- get_bracket_year(team_features)
     logger::log_info("Using bracket year: {bracket_year}")
 
+    history <- load_tournament_history(config, team_features, game_results, bracket_year)
+    current_teams <- prepare_current_teams(team_features, bracket_year)
+    final_four_pairing(bracket_year, current_teams)
+    current_play_in_results <- prepare_current_play_in_results(team_features, game_results, bracket_year)
+    current_completed_results <- game_results %>%
+        dplyr::filter(
+            Year == bracket_year,
+            !is.na(winner),
+            !is.na(teamA_score),
+            !is.na(teamB_score)
+        )
+    c(history, list(
+        current_teams = current_teams,
+        current_play_in_results = current_play_in_results,
+        current_completed_results = current_completed_results,
+        game_results = game_results
+    ))
+}
+
+#' Assemble the completed seasons available before a tournament
+#'
+#' @param config Project configuration.
+#' @param team_features Normalized team features.
+#' @param game_results Normalized tournament game results.
+#' @param bracket_year Requested tournament year.
+#' @return Training and validation inputs from earlier tournament seasons.
+#' @keywords internal
+load_tournament_history <- function(config, team_features, game_results, bracket_year) {
     configured_history_window <- config$model$history_window %||% 8L
     historical_years <- select_historical_years(
         team_data = team_features,
@@ -533,16 +561,6 @@ load_tournament_data <- function(config) {
 
     historical_teams <- team_features %>%
         dplyr::filter(Year %in% historical_years)
-    current_teams <- prepare_current_teams(team_features, bracket_year)
-    final_four_pairing(bracket_year, current_teams)
-    current_play_in_results <- prepare_current_play_in_results(team_features, game_results, bracket_year)
-    current_completed_results <- game_results %>%
-        dplyr::filter(
-            Year == bracket_year,
-            !is.na(winner),
-            !is.na(teamA_score),
-            !is.na(teamB_score)
-        )
     historical_games <- game_results %>%
         dplyr::filter(Year %in% historical_years)
 
@@ -555,10 +573,6 @@ load_tournament_data <- function(config) {
         historical_teams = historical_teams,
         historical_games = historical_games,
         historical_actual_results = historical_actual_results,
-        current_teams = current_teams,
-        current_play_in_results = current_play_in_results,
-        current_completed_results = current_completed_results,
-        game_results = game_results,
         configured_history_window = history_summary$configured_history_window[[1]],
         effective_historical_years = history_summary$effective_historical_years[[1]],
         historical_years = historical_years,

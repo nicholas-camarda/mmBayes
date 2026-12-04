@@ -1588,10 +1588,13 @@ merge_current_year_tournament_results <- function(game_results, team_features, b
 #' @param config Optional project configuration list. When omitted, the loaded
 #'   project config is used.
 #'
+#' @param current_roster Optional validated official roster already downloaded for the active year.
+#' @param scoreboard_dates Dates to request for the current-year scoreboard.
 #' @return A list containing the written team-feature and game-results file
 #'   paths.
 #' @export
-update_tournament_data <- function(config = NULL, start_year = NULL, bracket_year = as.integer(format(Sys.Date(), "%Y")), history_window = NULL) {
+update_tournament_data <- function(config = NULL, start_year = NULL, bracket_year = as.integer(format(Sys.Date(), "%Y")), history_window = NULL, current_roster = NULL,
+                                   scoreboard_dates = tournament_scoreboard_dates(bracket_year)) {
     config <- config %||% load_project_config()
     history_window <- history_window %||% config$model$history_window %||% 8L
     team_features_file <- config$data$team_features_path %||% file.path(default_cloud_data_root(), "pre_tournament_team_features.xlsx")
@@ -1676,7 +1679,7 @@ update_tournament_data <- function(config = NULL, start_year = NULL, bracket_yea
 
     tournament_rosters <- purrr::map_dfr(scrape_years, function(year) {
         logger::log_info("Refreshing tournament roster for {year}")
-        roster_tbl <- scrape_tournament_roster(year)
+        roster_tbl <- if (year == bracket_year && !is.null(current_roster)) current_roster else scrape_tournament_roster(year)
         register_refresh_issues(attr(roster_tbl, "refresh_issues", exact = TRUE))
         roster_tbl
     })
@@ -1727,7 +1730,7 @@ update_tournament_data <- function(config = NULL, start_year = NULL, bracket_yea
     logger::log_info("Refreshing current-year results for {bracket_year} from the scoreboard monitoring feed")
     current_year_results <- existing_game_results %>% dplyr::filter(Year == bracket_year)
     current_year_fallback <- tryCatch(
-        scrape_espn_tournament_results(bracket_year, team_features),
+        scrape_espn_tournament_results(bracket_year, team_features, date_values = scoreboard_dates),
         error = function(err) {
             issue_message <- sprintf(
                 "Skipping ESPN scoreboard fallback for %s: %s",

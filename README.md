@@ -65,29 +65,23 @@ For a checkout without the canonical workbooks, verify the pipeline on the commi
 
 ## Selection Sunday runbook
 
-Check each pool’s deadline before you enter. In 2027 the field has 76 teams, with twelve Opening Round games on March 16 and 17 feeding the 64-team scoring bracket. A 2026 replay of the refresh and forecast took under 2 minutes once the ESPN files were downloaded.
+On macOS, install the seasonal schedule from the main checkout after building the frontend and configuring the workbooks.
 
-1. **Before Selection Sunday.** Confirm the year's date is in `selection_sunday_dates()` in `R/data_refresh.R` (2027: March 14).
-2. **Once the NCAA publishes its official bracket**, refresh the data. This reads the complete field and both semifinal pairings, downloads ESPN box scores, and rebuilds ratings through Selection Sunday.
+```sh
+Rscript scripts/install_selection_week.R --year=2027
+```
 
-    ```sh
-    Rscript scripts/update_data.R
-    ```
+The job runs every ten minutes during Selection Week while the Mac is running with the user logged in. It prepares the historical fits, forecasts the published 76-team field, then waits for the twelve Opening Round results and a verified ESPN entry deadline. It sends a local notification when the final bracket is ready or the deadline is at risk.
 
-    The refresh stops if the field is incomplete, its advancement links conflict, or a team is missing a rating.
-3. **Run the pipeline** and open the app:
+The status is saved at `runtime/selection-week/2027/status.json`. The ready message points to the verified bracket in the Project Vault release, with two 63-pick entries and their championship tiebreakers. Copy your picks into ESPN by hand. The preview is available while the Opening Round is unresolved.
 
-    ```sh
-    Rscript scripts/run_simulation.R
-    ```
+To run the same scheduled command on demand or from a different host scheduler, use:
 
-    Confirm the reported bracket year matches the official field before using the outputs.
+```sh
+Rscript scripts/run_selection_week.R --year=2027
+```
 
-4. **After the Opening Round**, rerun steps 2 and 3 and verify that all twelve slots have winners. Run `Rscript scripts/publish_release.R` to save the checked release in the Project Vault.
-5. **Publish to GitHub Pages.** Run `Rscript scripts/publish_github_pages.R`, then review and commit the updated `output/app/` snapshot to `master`.
-6. **Submit and record.** Enter the brackets and select **Record submitted picks**. Download each entry’s CSV and save it in the dated release folder in the Project Vault.
-
-During the tournament, `Rscript scripts/update_data.R` adds completed games from the ESPN scoreboard; each game keeps its bracket slot however the feed is ordered.
+For a manual data check, `Rscript scripts/update_data.R` reads the official NCAA field, downloads ESPN box scores, and rebuilds ratings through Selection Sunday. The forecast reads the semifinal pairings directly from the NCAA release. For optional public publication, run `Rscript scripts/publish_github_pages.R` after reviewing the results and commit the updated `output/app/` snapshot.
 
 ## Commands
 
