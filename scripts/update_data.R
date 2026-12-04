@@ -27,3 +27,6 @@ refresh_result <- update_tournament_data(config = config)
 
 cat(paste(format_refresh_status_summary(refresh_result, log_path = log_path), collapse = "\n"))
 cat("\n")
+if (identical(refresh_result$status, "blocked")) {
+    quit(save = "no", status = 1L)
+}
