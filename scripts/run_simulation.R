@@ -23,20 +23,17 @@ load_dotenv_file(".env", override = FALSE)
 
 config <- load_project_config()
 source_clean <- release_source_is_clean(project_root)
-dashboard_build_metadata <- build_dashboard_build_metadata(project_root, repo_snapshot_synced = TRUE)
+dashboard_build_metadata <- build_dashboard_build_metadata(project_root)
 results <- run_tournament_simulation(config)
 runtime_dashboard_dir <- path.expand(normalize_project_paths(config)$output$path)
-repo_output_dir <- file.path(project_root, "output")
-rendered_dashboards <- regenerate_dashboard_outputs_from_results(
+regenerate_dashboard_outputs_from_results(
     results = results,
     output_dir = runtime_dashboard_dir,
-    repo_output_dir = repo_output_dir,
     dashboard_build_metadata = dashboard_build_metadata
 )
-synced_app_dirs <- sync_frontend_app(
+sync_frontend_app(
     project_root = project_root,
-    runtime_output_dir = runtime_dashboard_dir,
-    repo_output_dir = repo_output_dir
+    runtime_output_dir = runtime_dashboard_dir
 )
 
 record_completed_release(
@@ -85,15 +82,6 @@ if (!is.null(results$output$candidate_summary)) {
     cat(sprintf("- Candidate brackets: %s\n", results$output$candidate_summary))
 }
 cat(sprintf("- Dashboard app: %s\n", file.path(runtime_dashboard_dir, "app", "index.html")))
-cat(sprintf("- Repo dashboard app dir: %s\n", file.path(repo_output_dir, "app")))
-for (path in rendered_dashboards$repo_output_files) {
-    cat(sprintf("- Synced app entry: %s\n", path))
-}
-if (!is.null(synced_app_dirs)) {
-    for (app_dir in synced_app_dirs) {
-        cat(sprintf("- Frontend app synced: %s\n", app_dir))
-    }
-}
 cat(sprintf("- Technical dashboard app: %s\n", file.path(runtime_dashboard_dir, "app", "technical.html")))
 if (!is.null(results$output$model_quality_latest)) {
     cat(sprintf("- Model quality latest: %s\n", results$output$model_quality_latest))

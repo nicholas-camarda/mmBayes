@@ -65,10 +65,10 @@ For a checkout without the canonical workbooks, verify the pipeline on the commi
 
 ## Selection Sunday runbook
 
-Brackets lock before the first Round of 64 game (Thursday after Selection Sunday). From 2027 the field has 76 teams and twelve Opening Round games, played Tuesday and Wednesday; the 64-team bracket and its scoring are unchanged. A replay of steps 3 and 4 for 2026 took under 2 minutes once the ESPN files were downloaded.
+Check each pool’s deadline before you enter. In 2027 the field has 76 teams, with twelve Opening Round games on March 16 and 17 feeding the 64-team scoring bracket. A replay of steps 3 and 4 for 2026 took under 2 minutes once the ESPN files were downloaded.
 
 1. **Before Selection Sunday.** Confirm the year's date is in `selection_sunday_dates()` in `R/data_refresh.R` (2027: March 14).
-2. **When the bracket is announced.** Add the year's Final Four semifinal pairing (which regions meet) to `final_four_pairings()` in `R/simulation_functions.R`; the NCAA bracket shows it.
+2. **When the bracket is announced.** Add and commit the year’s Final Four semifinal pairing in `final_four_pairings()` in `R/simulation_functions.R`. Use the region matchups on the official NCAA bracket.
 3. **Once Sports-Reference posts the bracket** (`https://www.sports-reference.com/cbb/postseason/men/{year}-ncaa.html`), refresh the data. This downloads the season's ESPN box scores, rebuilds ratings through Selection Sunday and reads the field:
 
     ```sh
@@ -84,9 +84,9 @@ Brackets lock before the first Round of 64 game (Thursday after Selection Sunday
 
     Confirm the reported bracket year matches the official field before using the outputs.
 
-5. **After the Opening Round** (Wednesday night), rerun steps 3 and 4 so play-in winners are resolved from completed games.
-6. **Publish to GitHub Pages** by committing the synced `output/app/` folder to `master`.
-7. **Submit and record.** Enter the brackets and select **Record submitted picks** for the dashboard score, and save the submitted picks as `submitted_entries.csv` (pool, entry, round, region, game, pick) in the dated release folder in the Project Vault.
+5. **After the Opening Round**, rerun steps 3 and 4 and verify that all twelve slots have winners. Run `Rscript scripts/publish_release.R` to save the checked release in the Project Vault.
+6. **Publish to GitHub Pages.** Run `Rscript scripts/publish_github_pages.R`, then review and commit the updated `output/app/` snapshot to `master`.
+7. **Submit and record.** Enter the brackets and select **Record submitted picks**. Download each entry’s CSV and save it in the dated release folder in the Project Vault.
 
 During the tournament, `Rscript scripts/update_data.R` adds completed games from the ESPN scoreboard; each game keeps its bracket slot however the feed is ordered.
 
@@ -95,8 +95,8 @@ During the tournament, `Rscript scripts/update_data.R` adds completed games from
 | Command | Purpose |
 |---|---|
 | `Rscript scripts/update_data.R` | Refresh ratings, the tournament field and results |
-| `Rscript scripts/run_simulation.R` | Full pipeline: fit, backtest, choose entries, export, sync the app |
-| `Rscript scripts/regenerate_and_sync_dashboards.R` | Rebuild the app from the saved run without refitting |
+| `Rscript scripts/run_simulation.R` | Full pipeline: fit, backtest, choose entries, and write the runtime app |
+| `Rscript scripts/regenerate_and_sync_dashboards.R` | Rebuild the app and sync the Pages snapshot from the saved run |
 | `Rscript scripts/run_bracket_candidates.R` | Refit and choose entries without the full backtest |
 | `Rscript scripts/evaluate_model_selection.R` | Forward-in-time comparison of winner models (shown on the diagnostics page) |
 | `Rscript scripts/evaluate_betting_lines.R` | Test historical betting lines against Barthag (#25) |

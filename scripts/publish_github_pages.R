@@ -24,10 +24,8 @@ setwd(project_root)
 pkgload::load_all(project_root, export_all = TRUE, helpers = FALSE, quiet = TRUE)
 
 dashboard_app_dir <- "app"
-runtime_output_root <- path.expand(Sys.getenv(
-    "MMBAYES_PAGES_SOURCE",
-    unset = default_runtime_output_root()
-))
+config <- load_project_config()
+runtime_output_root <- path.expand(Sys.getenv("MMBAYES_PAGES_SOURCE", unset = config$output$path))
 
 required_paths <- c(
     file.path(runtime_output_root, dashboard_app_dir, "index.html"),
