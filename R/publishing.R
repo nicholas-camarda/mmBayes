@@ -87,11 +87,13 @@ record_completed_release <- function(output_dir, prefix, entries, run_id, source
 #' @param config Optional project configuration list.
 #' @param release_date A date or date-like value used to name the release.
 #' @param publish_root Base cloud publish root.
+#' @param before_publish Optional check after staging and just before publication.
 #' @return The release folder, manifest and published deliverable paths.
 #' @keywords internal
 publish_release_bundle <- function(config = NULL,
                                    release_date = Sys.Date(),
-                                   publish_root = default_publish_root()) {
+                                   publish_root = default_publish_root(),
+                                   before_publish = NULL) {
     config <- normalize_project_paths(config %||% load_project_config())
     output_dir <- config$output$path
     release_root <- project_publish_release_root(release_date, publish_root = publish_root)
@@ -144,6 +146,7 @@ publish_release_bundle <- function(config = NULL,
         sprintf("  - %s  %s", record$files$sha256, paths)
     ), file.path(staging, manifest), useBytes = TRUE)
 
+    if (!is.null(before_publish)) before_publish()
     if (file.exists(release_root) || !file.rename(staging, release_root)) {
         stop_with_message(sprintf("Could not publish to dated release folder: %s", release_root))
     }

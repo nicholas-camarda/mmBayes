@@ -30,8 +30,12 @@ parse_official_tournament_bracket <- function(payload, year) {
         stop_with_message(sprintf("Official %s NCAA bracket: %s", year, detail))
     }
     contests <- payload$data$mmlContests
-    if (length(payload$errors) || length(contests) == 0L) {
-        invalid("the feed has no published contests")
+    if (length(payload$errors) > 0L) {
+        invalid("the provider returned an error")
+    }
+    if (length(contests) == 0L) {
+        stop(errorCondition(sprintf("Official %s NCAA bracket: the feed has no published contests", year),
+            class = "tournament_field_unpublished"))
     }
 
     games <- purrr::map_dfr(contests, function(game) {
