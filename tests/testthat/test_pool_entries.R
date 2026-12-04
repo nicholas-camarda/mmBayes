@@ -171,3 +171,23 @@ test_that("only 64 champions remain eligible after the 2027 Opening Round", {
     expect_setequal(entries$champion, setdiff(teams$Team, pairs$loser))
     expect_false(any(vapply(entries$picks, function(picks) any(picks$winner %in% pairs$loser), logical(1))))
 })
+
+test_that("pool advancement uses the draws available in a small fitted posterior", {
+    withr::local_options(list(mmBayes.stan_chains = 1L, mmBayes.stan_iter = 80L, mmBayes.stan_refresh = 0L))
+    teams <- normalize_team_features(make_fixture_team_features(current_year = 2025L, history_years = 2024L))
+    results <- make_fixture_game_results(teams, history_years = 2024L)
+    model <- fit_tournament_model(
+        build_explicit_matchup_history(teams, results),
+        predictor_columns = "barthag_logit_diff",
+        include_diagnostics = FALSE,
+        use_cache = FALSE
+    )
+    active <- dplyr::filter(teams, Year == "2025")
+    available <- nrow(as.matrix(model$model))
+    capped <- generate_pool_entries(active, model, draws = available, n_entries = 1L)
+    requested <- generate_pool_entries(active, model, draws = available + 1L, n_entries = 1L)
+    expect_equal(nrow(attr(requested, "tree")$win_draws), available)
+    expect_identical(attr(capped, "tree")$win_draws, attr(requested, "tree")$win_draws)
+    expect_identical(capped[[1]]$matchups$winner, requested[[1]]$matchups$winner)
+    expect_equal(capped[[1]]$expected_score, requested[[1]]$expected_score)
+})
