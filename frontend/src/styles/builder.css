@@ -195,7 +195,14 @@
 .bb-actions {
   grid-column: 1 / -1;
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
+}
+.bb-actions button {
+  white-space: nowrap;
+}
+.bb-entry-notice {
+  grid-column: 1 / -1;
 }
 
 .bb-layout {
