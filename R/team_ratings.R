@@ -177,17 +177,18 @@ parse_espn_flag <- function(x) {
 #' Build team-game rows for Division I games
 #'
 #' Joins each team's box-score row to its opponent's row and the schedule.
-#' Division I teams are those with at least `min_games` box-score rows in the
-#' season; games against other opponents are dropped.
+#' Eligible teams have at least `min_games` box-score rows in the requested
+#' window. Games against other opponents are dropped.
 #'
 #' @param team_box Team box-score rows for one season.
 #' @param schedule Schedule rows for the same season.
-#' @param min_games Minimum season games for a team to count as Division I.
+#' @param min_games Minimum games in the window for a team to count as Division I.
+#' @param cutoff_date Last game date in the window, or NULL for the full file.
 #'
 #' @return A tibble with one row per team per Division I game, carrying both
 #'   teams' counting stats, possessions, location and conference IDs.
 #' @keywords internal
-build_espn_team_games <- function(team_box, schedule, min_games = 15L) {
+build_espn_team_games <- function(team_box, schedule, min_games = 15L, cutoff_date = NULL) {
     box <- team_box %>%
         dplyr::mutate(
             game_id = as.character(game_id),
@@ -196,6 +197,10 @@ build_espn_team_games <- function(team_box, schedule, min_games = 15L) {
             game_date = as.Date(substr(as.character(game_date), 1, 10))
         ) %>%
         dplyr::distinct(game_id, team_id, .keep_all = TRUE)
+
+    if (!is.null(cutoff_date)) {
+        box <- dplyr::filter(box, game_date <= as.Date(cutoff_date))
+    }
 
     division_one <- box %>%
         dplyr::count(team_id, name = "games") %>%
@@ -530,7 +535,7 @@ espn_conference_names <- function() {
 compute_season_team_ratings <- function(season, raw_dir, cutoff_date = ratings_cutoff_date(season), refresh = FALSE) {
     paths <- download_espn_season_files(season, raw_dir, refresh = refresh)
     season_data <- read_espn_season_files(paths)
-    games <- build_espn_team_games(season_data$team_box, season_data$schedule)
+    games <- build_espn_team_games(season_data$team_box, season_data$schedule, cutoff_date = cutoff_date)
     compute_team_ratings(games, cutoff_date, conference_names = espn_conference_names()) %>%
         dplyr::mutate(Year = as.character(season), .before = 1)
 }

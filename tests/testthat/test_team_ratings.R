@@ -290,3 +290,21 @@ test_that("Torvik validation requires an independent archived workbook", {
     writexl::write_xlsx(dplyr::bind_rows(clean, clean), file)
     expect_error(read_torvik_reference(file, "Barthag"), "duplicate year/team rows")
 })
+
+test_that("late games cannot qualify a team to enter earlier ratings", {
+    season <- make_synthetic_espn_season()
+    cutoff <- as.Date("2025-03-16")
+    border_team <- season$team_ids[[1]]
+    border_games <- season$team_box$game_id[season$team_box$team_id == border_team]
+    late_games <- border_games[-seq_len(14L)]
+    box <- season$team_box %>% dplyr::mutate(
+        game_date = ifelse(game_id %in% late_games, "2025-03-17", "2025-03-15")
+    )
+
+    cutoff_games <- build_espn_team_games(box, season$schedule, cutoff_date = cutoff)
+    full_games <- build_espn_team_games(box, season$schedule)
+    expect_true(border_team %in% full_games$team_id)
+    expect_false(border_team %in% cutoff_games$team_id)
+    expect_false(border_team %in% cutoff_games$opponent_team_id)
+    expect_setequal(unique(cutoff_games$team_id), setdiff(season$team_ids, border_team))
+})

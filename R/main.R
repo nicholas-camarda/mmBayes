@@ -12,6 +12,9 @@ library(logger)
 #' @export
 run_tournament_simulation <- function(config = NULL) {
     config <- config %||% load_project_config()
+    if (!isTRUE(config$model$backtest)) {
+        stop_with_message("The full pipeline requires model.backtest: true. Use scripts/run_bracket_candidates.R for a candidate-only run.")
+    }
     output_dir <- config$output$path %||% default_runtime_output_root()
     engine <- config$model$engine %||% "stan_glm"
     bart_config <- config$model$bart %||% list()
@@ -35,6 +38,9 @@ run_tournament_simulation <- function(config = NULL) {
     logger::log_info("Run log path: {run_log_path}")
     logger::log_info("Loading tournament data")
     data <- load_tournament_data(config)
+    if (length(data$historical_years) < 2L) {
+        stop_with_message("The full pipeline needs at least two completed historical tournaments for a rolling backtest.")
+    }
     logger::log_info(
         "Loaded tournament data: bracket_year={data$bracket_year}, current_teams={nrow(data$current_teams)}, historical_team_rows={nrow(data$historical_teams)}, historical_game_rows={nrow(data$historical_games)}, matchup_training_rows={nrow(data$historical_matchups)}, completed_current_games={nrow(data$current_completed_results)}"
     )
@@ -69,28 +75,20 @@ run_tournament_simulation <- function(config = NULL) {
     )
     logger::log_info("Total-points model ready: engine={total_points_model$engine %||% engine}")
     logger::log_info("Running backtest")
-    backtest_results <- if (isTRUE(config$model$backtest)) {
-        run_rolling_backtest(
-            historical_teams = data$historical_teams,
-            historical_actual_results = data$historical_actual_results,
-            predictor_columns = matchup_predictors,
-            engine = engine,
-            bart_config = bart_config,
-            random_seed = config$model$random_seed,
-            draws = draws_budget,
-            cache_dir = model_cache_dir,
-            use_cache = use_model_cache,
-            interaction_terms = interaction_terms,
-            prior_type = config$model$prior_type %||% "normal"
-        )
-    } else {
-        NULL
-    }
-    if (!is.null(backtest_results$summary)) {
-        logger::log_info("Backtest summary rows available: {nrow(backtest_results$summary)}")
-    } else {
-        logger::log_info("Backtest skipped or unavailable")
-    }
+    backtest_results <- run_rolling_backtest(
+        historical_teams = data$historical_teams,
+        historical_actual_results = data$historical_actual_results,
+        predictor_columns = matchup_predictors,
+        engine = engine,
+        bart_config = bart_config,
+        random_seed = config$model$random_seed,
+        draws = draws_budget,
+        cache_dir = model_cache_dir,
+        use_cache = use_model_cache,
+        interaction_terms = interaction_terms,
+        prior_type = config$model$prior_type %||% "normal"
+    )
+    logger::log_info("Backtest summary rows available: {nrow(backtest_results$summary)}")
     logger::log_info("Simulating deterministic reference bracket")
     simulation_results <- simulate_full_bracket(
         all_teams = data$current_teams,
@@ -121,11 +119,13 @@ run_tournament_simulation <- function(config = NULL) {
     decision_sheet <- build_decision_sheet(candidate_results, round_weights = pool_settings$round_points)
     logger::log_info("Decision sheet built with {nrow(decision_sheet)} matchup row(s)")
     logger::log_info("Predicting candidate championship tiebreakers and matchup totals")
+    championship_totals <- predict_championship_totals(data$current_teams, total_points_model, draws_budget)
     total_points_predictions <- predict_candidate_total_points(
         candidates = candidate_results,
         current_teams = data$current_teams,
         total_points_model = total_points_model,
-        draws = draws_budget
+        draws = draws_budget,
+        championship_totals = championship_totals
     )
     if (!is.null(total_points_predictions$candidate_summaries)) {
         logger::log_info("Tiebreaker summaries built for {nrow(total_points_predictions$candidate_summaries)} candidate(s)")
@@ -138,7 +138,8 @@ run_tournament_simulation <- function(config = NULL) {
         total_points_model = total_points_model,
         data = data,
         pool_settings = pool_settings,
-        draws = draws_budget
+        draws = draws_budget,
+        championship_totals = championship_totals
     )
     model_overview <- summarize_model_overview(model_results, draws = draws_budget, history_summary = data$history_summary)
     total_points_model_overview <- summarize_model_overview(total_points_model, draws = draws_budget)

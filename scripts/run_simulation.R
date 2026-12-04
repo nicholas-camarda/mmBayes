@@ -22,13 +22,11 @@ pkgload::load_all(project_root, export_all = TRUE, helpers = FALSE, quiet = TRUE
 load_dotenv_file(".env", override = FALSE)
 
 config <- load_project_config("config.yml")
+source_clean <- release_source_is_clean(project_root)
+dashboard_build_metadata <- build_dashboard_build_metadata(project_root, repo_snapshot_synced = TRUE)
 results <- run_tournament_simulation(config)
 runtime_dashboard_dir <- path.expand(normalize_project_paths(config)$output$path)
 repo_output_dir <- file.path(project_root, "output")
-dashboard_build_metadata <- build_dashboard_build_metadata(
-    project_root = project_root,
-    repo_snapshot_synced = TRUE
-)
 rendered_dashboards <- regenerate_dashboard_outputs_from_results(
     results = results,
     output_dir = runtime_dashboard_dir,
@@ -39,6 +37,15 @@ synced_app_dirs <- sync_frontend_app(
     project_root = project_root,
     runtime_output_dir = runtime_dashboard_dir,
     repo_output_dir = repo_output_dir
+)
+
+record_completed_release(
+    output_dir = runtime_dashboard_dir,
+    prefix = config$output$prefix %||% "tournament_sim",
+    entries = length(results$candidates),
+    run_id = tools::file_path_sans_ext(basename(results$output$log_path)),
+    source_commit = dashboard_build_metadata$commit_full,
+    source_clean = source_clean
 )
 
 champion <- results$final_four$champion

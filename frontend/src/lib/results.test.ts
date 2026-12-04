@@ -68,6 +68,20 @@ describe("results view", () => {
     expect(flipped.picks[game.parent!.id]).not.toBe(actual[game.id]);
   });
 
+  it("scores a completed game even when an earlier result is missing", () => {
+    const game = model.games.find((node) => node.round === "Round of 32")!;
+    const [teamA, teamB] = matchup(game, best.picks);
+    const winner = best.picks[game.id];
+    const otherTeam = game.kids![0].teams.find((team) => team !== teamA)!;
+    const draft = { ...best.picks, [game.kids![0].id]: otherTeam };
+    const played = playOut(model, [{ round: game.round!, teamA, teamB, winner }], draft);
+    expect(played.played).toBe(1);
+    expect(played.winners[game.id]).toBe(winner);
+    expect(matchup(game, played.picks)).toEqual([teamA, teamB]);
+    expect(scoreEntry(model, played, best.picks).points).toBe(2);
+    expect(yearCalibration(model, played)?.games).toBe(1);
+  });
+
   it("computes this year's log loss and Brier score from the matchups that happened", () => {
     const played = playOut(model, resultsFrom(best.picks), best.picks);
     const calibration = yearCalibration(model, played)!;

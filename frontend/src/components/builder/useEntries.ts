@@ -6,6 +6,7 @@ import {
   solve,
   type BracketModel,
   type Locks,
+  type Picks,
   type Solution,
 } from "../../lib/bracketModel";
 
@@ -15,6 +16,8 @@ export interface Entry {
   startChampion: string;
   locks: Locks;
   history: Locks[];
+  submittedPicks?: Picks;
+  submittedTiebreaker?: number;
 }
 
 export interface EntryView extends Entry {
@@ -34,29 +37,53 @@ function startingEntries(builder: BuilderPayload, model: BracketModel): Entry[] 
   }));
 }
 
-function loadSaved(builder: BuilderPayload, model: BracketModel): Entry[] | null {
+function loadSaved(
+  builder: BuilderPayload,
+  model: BracketModel,
+): { entries: Entry[]; notice: string | null } {
+  let saved: Entry[] | undefined;
   try {
     const raw = window.localStorage?.getItem(storageKey(builder.year));
-    if (!raw) return null;
-    const saved = JSON.parse(raw) as Entry[];
-    // Saved picks must still be valid for this year's bracket.
-    const valid = saved.every(
-      (entry) =>
-        Object.entries(entry.locks).every(([id, team]) => model.nodes[id]?.teams.includes(team)) &&
-        solve(model, entry.locks) !== null,
-    );
-    return valid && saved.length ? saved.map((entry) => ({ ...entry, history: [] })) : null;
+    saved = raw ? JSON.parse(raw) : undefined;
   } catch {
-    return null;
+    // The defaults are usable if browser storage is unavailable or unreadable.
   }
+  const changed = new Set<string>();
+  const entries = (Array.isArray(saved) ? saved : []).flatMap((entry) => {
+    if (!entry || !Number.isInteger(entry.id) || !entry.locks) return [];
+    let locks: Locks = {};
+    for (const [id, team] of Object.entries(entry.locks)) {
+      const known = model.playInWinner(team);
+      if (model.nodes[id]?.teams.includes(team) && (!known || known === team)) {
+        locks = lockPick(model, locks, id, team).locks;
+      } else {
+        changed.add(team);
+      }
+    }
+    const start = solve(model, {}, entry.startChampion);
+    if (!start) changed.add(entry.startChampion);
+    return [
+      {
+        ...entry,
+        startChampion: start?.champion ?? solve(model, locks)!.champion,
+        locks,
+        history: [],
+      },
+    ];
+  });
+  return {
+    entries: entries.length ? entries : startingEntries(builder, model),
+    notice: changed.size
+      ? `Updated draft picks after the field changed: ${[...changed].join(", ")}.`
+      : null,
+  };
 }
 
 export function useEntries(builder: BuilderPayload, model: BracketModel) {
-  const [entries, setEntries] = useState<Entry[]>(
-    () => loadSaved(builder, model) ?? startingEntries(builder, model),
-  );
+  const [saved] = useState(() => loadSaved(builder, model));
+  const [entries, setEntries] = useState(saved.entries);
   const [activeId, setActiveId] = useState<number>(entries[0].id);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState(saved.notice);
 
   useEffect(() => {
     try {
@@ -138,8 +165,17 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
     setNotice(null);
   };
 
+  const recordSubmission = (tiebreaker?: number) => {
+    if (active.submittedPicks) return;
+    update(active.id, (entry) => ({
+      ...entry,
+      submittedPicks: { ...active.solution.picks },
+      submittedTiebreaker: tiebreaker,
+    }));
+  };
+
   const removeEntry = (id: number) => {
-    if (entries.length <= 1) return;
+    if (entries.length <= 1 || entries.find((entry) => entry.id === id)?.submittedPicks) return;
     setEntries((current) => current.filter((entry) => entry.id !== id));
     if (id === activeId) setActiveId(entries.find((entry) => entry.id !== id)!.id);
   };
@@ -156,6 +192,7 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
     reset,
     addEntry,
     removeEntry,
+    recordSubmission,
     notice,
   };
 }

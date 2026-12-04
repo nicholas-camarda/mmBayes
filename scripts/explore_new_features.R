@@ -42,9 +42,9 @@ years <- sort(unique(as.integer(features$Year)))
 season_extras <- function(year) {
     paths <- download_espn_season_files(year, config$data$espn_raw_dir)
     season <- read_espn_season_files(paths)
-    games <- build_espn_team_games(season$team_box, season$schedule)
     cutoff <- ratings_cutoff_date(year)
-    window <- games %>% dplyr::filter(game_date <= cutoff, poss >= 40, poss <= 110)
+    games <- build_espn_team_games(season$team_box, season$schedule, cutoff_date = cutoff)
+    window <- games %>% dplyr::filter(poss >= 40, poss <= 110)
     ratings <- compute_team_ratings(games, cutoff)
     mu <- mean(c(ratings$AdjOE, ratings$AdjDE))
 

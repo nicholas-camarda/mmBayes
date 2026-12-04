@@ -203,13 +203,28 @@ evaluate_canonical_data_quality <- function(team_features, game_results) {
         max_game_index = c(rep(c(8L, 4L, 2L, 1L), times = length(bracket_region_levels())), 2L, 1L, expected_play_in_games(current_year))
     )
 
+    current_field <- dplyr::filter(team_features, Year == current_year)
+    losses <- current_year_completed_results %>%
+        dplyr::transmute(loser = ifelse(winner == teamA, teamB, teamA), loss_round = match(round, round_levels())) %>%
+        dplyr::arrange(loss_round) %>%
+        dplyr::distinct(loser, .keep_all = TRUE)
     current_year_game_index_issues <- current_year_completed_results %>%
+        dplyr::mutate(
+            expected_index = bracket_game_indices(., current_field, current_year),
+            prior_loss = dplyr::coalesce(losses$loss_round[match(teamA, losses$loser)], Inf) < match(round, round_levels()) |
+                dplyr::coalesce(losses$loss_round[match(teamB, losses$loser)], Inf) < match(round, round_levels())
+        ) %>%
+        dplyr::add_count(region, round, game_index, name = "games_in_slot") %>%
         dplyr::left_join(current_year_game_index_limits, by = c("region", "round")) %>%
         dplyr::filter(
             is.na(max_game_index) |
                 is.na(game_index) |
                 game_index < 1L |
-                game_index > max_game_index
+                game_index > max_game_index |
+                is.na(expected_index) |
+                (round != "First Four" & game_index != expected_index) |
+                games_in_slot > 1L |
+                prior_loss
         ) %>%
         dplyr::select(Year, region, round, game_index, teamA, teamB, max_game_index) %>%
         dplyr::arrange(round, region, game_index)
@@ -557,7 +572,7 @@ assert_canonical_data_quality <- function(team_features, game_results) {
             dplyr::pull(text)
         issues <- c(
             issues,
-            paste("Current-year completed rows contain impossible game-index assignments:", paste(current_game_index_text, collapse = "; "))
+            paste("Current-year completed rows contain impossible game-index assignments or participants:", paste(current_game_index_text, collapse = "; "))
         )
     }
 

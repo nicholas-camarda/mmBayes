@@ -15,8 +15,18 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
   const model = useMemo(() => buildBracketModel(builder), [builder]);
   const teams = useMemo(() => Object.fromEntries(builder.teams.map((t) => [t.team, t])), [builder]);
   const best = useMemo(() => solve(model, {})!, [model]);
-  const { entries, active, setActiveId, pick, undo, reset, addEntry, removeEntry, notice } =
-    useEntries(builder, model);
+  const {
+    entries,
+    active,
+    setActiveId,
+    pick,
+    undo,
+    reset,
+    addEntry,
+    removeEntry,
+    recordSubmission,
+    notice,
+  } = useEntries(builder, model);
   const [selected, setSelected] = useState<string | null>(null);
   const showResults = useMemo(() => hasResults(builder), [builder]);
   const [view, setView] = useState<"bracket" | "model" | "results">("bracket");
@@ -49,18 +59,14 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
   };
 
   const downloadPicks = () => {
+    const picks = active.submittedPicks ?? active.solution.picks;
+    const csvTiebreaker = active.submittedPicks ? active.submittedTiebreaker : tiebreaker;
     const rows = model.games
       .filter((g) => g.round !== "First Four")
-      .map((g) => [
-        g.round,
-        g.region,
-        g.index,
-        ...matchup(g, active.solution.picks),
-        active.solution.picks[g.id],
-      ]);
+      .map((g) => [g.round, g.region, g.index, ...matchup(g, picks), picks[g.id]]);
     const csv = [["round", "region", "game", "team_a", "team_b", "pick"], ...rows]
       .map((row) => row.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))
-      .concat(`"tiebreaker","","","","","${tiebreaker ?? ""}"`)
+      .concat(`"tiebreaker","","","","","${csvTiebreaker ?? ""}"`)
       .join("\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
     const link = document.createElement("a");
@@ -112,7 +118,7 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
               >
                 Entry {entry.id}: {entry.solution.champion}
               </button>
-              {entries.length > 1 && (
+              {entries.length > 1 && !entry.submittedPicks && (
                 <button
                   type="button"
                   className="bb-remove"
@@ -154,9 +160,21 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
             Reset entry
           </button>
           <button type="button" onClick={downloadPicks}>
-            Download picks
+            {active.submittedPicks ? "Download submitted picks" : "Download picks"}
+          </button>
+          <button
+            type="button"
+            onClick={() => recordSubmission(tiebreaker)}
+            disabled={!!active.submittedPicks}
+          >
+            {active.submittedPicks ? "Submitted picks recorded" : "Record submitted picks"}
           </button>
         </div>
+        {notice && !panelOpen && (
+          <div className="bb-notice bb-entry-notice" role="status">
+            {notice}
+          </div>
+        )}
       </header>
 
       {view === "bracket" ? (
@@ -185,7 +203,7 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
               score={active.solution.score}
               bestPick={startPicks}
               selected={selected}
-              notice={notice}
+              notice={panelOpen ? notice : null}
               onSelect={select}
               onPick={pick}
               onClose={() => setPanelOpen(false)}

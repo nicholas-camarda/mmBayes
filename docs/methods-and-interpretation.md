@@ -74,10 +74,12 @@ The choices below were made on the linked issues, with the evidence recorded the
 
 The repo has four different command-line entrypoints for simulation and dashboard output, and they are not interchangeable:
 
-- `Rscript scripts/run_simulation.R` is the authoritative full pipeline. It fits the models, optionally runs the rolling backtest, simulates the bracket, generates candidates, writes the full output bundle including the saved results RDS, and syncs the React dashboard app under `output/app/`.
+- `Rscript scripts/run_simulation.R` is the authoritative full pipeline. It fits the models, runs the rolling backtest, simulates the bracket, generates candidates, writes the full output bundle including the saved results RDS, and syncs the React dashboard app under `output/app/`.
 - `Rscript scripts/run_bracket_candidates.R` is a lighter rerun for bracket outputs when you do not want the full backtest, but it still reloads or refits models and regenerates bracket candidates. It is not a render-only command.
 - `Rscript scripts/regenerate_and_sync_dashboards.R` is the preferred command for dashboard/UI iteration. It loads the saved full results bundle, regenerates dashboard payloads, and syncs the tracked repo `output/app/` copy without rerunning simulation.
 - `Rscript scripts/publish_github_pages.R` is internal plumbing. It only copies an already-rendered dashboard app into the tracked repo `output/app/` directory. It does not regenerate dashboards and is not a normal operator command.
+
+The full workflow requires `model.backtest: true` and at least two completed historical tournaments. Use the candidates-only command for a run without a fresh backtest.
 
 Use the render-only path when the cached full results bundle is already valid and you only changed dashboard code or documentation-linked HTML output.
 
