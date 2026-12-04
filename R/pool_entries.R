@@ -61,7 +61,7 @@ pairwise_win_draws <- function(team_a, team_b, round_name, teams_by_name, model_
     rows <- purrr::map2_dfr(team_a, team_b, function(a, b) {
         prepare_prediction_row(teams_by_name[[a]], teams_by_name[[b]], round_name)
     })
-    withr::with_seed(20270314L, predict_matchup_rows(rows, model_results, draws = draws))
+    withr::with_seed(bracket_posterior_seed, predict_matchup_rows(rows, model_results, draws = draws))
 }
 
 #' Probability that each team wins each node of the bracket
