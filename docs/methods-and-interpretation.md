@@ -88,13 +88,16 @@ The choices below were made on the linked issues, with the evidence recorded the
 
 ## Operational Entrypoints
 
-The command-line entrypoints cover simulation, dashboard rendering and publication.
+The command-line entrypoints cover simulation, dashboard rendering and publication. The [Selection Week runbook](selection-week.md) covers the scheduled forecast and scoring jobs.
+
+- `Rscript scripts/update_data.R` refreshes the tournament field, ratings and results.
 
 - `Rscript scripts/run_selection_week.R --year=2027` advances the seasonal workflow. It prepares historical fits and the annual comparison, builds the preview, and freezes the bracket after all Opening Round winners are confirmed and before the published ESPN deadline.
 - `Rscript scripts/run_season_results.R --year=2027` refreshes and scores completed games against the frozen picks. It maintains a separate results view and writes the final report after the title game.
 - `Rscript scripts/run_simulation.R` is the authoritative full pipeline. It fits the models, runs the rolling backtest, simulates the bracket, generates candidates, and writes the full bundle and React dashboard app to the configured runtime output directory.
 - `Rscript scripts/run_bracket_candidates.R` is a lighter rerun for bracket outputs when you do not want the full backtest, but it still reloads or refits models and regenerates bracket candidates. It is not a render-only command.
 - `Rscript scripts/regenerate_and_sync_dashboards.R` is the preferred command for dashboard/UI iteration. It loads the saved full results bundle, regenerates dashboard payloads, and syncs the tracked repo `output/app/` copy without rerunning simulation.
+- `Rscript scripts/publish_release.R` copies the verified bundle of deliverables to the dated Project Vault release.
 - `Rscript scripts/publish_github_pages.R` copies the rendered app from the configured runtime directory into the tracked `output/app/` snapshot for GitHub Pages.
 
 The full workflow requires `model.backtest: true` and at least two completed historical tournaments. Use the candidates-only command for a run without a fresh backtest.
@@ -764,9 +767,13 @@ The new pick is locked, and every game that does not involve the dropped team ke
 
 Worked example (2026): the Elite 8 game between Florida and Houston is a coin flip (50%). Picking Houston instead of Florida costs 0.16 expected points and changes no other pick, because Florida was not picked to win the Final Four. If the user had first picked Florida to win its semifinal, picking Houston in the Elite 8 would remove that semifinal pick and refill it with the best remaining team.
 
-![Decision panel for the South Elite 8 game](figures/dashboard-decision-panel.png)
+![Bracket after changing the South Elite 8 pick](figures/dashboard-after-change.png)
+
+![Bracket builder on a phone](figures/dashboard-phone.png)
 
 ### The decision panel
+
+![Decision panel for the South Elite 8 game](figures/dashboard-decision-panel.png)
 
 For the selected game the panel shows each team's win chance, with the range covering 90% of posterior draws when it is wider than 2 points; each team's chance of winning every later round; the gap in Barthag that the model uses; and context statistics (offense, defense, tempo, wins above bubble, shooting, turnovers, rebounding) that the model does not use. Each pick button shows the change in the bracket's expected points and how many later picks would change, before the user clicks.
 
@@ -818,6 +825,8 @@ The favorite-in-every-game bracket takes the more likely winner in each game, co
 
 The scheduled scoring job reads completed games for the bracket year and writes a separate **Results** view in the dated Project Vault release. It keeps the original picks and files frozen. The final report compares both delivered entries and the favorites bracket after all 63 scoring games.
 
+![Results view for the completed 2026 tournament](figures/dashboard-results.png)
+
 ### How the entries scored
 
 Each entry is scored with the standard pool rule: a pick earns its round's points (1, 2, 4, 8, 16, 32) when that team wins that game, for 192 points at most. The table gives points, correct picks out of the games played, and, while the tournament is under way, the maximum still possible: the points won plus every remaining pick whose team has not lost. Worked example: an entry whose champion loses in the Round of 32 can no longer earn the 32 + 16 + 16 + 8 + 4 points that pick carried in later rounds, so its maximum drops by those points at once. The automatic scorecard uses the two delivered entries. Browser entries and any recorded ESPN submissions have their own scores in the results view.
@@ -835,6 +844,8 @@ The bracket shows the actual games with the model's chance for each matchup that
 ## Diagnostics Page
 
 The second page (`technical.html`) holds the evidence behind the winner model. It has three parts.
+
+![Model diagnostics and rolling backtest](figures/dashboard-diagnostics.png)
 
 ### Which winner model
 
