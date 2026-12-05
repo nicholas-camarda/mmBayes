@@ -69,10 +69,12 @@ test_that("README documents the app, its commands and where outputs go", {
 
     expect_match(readme_text, "nicholas-camarda\\.github\\.io/mmBayes/output/app/index\\.html")
     expect_match(readme_text, "open `output/app/index\\.html` in a browser")
-    expect_match(readme_text, "scripts/regenerate_and_sync_dashboards\\.R")
     expect_match(readme_text, "scripts/run_simulation\\.R")
     expect_match(readme_text, "runtime/output/app/")
     expect_match(readme_text, "Selection Sunday runbook")
+    expect_true(file.exists(file.path(repo_root, ".github/workflows/ci.yml")))
+    expect_match(readme_text, "ci.yml/badge.svg?branch=master&event=push", fixed = TRUE)
+    expect_match(readme_text, "npx playwright install chromium", fixed = TRUE)
     for (figure in regmatches(readme_text, gregexpr("docs/figures/[a-z-]+\\.png", readme_text))[[1]]) {
         expect_true(file.exists(file.path(repo_root, figure)), info = figure)
     }
@@ -129,11 +131,14 @@ test_that("seasonal documentation covers the official field and frozen release",
     methods <- read_doc("docs/methods-and-interpretation.md")
     readme <- read_doc("README.md")
     runtime <- read_doc("docs/runtime-roots.md")
+    seasonal <- read_doc("docs/selection-week.md")
 
+    expect_match(readme, "[2027 automation runbook](docs/selection-week.md)", fixed = TRUE)
+    expect_match(seasonal, "Rscript scripts/install_selection_week.R --year=2027 --results", fixed = TRUE)
     expect_match(methods, "From 2027, it uses the official NCAA advancement links", fixed = TRUE)
     expect_no_match(methods, "The Final Four is then paired as", fixed = TRUE)
     expect_match(methods, "individual scores for the predicted winner and runner-up", fixed = TRUE)
-    expect_match(readme, "deliverables/app/index.html", fixed = TRUE)
+    expect_match(seasonal, "deliverables/app/index.html", fixed = TRUE)
     expect_match(runtime, "results/app/index.html", fixed = TRUE)
     expect_match(runtime, "results/season_results.md", fixed = TRUE)
 })

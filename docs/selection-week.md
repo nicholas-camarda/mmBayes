@@ -1,0 +1,33 @@
+# 2027 Selection Week runbook
+
+## Install the Mac jobs
+
+Build the frontend and configure the workbooks from the main checkout using the [setup instructions](../README.md#run-with-tournament-data). Install both jobs from that checkout. If you use a separate configuration file, set `MMBAYES_CONFIG` to its absolute path for each command.
+
+```sh
+Rscript scripts/install_selection_week.R --year=2027
+Rscript scripts/install_selection_week.R --year=2027 --results
+```
+
+## Forecast and entry
+
+The 2027 forecast job runs every ten minutes from March 7 through March 19 while the Mac is awake, online, and logged in. It prepares the historical fits, builds a preview from the official 76-team field, then waits for the twelve Opening Round results and a verified ESPN entry deadline. It sends a local notification when the final bracket is ready or the deadline is at risk.
+
+The status is saved at `runtime/selection-week/2027/status.json`. When it says `ready`, open `deliverables/app/index.html` in the dated Project Vault release. It has two 63-pick entries. Copy the picks and the displayed championship score for each finalist into ESPN by hand.
+
+The ready status also links to `annual_tuning.md`. It explains which strategy was tested on past tournaments, which settings the delivered entries use, and which picks the alternative would change. The comparison CSV and calibration evidence are in the same release.
+
+## Results
+
+The 2027 results job checks for completed games every 30 minutes from March 18 through April 15, and stops refreshing once the final report is complete. The `results-status.json` file beside the Selection Week status links to the updated results view and, once all 63 scoring games are complete, the final report. Both are in the dated Vault release's `results/` folder. The original deliverables keep the picks and scoring rules used before the entry deadline.
+
+## Manual runs and public snapshots
+
+To run the same scheduled command on demand or from a different host scheduler, use:
+
+```sh
+Rscript scripts/run_selection_week.R --year=2027
+Rscript scripts/run_season_results.R --year=2027
+```
+
+For a manual data check, `Rscript scripts/update_data.R` reads the official NCAA field, downloads ESPN box scores, and rebuilds ratings through Selection Sunday. The forecast reads the semifinal pairings directly from the NCAA release. For optional public publication, run `Rscript scripts/publish_github_pages.R` after reviewing the results and commit the updated `output/app/` snapshot.
