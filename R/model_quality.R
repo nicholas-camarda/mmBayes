@@ -112,7 +112,7 @@ summarize_model_overview <- function(model_results, draws = NULL, history_summar
         predictor_summary = if (length(feature_columns) == 0) {
             "No predictors were recorded."
         } else {
-            head_labels <- head(feature_columns, n = 6L)
+            head_labels <- utils::head(feature_columns, n = 6L)
             suffix <- if (length(feature_columns) > length(head_labels)) " ..." else ""
             sprintf("%s predictors: %s%s", length(feature_columns), paste(head_labels, collapse = ", "), suffix)
         },

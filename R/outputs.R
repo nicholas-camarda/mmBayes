@@ -164,6 +164,8 @@ build_dashboard_build_metadata <- function(project_root,
 #' @param quality_signature Optional fingerprint used to match a cached quality artifact.
 #' @param total_points_predictions Optional list returned by
 #'   [predict_candidate_total_points()].
+#' @param allow_cached_quality Whether previously validated matching data may be reused.
+#' @param dashboard_build_metadata Optional timestamp and source revision for the dashboards.
 #'
 #' @return A list of decision-artifact file paths and the in-memory decision
 #'   sheet.

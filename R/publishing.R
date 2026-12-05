@@ -32,7 +32,7 @@ release_deliverable_manifest <- function(prefix = "tournament_sim", entries, ann
 #' @keywords internal
 release_checksums <- function(directory, paths) {
     full <- file.path(directory, paths)
-    missing <- paths[!file_test("-f", full)]
+    missing <- paths[!utils::file_test("-f", full)]
     if (length(missing) > 0L) {
         stop_with_message(sprintf("Missing deliverable file: %s", paste(missing, collapse = ", ")))
     }

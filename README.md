@@ -111,6 +111,8 @@ The model sees only team-strength ratings through Selection Sunday: injuries, su
 
 ## Development
 
+The installed R package exposes the documented forecast, data refresh, scoring and model functions. Open the package index with `library(help = "mmBayes")` and start with `help("run_tournament_simulation", package = "mmBayes")`.
+
 ```sh
 Rscript tests/testthat.R
 ```
@@ -123,8 +125,8 @@ cd frontend && npm test && npm run lint && npm run typecheck
 npm test
 ```
 
-The R and frontend suites run on synthetic fixtures in GitHub Actions; the last command runs the Playwright interaction tests. See the [frontend architecture note](docs/dashboard-frontend-architecture.md) and [runtime roots](docs/runtime-roots.md).
+The R and frontend suites run on synthetic fixtures in GitHub Actions. The last command runs the Playwright interaction tests. The source package includes a separate test of the installed R interface. See the [frontend architecture note](docs/dashboard-frontend-architecture.md) and [runtime roots](docs/runtime-roots.md).
 
 ## License
 
-MIT. Questions and issues: [GitHub issues](https://github.com/nicholas-camarda/mmBayes/issues).
+[MIT license](LICENSE.md). Report problems in [GitHub Issues](https://github.com/nicholas-camarda/mmBayes/issues).

@@ -23,3 +23,13 @@
 ^playwright-report$
 ^test-results$
 ^frontend$
+^\.nojekyll$
+^runtime$
+^manifest\.yaml$
+^\.claude$
+^AGENTS\.md$
+^CLAUDE\.md$
+^\.env($|\.)
+^tests/testthat\.R$
+^tests/testthat($|/)
+^tests/fixtures($|/)

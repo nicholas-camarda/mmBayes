@@ -425,19 +425,6 @@ simulate_region_bayesian <- function(region_teams, model_results, draws = 1000, 
     )
 }
 
-#' Simulate the Final Four and championship
-#'
-#' @param region_champions A named list of regional champion rows.
-#' @param model_results A fitted matchup-model result bundle.
-#' @param draws Number of posterior draws to use.
-#' @param deterministic Whether national games are resolved deterministically.
-#' @param log_matchups Whether to emit per-matchup log lines.
-#' @param log_stage_progress Whether to emit Final Four progress lines.
-#' @param posterior_draw_index The posterior draw index reused across the
-#'   bracket, if any.
-#'
-#' @return A list containing semifinal, championship, and champion results.
-#' @export
 #' Final Four semifinal pairings by tournament year
 #'
 #' The NCAA sets which regional champions meet in each semifinal every year.
@@ -501,6 +488,19 @@ final_four_pairing <- function(year, team_features = NULL) {
     list(regions[1:2], regions[3:4])
 }
 
+#' Simulate the Final Four and championship
+#'
+#' @param region_champions A named list of regional champion rows.
+#' @param model_results A fitted matchup-model result bundle.
+#' @param draws Number of posterior draws to use.
+#' @param deterministic Whether national games are resolved deterministically.
+#' @param log_matchups Whether to emit per-matchup log lines.
+#' @param log_stage_progress Whether to emit Final Four progress lines.
+#' @param posterior_draw_index Posterior draw index reused across the bracket.
+#' @param picks Optional fixed winners by round for the national games.
+#' @param pairing Optional semifinal region pairs in bracket order.
+#' @return A list containing semifinal, championship, and champion results.
+#' @export
 simulate_final_four <- function(region_champions, model_results, draws = 1000, deterministic = TRUE,
                                 log_matchups = TRUE, log_stage_progress = NULL, posterior_draw_index = NULL,
                                 picks = NULL, pairing = NULL) {
