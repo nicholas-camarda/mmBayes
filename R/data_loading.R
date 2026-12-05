@@ -477,6 +477,7 @@ build_actual_game_reference <- function(team_features, game_results) {
     }
 
     team_lookup <- team_features %>%
+        dplyr::select(-dplyr::any_of("semifinal_entry")) %>%
         dplyr::distinct(Year, team_key, .keep_all = TRUE)
 
     game_results %>%

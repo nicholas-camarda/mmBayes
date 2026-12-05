@@ -298,8 +298,21 @@ generate_pool_entries <- function(all_teams, model_results, draws = 1000, actual
         annotate_win_probabilities(teams_by_name, model_results, draws, play_in_winners) %>%
         annotate_best_values(round_weights)
     entries <- choose_pool_entries(tree, all_teams, n_entries = n_entries, champion_margin = champion_margin)
+    candidates <- build_pool_candidate_brackets(entries, all_teams, model_results, draws, actual_play_in_results)
+    attr(candidates, "tree") <- tree
+    candidates
+}
 
-    candidates <- purrr::map(seq_len(nrow(entries)), function(i) {
+#' Materialize selected entries from a prepared bracket tree
+#' @param entries Selection returned by [choose_pool_entries()].
+#' @param all_teams Current tournament team rows.
+#' @param model_results Fitted matchup model.
+#' @param draws Number of posterior draws to use.
+#' @param actual_play_in_results Opening Round winners known before lock.
+#' @return Full candidate brackets sharing the supplied selection.
+#' @keywords internal
+build_pool_candidate_brackets <- function(entries, all_teams, model_results, draws, actual_play_in_results) {
+    purrr::map(seq_len(nrow(entries)), function(i) {
         picks <- entries$picks[[i]]
         pick_sets <- split(picks$winner, picks$round)
         bracket <- simulate_full_bracket(
@@ -339,8 +352,6 @@ generate_pool_entries <- function(all_teams, model_results, draws = 1000, actual
             matchups = flat
         )
     })
-    attr(candidates, "tree") <- tree
-    candidates
 }
 
 #' Pool settings from the project configuration

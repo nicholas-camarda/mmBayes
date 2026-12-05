@@ -121,6 +121,7 @@ prepare_selection_history <- function(config, year, state) {
     signature <- digest::digest(list(state$source_commit, history, config$model, config$output$model_cache_path))
     if (!identical(state$prepared_history, signature)) {
         fit_tournament_history(config, history)
+        prepare_annual_tuning(config, history, state$source_commit)
         state$prepared_history <- signature
     }
     state
@@ -171,6 +172,7 @@ finish_selection_release <- function(state, config, publish_root, deadline, cloc
         state$release$verified_at <- format(clock(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
     }
     state$bracket <- file.path(deliverables, "app", "index.html")
+    if ("annual_tuning.md" %in% paths) state$annual_tuning <- file.path(deliverables, "annual_tuning.md")
     state
 }
 
@@ -306,6 +308,9 @@ run_selection_week <- function(year, config, project_root, publish_root = defaul
             state <- save_status(state, "staged", "Built and checked the final brackets. Confirming the live ESPN deadline.")
         }
         deadline <- read_espn_bracket_deadline(year)
+        if (!is.null(deadline)) {
+            state$deadline <- format(deadline, "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
+        }
         state <- finish_selection_release(state, config, publish_root, deadline, clock)
         if (identical(state$phase, "ready")) {
             return(save_status(state, "ready", "Verified entry-ready bracket is in the Project Vault"))

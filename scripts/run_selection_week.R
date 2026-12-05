@@ -24,6 +24,7 @@ if (!is.null(result$detail)) {
 if (!is.null(result$bracket)) {
     cat(result$bracket, "\n")
 }
+if (!is.null(result$annual_tuning)) cat(result$annual_tuning, "\n")
 if ("--notify" %in% args && Sys.which("osascript") != "") {
     alert <- if (result$phase %in% c("ready", "deadline_unconfirmed", "missed_deadline")) result$phase else NULL
     if (is.null(alert) && !is.null(result$deadline) && result$phase != "running" &&

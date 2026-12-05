@@ -1304,7 +1304,8 @@ scrape_espn_tournament_results <- function(bracket_year, team_features, date_val
 
     events <- purrr::map_dfr(date_values, function(date_value) {
         url <- sprintf(
-            "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard?dates=%s&seasontype=3",
+            paste0("https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard",
+                "?dates=%s&seasontype=3&groups=100&limit=200"),
             date_value
         )
         logger::log_info("Checking ESPN scoreboard fallback for current-year tournament results at {url}")

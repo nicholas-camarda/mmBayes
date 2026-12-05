@@ -278,3 +278,35 @@ initialize_logging <- function(log_path = "tournament_simulation.log", tee_to_co
 
     logger::log_appender(appender)
 }
+
+#' Verified replay cutoffs for archived ESPN men's brackets
+#'
+#' Cutoffs use the scheduled first scoring game. All recorded Opening Round
+#' games tipped on an earlier local day in the NCAA tournament scoreboard.
+#' @return Public archive dates with the count of Opening Round games and their sources.
+#' @keywords internal
+historical_entry_cutoffs <- function() {
+    tibble::tribble(
+        ~Year, ~entry_cutoff, ~opening_games, ~last_opening_tip, ~source,
+        "2016", "2016-03-17T16:15:00Z", 4L, "2016-03-17T01:10:00Z",
+        "https://espnpressroom.com/press-release/tournament-challenge-brackets-return-to-espn-com-for-the-19th-consecutive-year/",
+        "2017", "2017-03-16T16:15:00Z", 4L, "2017-03-16T01:10:00Z",
+        "https://espnpressroom.com/press-release/espn-tournament-challenge-explodes-record-18-8-million-brackets/",
+        "2018", "2018-03-15T16:15:00Z", 4L, "2018-03-15T01:10:00Z",
+        "https://a.espncdn.com/i/ncaa/basketball/ncaatourney18/ncaa_bracket.pdf",
+        "2019", "2019-03-21T16:15:00Z", 4L, "2019-03-21T01:17:00Z",
+        "https://espnpressroom.com/press-release/third-times-a-charm-espns-25-hour-tournament-challenge-marathon-returns-monday-march-18/",
+        "2021", "2021-03-19T16:15:00Z", 4L, "2021-03-19T02:19:00Z",
+        "https://espnpressroom.com/press-release/the-madness-is-back-2021-espn-tournament-challenge-game/",
+        "2022", "2022-03-17T16:15:00Z", 4L, "2022-03-17T01:36:00Z",
+        "https://espnpressroom.com/press-release/espn-mens-tournament-challenge-collects-17-3-million-brackets/",
+        "2023", "2023-03-16T16:15:00Z", 4L, "2023-03-16T01:10:00Z",
+        "https://fantasy.espn.com/games/tournament-challenge-bracket-2023/howtoplay",
+        "2024", "2024-03-21T16:15:00Z", 4L, "2024-03-21T01:28:00Z",
+        "https://espnpressroom.com/press-release/espn-tournament-challenge-2024-no-1-bracket-game-reimagined-rebuilt-for-fans-by-fans/",
+        "2025", "2025-03-20T16:15:00Z", 4L, "2025-03-20T01:18:00Z",
+        "https://espnpressroom.com/press-release/espn-tournament-challenge-2025-no-1-bracket-game-back-for-fans-with-bracketbrain/",
+        "2026", "2026-03-19T16:15:00Z", 4L, "2026-03-19T01:15:00Z",
+        "https://support.espn.com/hc/en-us/articles/360021910152-What-is-the-deadline-for-entries"
+    )
+}
