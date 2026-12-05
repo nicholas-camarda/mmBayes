@@ -56,6 +56,8 @@ export default defineConfig(({ command }) => {
       : undefined,
     test: {
       environment: "jsdom",
+      // Use jsdom storage in browser tests, including on Node versions with built-in Web Storage.
+      execArgv: ["--no-experimental-webstorage"],
       setupFiles: "./src/test/setup.ts",
     },
   };
