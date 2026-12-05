@@ -76,6 +76,11 @@ export interface FrozenPick {
   winner: string;
 }
 
+interface ChampionshipScores {
+  winner_score?: number;
+  runner_up_score?: number;
+}
+
 interface BracketScore {
   champion: string;
   points: number;
@@ -99,13 +104,13 @@ export interface BuilderPayload {
     hi: number;
     gap: number;
   }[];
-  title_tiebreakers: { a: string; b: string; tiebreaker: number }[];
+  title_tiebreakers: ({ a: string; b: string; tiebreaker: number } & ChampionshipScores)[];
   play_in_winners?: { teamA: string; teamB: string; winner: string }[];
   /** Completed games of this tournament, present once games are played. */
   results?: { round: string; teamA: string; teamB: string; winner: string }[] | null;
   frozen_entries?: {
     entry_deadline: string;
-    entries: { id: number; tiebreaker: number; picks: FrozenPick[] }[];
+    entries: ({ id: number; tiebreaker: number; picks: FrozenPick[] } & ChampionshipScores)[];
     favorites: FrozenPick[];
   };
   season_scores?: {

@@ -68,7 +68,8 @@ run_tournament_simulation <- function(config = NULL) {
     decision_sheet <- build_decision_sheet(candidate_results, round_weights = pool_settings$round_points)
     logger::log_info("Decision sheet built with {nrow(decision_sheet)} matchup row(s)")
     logger::log_info("Predicting candidate championship tiebreakers and matchup totals")
-    championship_totals <- predict_championship_totals(data$current_teams, total_points_model, draws_budget)
+    championship_totals <- predict_championship_totals(data$current_teams, total_points_model, draws_budget,
+        data$historical_actual_results)
     total_points_predictions <- predict_candidate_total_points(
         candidates = candidate_results,
         current_teams = data$current_teams,

@@ -44,11 +44,22 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
     !active.ownPicks && active.solution.champion === recommended?.champion
       ? builder.frozen_entries?.entries.find((record) => record.id === active.id)
       : undefined;
-  const tiebreaker =
-    frozen?.tiebreaker ??
+  const prediction =
+    frozen ??
     builder.title_tiebreakers.find(
       (t) => (t.a === finalA && t.b === finalB) || (t.a === finalB && t.b === finalA),
-    )?.tiebreaker;
+    );
+  const tiebreaker = prediction?.tiebreaker;
+  const finalScore =
+    prediction?.winner_score != null && prediction.runner_up_score != null
+      ? {
+          champion: active.solution.champion,
+          runnerUp: active.solution.champion === finalA ? finalB : finalA,
+          winnerScore: prediction.winner_score,
+          runnerUpScore: prediction.runner_up_score,
+        }
+      : undefined;
+  const savedScore = active.submittedPicks ? active.submittedFinalScore : finalScore;
 
   // Escape closes the phone drawer and returns focus to the game it was opened from.
   useEffect(() => {
@@ -73,6 +84,26 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
     const rows = model.games
       .filter((g) => g.round !== "First Four")
       .map((g) => [g.round, g.region, g.index, ...matchup(g, picks), picks[g.id]]);
+    if (savedScore) {
+      rows.push(
+        [
+          "championship_winner_score",
+          "",
+          "",
+          savedScore.champion,
+          "",
+          String(savedScore.winnerScore),
+        ],
+        [
+          "championship_runner_up_score",
+          "",
+          "",
+          savedScore.runnerUp,
+          "",
+          String(savedScore.runnerUpScore),
+        ],
+      );
+    }
     const csv = [["round", "region", "game", "team_a", "team_b", "pick"], ...rows]
       .map((row) => row.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))
       .concat(`"tiebreaker","","","","","${csvTiebreaker ?? ""}"`)
@@ -156,10 +187,22 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
             <strong>{active.ownPicks}</strong>
             <span>your changes</span>
           </div>
-          <div>
-            <strong>{tiebreaker ?? "–"}</strong>
-            <span>tiebreaker</span>
-          </div>
+          {savedScore ? (
+            <div role="group" aria-label="ESPN championship tiebreaker" className="bb-final-scores">
+              <span>ESPN championship tiebreaker</span>
+              <strong>
+                {savedScore.champion} {savedScore.winnerScore}
+              </strong>
+              <strong>
+                {savedScore.runnerUp} {savedScore.runnerUpScore}
+              </strong>
+            </div>
+          ) : (
+            <div>
+              <strong>{tiebreaker ?? "–"}</strong>
+              <span>tiebreaker</span>
+            </div>
+          )}
         </div>
         <div className="bb-actions">
           <button type="button" onClick={undo} disabled={!active.history.length}>
@@ -173,7 +216,7 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
           </button>
           <button
             type="button"
-            onClick={() => recordSubmission(tiebreaker)}
+            onClick={() => recordSubmission(tiebreaker, finalScore)}
             disabled={!!active.submittedPicks}
           >
             {active.submittedPicks ? "Submitted picks recorded" : "Record submitted picks"}

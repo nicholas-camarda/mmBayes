@@ -34,7 +34,7 @@ function withFirstRoundResults(bracketJson) {
   return JSON.stringify(payload);
 }
 
-function stageApp({ results = false, seasonScores = false } = {}) {
+function stageApp({ results = false, seasonScores = false, championshipScores = false } = {}) {
   const stageDir = fs.mkdtempSync(path.join(os.tmpdir(), "mmbayes-frontend-e2e-"));
   fs.cpSync(distDir, stageDir, { recursive: true });
   const fixture = fs.readFileSync(
@@ -42,6 +42,13 @@ function stageApp({ results = false, seasonScores = false } = {}) {
     "utf8",
   );
   let bracket = results ? withFirstRoundResults(fixture) : fixture;
+  if (championshipScores) {
+    const payload = JSON.parse(bracket);
+    for (const pair of payload.builder.title_tiebreakers) {
+      Object.assign(pair, { winner_score: 79, runner_up_score: 69, tiebreaker: 148 });
+    }
+    bracket = JSON.stringify(payload);
+  }
   if (seasonScores) {
     const payload = JSON.parse(bracket);
     const [first, second] = payload.builder.entries;
@@ -128,6 +135,25 @@ test.describe("static frontend dashboards", () => {
       table.getBoundingClientRect().right <= window.innerWidth,
     )).toBe(true);
     expect(errors).toEqual([]);
+  });
+
+  test("shows copy-ready championship scores and retains them in a recorded entry", async ({ page }) => {
+    const stageDir = stageApp({ championshipScores: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`file://${path.join(stageDir, "index.html")}`);
+    const group = page.getByRole("group", { name: "ESPN championship tiebreaker" });
+    const champion = await page.locator(".bb-champion strong").innerText();
+    await expect(group.getByText(`${champion} 79`, { exact: true })).toBeVisible();
+    await expect(group.getByText(/ 69$/)).toBeVisible();
+    expect(await group.evaluate((element) => element.getBoundingClientRect().right <= innerWidth)).toBe(true);
+    await page.getByRole("button", { name: "Record submitted picks" }).click();
+    await page.reload();
+    const received = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Download submitted picks" }).click();
+    const csv = fs.readFileSync(await (await received).path(), "utf8");
+    expect(csv).toContain(`"championship_winner_score","","","${champion}","","79"`);
+    expect(csv).toMatch(/"championship_runner_up_score","","","[^"]+","","69"/);
+    expect(csv).toContain('"tiebreaker","","","","","148"');
   });
 
   test("synced output app renders the real checked-in payload bundle", async ({ page }) => {

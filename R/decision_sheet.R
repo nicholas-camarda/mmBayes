@@ -504,6 +504,8 @@ predict_candidate_total_points <- function(candidates, current_teams, total_poin
             championship_matchup = sprintf("%s vs %s", teamA, teamB),
             finalist_a = teamA,
             finalist_b = teamB,
+            predicted_champion = chosen_winner,
+            predicted_runner_up = ifelse(chosen_winner == teamA, teamB, teamA),
             recommended_tiebreaker_points,
             predicted_total_mean,
             predicted_total_median,
@@ -515,6 +517,13 @@ predict_candidate_total_points <- function(candidates, current_teams, total_poin
             predicted_total_95_lower,
             predicted_total_95_upper
         )
+    score_columns <- c("winner_score", "runner_up_score")
+    if (all(score_columns %in% names(championship_totals))) {
+        key <- function(a, b) paste(pmin(a, b), pmax(a, b), sep = "|")
+        pair <- match(key(candidate_summaries$finalist_a, candidate_summaries$finalist_b),
+            key(championship_totals$a, championship_totals$b))
+        candidate_summaries <- dplyr::bind_cols(candidate_summaries, championship_totals[pair, score_columns])
+    }
 
     championship_distribution <- purrr::map2_dfr(candidate_rows, candidate_draws, function(candidate_rows_tbl, draw_matrix) {
         championship_index <- which(candidate_rows_tbl$round == "Championship")

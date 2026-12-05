@@ -12,11 +12,16 @@ freeze_entry_picks <- function(results, deadline) {
     }
     tiebreakers <- results$total_points_predictions$candidate_summaries
     entries <- lapply(results$candidates, function(candidate) {
-        tie <- tiebreakers$recommended_tiebreaker_points[match(candidate$candidate_id, tiebreakers$candidate_id)]
-        if (length(tie) != 1L || !is.finite(tie)) {
-            stop_with_message("A frozen entry needs its championship tiebreaker")
+        row <- match(candidate$candidate_id, tiebreakers$candidate_id)
+        tie <- tiebreakers$recommended_tiebreaker_points[row]
+        winner <- tiebreakers$winner_score[row]
+        runner_up <- tiebreakers$runner_up_score[row]
+        if (length(c(tie, winner, runner_up)) != 3L || any(!is.finite(c(tie, winner, runner_up))) ||
+            winner <= runner_up || winner + runner_up != tie) {
+            stop_with_message("A frozen entry requires a championship score for each finalist")
         }
         list(id = as.integer(candidate$candidate_id), tiebreaker = as.integer(tie),
+            winner_score = as.integer(winner), runner_up_score = as.integer(runner_up),
             picks = scoring_picks(candidate$matchups))
     })
     list(entry_deadline = format(deadline, "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"),

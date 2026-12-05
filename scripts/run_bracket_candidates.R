@@ -81,7 +81,8 @@ candidates <- generate_pool_entries(
     round_weights = pool_settings$round_points,
     champion_margin = pool_settings$champion_margin_points
 )
-championship_totals <- predict_championship_totals(data$current_teams, total_points_model, draws_budget)
+championship_totals <- predict_championship_totals(data$current_teams, total_points_model, draws_budget,
+    data$historical_actual_results)
 attr(candidates, "builder") <- build_bracket_builder(
     candidates = candidates,
     current_teams = data$current_teams,

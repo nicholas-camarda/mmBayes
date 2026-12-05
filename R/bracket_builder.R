@@ -59,10 +59,11 @@ collect_possible_pairings <- function(tree, teams_by_name, model_results, draws)
 #' @param current_teams The tournament field with one row per team.
 #' @param total_points_model A fitted total-points model bundle.
 #' @param draws Number of posterior predictive draws.
+#' @param historical_results Optional previous tournaments used for the representative score split.
 #'
 #' @return A table of finalist pairs and their numeric predictive draws.
 #' @keywords internal
-predict_championship_totals <- function(current_teams, total_points_model, draws) {
+predict_championship_totals <- function(current_teams, total_points_model, draws, historical_results = NULL) {
     year <- current_teams$Year[[1]]
     teams_by_name <- split(current_teams, current_teams$Team)
     field <- current_teams %>%
@@ -81,7 +82,30 @@ predict_championship_totals <- function(current_teams, total_points_model, draws
         )
     })
     totals <- withr::with_seed(bracket_posterior_seed, predict_total_points_rows(rows, total_points_model, draws = draws))
-    tibble::tibble(a = grid$a, b = grid$b, draws = asplit(totals, 2L))
+    predictions <- tibble::tibble(a = grid$a, b = grid$b, draws = asplit(totals, 2L))
+    if (is.null(historical_results)) return(predictions)
+    combined <- as.integer(round(apply(totals, 2L, stats::median)))
+    dplyr::bind_cols(predictions, split_championship_total(combined, historical_results, year))
+}
+
+#' Split a combined championship forecast using the historical median winning margin
+#' @param total Rounded combined points forecasts.
+#' @param historical_results Prior-year score-bearing tournament results.
+#' @param year Forecast year, excluded from the margin calculation.
+#' @return Higher and lower integer scores with the same combined totals.
+#'   A zero total has no winning score and yields missing score fields.
+#' @keywords internal
+split_championship_total <- function(total, historical_results, year) {
+    finals <- historical_results %>%
+        dplyr::filter(as.integer(Year) < as.integer(year), round == "Championship",
+            is.finite(teamA_score), is.finite(teamB_score))
+    if (nrow(finals) == 0L || any(!is.finite(total) | total < 0 | total != floor(total))) {
+        stop_with_message("Championship entry scores require whole-point totals and scored historical finals")
+    }
+    margin <- stats::median(abs(finals$teamA_score - finals$teamB_score))
+    loser <- as.integer(pmax(0, pmin(floor((total - 1) / 2), floor((total - margin + 1) / 2))))
+    loser[total == 0] <- NA_integer_
+    tibble::tibble(winner_score = as.integer(total - loser), runner_up_score = loser)
 }
 
 #' Model views for the dashboard: fitted curve, calibration and seed history
@@ -169,7 +193,8 @@ builder_results_rows <- function(completed_results) {
 #'   game (`round`, `teamA`, `teamB`, `winner`), for the results view.
 #' @export
 build_bracket_builder <- function(candidates, current_teams, model_results, total_points_model, data, pool_settings, draws,
-                                  championship_totals = predict_championship_totals(current_teams, total_points_model, draws)) {
+                                  championship_totals = predict_championship_totals(current_teams, total_points_model, draws,
+                                      data$historical_actual_results)) {
     tree <- attr(candidates, "tree")
     if (is.null(tree)) {
         stop_with_message("Pool entries are missing their bracket tree; build them with generate_pool_entries()")
@@ -198,7 +223,8 @@ build_bracket_builder <- function(candidates, current_teams, model_results, tota
         advancement = as.data.frame(collect_advancement_probabilities(tree)),
         pairings = as.data.frame(collect_possible_pairings(tree, teams_by_name, model_results, draws)),
         title_tiebreakers = championship_totals %>%
-            dplyr::transmute(a, b, tiebreaker = as.integer(round(vapply(.data$draws, stats::median, numeric(1))))) %>%
+            dplyr::transmute(a, b, tiebreaker = as.integer(round(vapply(.data$draws, stats::median, numeric(1)))),
+                dplyr::across(dplyr::any_of(c("winner_score", "runner_up_score")))) %>%
             as.data.frame(),
         play_in_winners = if (!is.null(play_in) && nrow(play_in) > 0) as.data.frame(play_in %>% dplyr::select(teamA, teamB, winner)) else NULL,
         results = builder_results_rows(data$current_completed_results),

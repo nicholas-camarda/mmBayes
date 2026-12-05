@@ -101,6 +101,8 @@ At a high level, the workflow is:
 The project is matchup-based. It does not fit a team-level "who wins the title?" target directly. Instead, it estimates game-level probabilities and then propagates them through the bracket.
 
 The core winner model and championship total-points model do not use betting inputs.
+
+The entry dashboard displays a score for each championship finalist. It splits the rounded median combined forecast using the median winning margin across earlier title games, with rounding that preserves the combined forecast and gives the picked champion the higher score. For example, a forecast of 149 points and a historical margin of nine gives a representative score of 79–70. The title-game prediction interval still describes the combined total.
 Completed current-year games are kept apart from prediction-time inputs: only First Four results affect bracket-path resolution, while completed Round of 64+ games are used only to score entries and check this year's probabilities in the Results View.
 Runtime artifacts that are not explicitly listed by `release_deliverable_manifest()` are scratch outputs rather than part of the release contract.
 
