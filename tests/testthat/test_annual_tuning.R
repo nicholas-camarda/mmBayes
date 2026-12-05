@@ -53,13 +53,15 @@ test_that("later tournaments cannot influence whether a rule advances", {
 })
 
 test_that("new field columns do not invalidate a reusable historical comparison", {
-    history <- list(historical_teams = tibble::tibble(Year = "2026", Team = "Fixture"),
-        historical_actual_results = tibble::tibble())
-    before <- annual_tuning_inputs(history)
-    history$historical_teams$semifinal_entry <- NA_character_
-    expect_identical(annual_tuning_inputs(history), before)
-    history$historical_teams$semifinal_entry <- "1-top"
-    expect_false(identical(annual_tuning_inputs(history), before))
+    teams <- normalize_team_features(make_fixture_team_features(2026L, integer()))
+    games <- normalize_game_results(make_fixture_game_results(teams, history_years = 2026L))
+    inputs <- function(field) annual_tuning_inputs(list(historical_teams = field,
+        historical_actual_results = build_actual_game_reference(field, games)))
+    before <- inputs(teams)
+    teams$semifinal_entry <- NA_character_
+    expect_identical(inputs(teams), before)
+    teams$semifinal_entry[1] <- "1-top"
+    expect_false(identical(inputs(teams), before))
 })
 
 test_that("the historical and live scoreboard requests select the full NCAA tournament group", {
