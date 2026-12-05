@@ -27,7 +27,7 @@ winning each round, every possible pairing's win chance, the predicted total for
 every possible final, the entries' champions, and the model-view data. The
 browser logic lives in `frontend/src/lib/bracketModel.ts` and is tested against
 the pipeline's own entries and scores. Entries and picks are saved in the
-browser's local storage per bracket year.
+browser's local storage per bracket year. The entry-ready payload also records the two frozen entries and their two championship scores. The season results job reads those entries and writes its updated payload to `results/app/` beside the original `deliverables/app/`.
 
 Each page builds its own stylesheet (`assets/index.css`, `assets/technical.css`),
 because both builds write to the same `dist/` folder.
