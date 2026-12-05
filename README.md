@@ -33,7 +33,7 @@ mmBayes rates every team from game results through Selection Sunday, turns the r
 ## How it works
 
 1. **Ratings through Selection Sunday.** Offense, defense, tempo, Barthag and wins above bubble are rebuilt from ESPN box scores of games played on or before Selection Sunday, so no tournament game leaks into a team's rating.
-2. **One game, one row.** Each past tournament game (2008–2025, no 2020) is one training row with a fixed, arbitrary side first; predictions are made symmetric, so swapping the teams gives the complementary probability.
+2. **One game, one row.** Each eligible game from completed prior tournaments since 2008 is one training row with a fixed, arbitrary side first; predictions are made symmetric, so swapping the teams gives the complementary probability.
 3. **Winner model.** A Bayesian logistic regression on the Barthag gap alone. It beat a full twelve-feature model, BART and seed-only baselines on held-out log loss over ten past tournaments.
 4. **Pool entries.** Each team's chance of winning each round is computed exactly from the posterior draws. A bracket's expected score is the sum of round points times the picked team's chance of winning that round; a dynamic program finds the best bracket for each champion. Entry 1 takes the best champion (a less common seed breaks near-ties); each later entry takes the best bracket with a different champion.
 5. **Tiebreaker.** A separate Bayesian model predicts the championship game's total points. The app splits the total into two finalist scores using the historical median championship margin.
