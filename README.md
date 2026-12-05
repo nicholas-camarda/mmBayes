@@ -107,7 +107,7 @@ Outputs in `runtime/output/` include `bracket_candidate_{id}.csv` (one per entry
 
 ## Limits
 
-The model sees only team-strength ratings through Selection Sunday: injuries, suspensions and late news are not in it. Betting lines, which would carry some of that, added nothing measurable in a ten-tournament test ([#25](https://github.com/nicholas-camarda/mmBayes/issues/25)). Expected score is the right target for small pools; for large pools where only first place pays, the target would be the chance of winning the pool, which is not modeled. One tournament's bracket score varies by about 20 points from luck alone, so a single year says little about the method.
+The model sees only team-strength ratings through Selection Sunday: injuries, suspensions and late news are not in it. Betting lines added nothing measurable in a ten-tournament test. Expected ESPN points guide the picks, and the annual comparison measures realized points and correct picks across tournaments. [Betting-line evaluation](https://github.com/nicholas-camarda/mmBayes/issues/25)
 
 ## Development
 
