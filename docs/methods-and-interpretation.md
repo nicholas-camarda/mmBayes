@@ -2,6 +2,7 @@
 
 ## Contents
 
+- [Goals](#goals)
 - [Scope](#scope)
 - [Decisions](#decisions)
 - [Operational Entrypoints](#operational-entrypoints)
@@ -30,6 +31,21 @@
 - [Model Comparison and Verification](#model-comparison-and-verification)
 - [Quick Glossary](#quick-glossary)
 - [Best Current Reading Order](#best-current-reading-order)
+
+## Goals
+
+mmBayes forecasts the NCAA men's tournament and delivers brackets for manual entry in ESPN. Expected ESPN points guide pick selection. Historical tournament results let us measure both realized points and correct picks.
+
+| Goal | Subgoal | Success measure |
+|---|---|---|
+| G1. Calibrated game probabilities | a. Cut off team ratings on Selection Sunday | The prediction for each season uses only results known at the applicable cutoff. [#10](https://github.com/nicholas-camarda/mmBayes/issues/10) |
+| | b. Make game probabilities independent of team order | Reversing the two teams gives complementary win probabilities. [#11](https://github.com/nicholas-camarda/mmBayes/issues/11) |
+| | c. Compare against simpler probability models | Report held-out log loss and calibration with the same games for each model. [#12](https://github.com/nicholas-camarda/mmBayes/issues/12) |
+| G2. Accurate bracket picks | a. Choose complete entries by expected points | Produce two valid entries, report the expected-point cost of a distinct champion, and compare points and correct picks with the favorites baseline. [#13](https://github.com/nicholas-camarda/mmBayes/issues/13), [#71](https://github.com/nicholas-camarda/mmBayes/issues/71) |
+| | b. Score the season | Compare frozen entries with completed games and publish the final results. [#70](https://github.com/nicholas-camarda/mmBayes/issues/70) |
+| G3. Automated delivery and clear entry | a. Deliver before the ESPN lock | Read the official field, prepare the historical analysis, and deliver the complete release within one hour of the final required input. [#15](https://github.com/nicholas-camarda/mmBayes/issues/15), [#69](https://github.com/nicholas-camarda/mmBayes/issues/69) |
+| | b. Make the picks easy to copy | Show every scoring pick and both championship tiebreaker fields in the entry-ready view. [#14](https://github.com/nicholas-camarda/mmBayes/issues/14), [#75](https://github.com/nicholas-camarda/mmBayes/issues/75) |
+| G4. Reproducible software | a. Verify the checkout and source package | The synthetic workflow suite passes, the R source archive builds and checks cleanly, and the public R functions have help topics. [#16](https://github.com/nicholas-camarda/mmBayes/issues/16), [#63](https://github.com/nicholas-camarda/mmBayes/issues/63) |
 
 ## Scope
 
@@ -64,7 +80,7 @@ The choices below were made on the linked issues, with the evidence recorded the
 | Final Four | Archived semifinal pairings use the per-year table through 2026. The official NCAA advancement links supply later pairings | The fixed pairing was wrong in most years | [#23](https://github.com/nicholas-camarda/mmBayes/issues/23) |
 | Live results | Each live game takes its bracket slot from seeds, the year's pairing and the play-in slots, not finish order | Every 2024-2026 main-bracket game lands in its canonical slot | [#26](https://github.com/nicholas-camarda/mmBayes/issues/26) |
 | 2027 field | 76 teams and twelve Opening Round games from 2027, read from the official NCAA bracket | The official feed reproduces the archived 2026 field, and a 76-team fixture exercises the expanded format | [#15](https://github.com/nicholas-camarda/mmBayes/issues/15) |
-| Pool entries | Maximize expected score; entry 1 takes the best champion (a higher seed number breaks near-ties within 1 point); each later entry has a different champion | Ten-year backtest: entry 1 averaged 86.6 points, the favorite-in-every-game bracket 85.6 | [#13](https://github.com/nicholas-camarda/mmBayes/issues/13) |
+| Pool entries | Generate entries by expected score. A higher seed number breaks champion near-ties within one point. Each later entry takes a different champion. | The annual replay compares the current rule, pure expected points, and the favorite-in-every-game bracket. | [#13](https://github.com/nicholas-camarda/mmBayes/issues/13), [#71](https://github.com/nicholas-camarda/mmBayes/issues/71) |
 | Dashboard | A bracket builder that opens filled with the model's picks and refills after any change, with model views and, once games are played, a results view; a separate diagnostics page holds the model comparison, calibration and backtest | Design chosen from three rendered options | [#14](https://github.com/nicholas-camarda/mmBayes/issues/14), [#18](https://github.com/nicholas-camarda/mmBayes/issues/18) |
 | Tiebreaker | Keep the total-points model | Held-out error 13.1 points per game against 13.3 for a four-term baseline | [#15](https://github.com/nicholas-camarda/mmBayes/issues/15) |
 | Betting lines | Not used: a first-game market adjustment added nothing measurable to Barthag | Held-out log loss change -0.0011 (SE 0.0032), better in 5 of 10 tournaments; the market alone matched Barthag on first-round games | [#25](https://github.com/nicholas-camarda/mmBayes/issues/25) |
@@ -74,6 +90,8 @@ The choices below were made on the linked issues, with the evidence recorded the
 
 The command-line entrypoints cover simulation, dashboard rendering and publication.
 
+- `Rscript scripts/run_selection_week.R --year=2027` advances the seasonal workflow. It prepares historical fits and the annual comparison, builds the preview, and freezes the bracket after all Opening Round winners are confirmed and before the published ESPN deadline.
+- `Rscript scripts/run_season_results.R --year=2027` refreshes and scores completed games against the frozen picks. It maintains a separate results view and writes the final report after the title game.
 - `Rscript scripts/run_simulation.R` is the authoritative full pipeline. It fits the models, runs the rolling backtest, simulates the bracket, generates candidates, and writes the full bundle and React dashboard app to the configured runtime output directory.
 - `Rscript scripts/run_bracket_candidates.R` is a lighter rerun for bracket outputs when you do not want the full backtest, but it still reloads or refits models and regenerates bracket candidates. It is not a render-only command.
 - `Rscript scripts/regenerate_and_sync_dashboards.R` is the preferred command for dashboard/UI iteration. It loads the saved full results bundle, regenerates dashboard payloads, and syncs the tracked repo `output/app/` copy without rerunning simulation.
@@ -720,7 +738,7 @@ Worked example: suppose team A has a 0.55 chance to win its semifinal and a 0.20
 
 ### Choosing the entries
 
-- **Entry 1** takes the champion with the highest expected score. Contenders within `pool.champion_margin_points` (default 1 point) of the best are treated as tied, and the one with the higher seed number is chosen, because public title picks concentrate on top seeds and a less common champion is more useful when the pool is close.
+- **Entry 1** takes the champion with the highest expected score. Contenders within `pool.champion_margin_points` (default 1 point) of the best are treated as tied. The rule chooses the one with the higher seed number. The annual report evaluates this rule against strict expected points.
 - **Each later entry** takes the best bracket whose champion differs from every earlier entry, so one early upset does not end every entry. Its cost is reported as expected points below entry 1.
 
 `Rscript scripts/backtest_pool_entries.R` refits the production model forward in time. Each tournament's ratings stop on Selection Sunday. The replay includes Opening Round winners that were known before the Round of 64 lock. The archived cutoff records use the first scheduled scoring tip-off as a conservative boundary and the ESPN scoreboard to verify that all Opening Round games were played the previous day. Later completed seasons use the verified entry-ready release. Missing evidence is recorded and the season is omitted from the comparison.

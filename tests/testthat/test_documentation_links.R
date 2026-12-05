@@ -9,6 +9,19 @@ test_that("methods guide is linked from the root readme", {
     expect_match(readme_text, "nicholas-camarda\\.github\\.io/mmBayes")
 })
 
+test_that("forecast goals link the accuracy metrics and running tournament workflow", {
+    root <- normalizePath(testthat::test_path("..", ".."))
+    lines <- readLines(file.path(root, "docs", "methods-and-interpretation.md"), warn = FALSE)
+    section <- lines[seq(which(lines == "## Goals") + 1L, which(lines == "## Scope") - 1L)]
+    expect_true(any(grepl("[Goals](#goals)", lines, fixed = TRUE)))
+    expect_length(grep("^\\| G[1-4]\\.", section), 4L)
+    expect_match(paste(section, collapse = "\n"), "realized points and correct picks", fixed = TRUE)
+    for (runner in c("scripts/run_selection_week.R", "scripts/run_season_results.R")) {
+        expect_true(file.exists(file.path(root, runner)))
+        expect_true(any(grepl(runner, lines, fixed = TRUE)))
+    }
+})
+
 test_that("README table of contents only points to live headings", {
     repo_root <- normalizePath(file.path(testthat::test_path(), "..", ".."))
     readme_lines <- readLines(file.path(repo_root, "README.md"), warn = FALSE)
