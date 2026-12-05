@@ -15,7 +15,7 @@ mmBayes rates every team from game results through Selection Sunday, turns the r
 - **Click a game** to see both teams' win chances with their uncertainty, each team's chances in later rounds, the rating gap the model uses, and context statistics. Each pick button shows what choosing it does to the bracket's expected points before you click.
 - **Change a pick** and only the games that depended on it refill with the best remaining choices; your changes are marked in purple. If a change makes an earlier pick of yours impossible, a note says which one was replaced. Undo and Reset are in the header.
 - **Add entry** creates another bracket whose champion no other entry uses, for another pool. Entries and changes are saved in your browser.
-- **Download picks** writes the current entry as a CSV, with the recommended championship tiebreaker.
+- **Download picks** writes the current entry as a CSV. When the app has individual championship scores, it includes both finalists and their scores for ESPN.
 - **How the model sees it** shows the rating-to-probability curve against past tournaments, each team's chance of reaching each round, where the model disagrees with seeding, how hard each contender's road is, and how the entries differ from picking the favorite in every game.
 - **Results** appears once games are played: each entry's points, correct picks and maximum still possible, whether this year's probabilities held up against the outcomes, and the bracket as played, marked against your picks.
 - **Diagnostics** (second page) holds the evidence behind the model: the comparison with other winner models, calibration of past predictions, and the backtest by tournament and by round.
@@ -33,10 +33,10 @@ mmBayes rates every team from game results through Selection Sunday, turns the r
 ## How it works
 
 1. **Ratings through Selection Sunday.** Offense, defense, tempo, Barthag and wins above bubble are rebuilt from ESPN box scores of games played on or before Selection Sunday, so no tournament game leaks into a team's rating.
-2. **One game, one row.** Each past tournament game (2008–2025, no 2020) is one training row with a fixed, arbitrary side first; predictions are made symmetric, so swapping the teams gives the complementary probability.
+2. **One game, one row.** Each eligible game from completed prior tournaments since 2008 is one training row with a fixed, arbitrary side first; predictions are made symmetric, so swapping the teams gives the complementary probability.
 3. **Winner model.** A Bayesian logistic regression on the Barthag gap alone. It beat a full twelve-feature model, BART and seed-only baselines on held-out log loss over ten past tournaments.
 4. **Pool entries.** Each team's chance of winning each round is computed exactly from the posterior draws. A bracket's expected score is the sum of round points times the picked team's chance of winning that round; a dynamic program finds the best bracket for each champion. Entry 1 takes the best champion (a less common seed breaks near-ties); each later entry takes the best bracket with a different champion.
-5. **Tiebreaker.** A separate Bayesian model predicts the championship game's total points.
+5. **Tiebreaker.** A separate Bayesian model predicts the championship game's total points. The app splits the total into two finalist scores using the historical median championship margin.
 
 The [methods guide](docs/methods-and-interpretation.md) has the details, the evidence for each choice, and how to read every chart.
 
@@ -72,13 +72,13 @@ Rscript scripts/install_selection_week.R --year=2027
 Rscript scripts/install_selection_week.R --year=2027 --results
 ```
 
-The job runs every ten minutes during Selection Week while the Mac is running with the user logged in. It prepares the historical fits, forecasts the published 76-team field, then waits for the twelve Opening Round results and a verified ESPN entry deadline. It sends a local notification when the final bracket is ready or the deadline is at risk.
+The 2027 forecast job runs every ten minutes from March 7 through March 19 while the Mac is awake, online, and logged in. It prepares the historical fits, builds a preview from the official 76-team field, then waits for the twelve Opening Round results and a verified ESPN entry deadline. It sends a local notification when the final bracket is ready or the deadline is at risk.
 
-The status is saved at `runtime/selection-week/2027/status.json`. The ready message points to the verified bracket in the Project Vault release, with two 63-pick entries. Copy the picks and the displayed championship score for each finalist into ESPN by hand. The preview is available while the Opening Round is unresolved.
+The status is saved at `runtime/selection-week/2027/status.json`. When it says `ready`, open `deliverables/app/index.html` in the dated Project Vault release. It has two 63-pick entries. Copy the picks and the displayed championship score for each finalist into ESPN by hand.
 
 The ready status also links to `annual_tuning.md`. It explains which strategy was tested on past tournaments, which settings the delivered entries use, and which picks the alternative would change. The comparison CSV and calibration evidence are in the same release.
 
-The results job refreshes completed games every 30 minutes through the tournament. The `results-status.json` file beside the Selection Week status links to the updated results view and, once all 63 scoring games are complete, the final report. Both are in the dated Vault release's `results/` folder. The original deliverables keep the picks and scoring rules used before the entry deadline.
+The 2027 results job checks for completed games every 30 minutes from March 18 through April 15, and stops refreshing once the final report is complete. The `results-status.json` file beside the Selection Week status links to the updated results view and, once all 63 scoring games are complete, the final report. Both are in the dated Vault release's `results/` folder. The original deliverables keep the picks and scoring rules used before the entry deadline.
 
 To run the same scheduled command on demand or from a different host scheduler, use:
 

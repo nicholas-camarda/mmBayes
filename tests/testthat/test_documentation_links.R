@@ -122,3 +122,18 @@ test_that("runtime and methods docs describe current artifact and model contract
     expect_match(methods_text, "coherent shared posterior draws")
     expect_match(methods_text, "One row per game, either side first")
 })
+
+test_that("seasonal documentation covers the official field and frozen release", {
+    root <- normalizePath(testthat::test_path("..", ".."))
+    read_doc <- function(path) paste(readLines(file.path(root, path), warn = FALSE), collapse = "\n")
+    methods <- read_doc("docs/methods-and-interpretation.md")
+    readme <- read_doc("README.md")
+    runtime <- read_doc("docs/runtime-roots.md")
+
+    expect_match(methods, "From 2027, it uses the official NCAA advancement links", fixed = TRUE)
+    expect_no_match(methods, "The Final Four is then paired as", fixed = TRUE)
+    expect_match(methods, "individual scores for the predicted winner and runner-up", fixed = TRUE)
+    expect_match(readme, "deliverables/app/index.html", fixed = TRUE)
+    expect_match(runtime, "results/app/index.html", fixed = TRUE)
+    expect_match(runtime, "results/season_results.md", fixed = TRUE)
+})

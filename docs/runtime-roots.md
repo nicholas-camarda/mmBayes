@@ -30,6 +30,8 @@ Each dated release folder should contain:
 - `deliverables/` for human-facing outputs such as dashboards, CSV summaries, and text summaries.
 - a plain-text release manifest with the release date, run ID, source commit, and SHA-256 for each deliverable.
 
+The entry-ready release also includes `deliverables/annual_tuning.md` and its comparison and evidence files. The season results job writes `results/app/index.html` as games finish and adds `results/season_results.md` after the title game. The manifest still verifies the original files in `deliverables/`.
+
 Run `Rscript scripts/run_simulation.R` from a clean checkout after building the frontend. This writes a completed run record to the runtime output directory. The publish command, `Rscript scripts/publish_release.R`, checks each deliverable against that record, verifies the staged copy, then moves the complete bundle into its dated release folder. A failed attempt leaves the date available for retry. Files from another run and existing successful releases are protected by the manifest and the dated destination check.
 
 Full simulation runs write to runtime. After checking the last run, use `Rscript scripts/publish_github_pages.R` to copy the configured runtime app into the tracked Pages snapshot.

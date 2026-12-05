@@ -678,13 +678,15 @@ The summaries written out include:
 - posterior median
 - posterior standard deviation
 - `50%`, `80%`, and `95%` posterior intervals
-- recommended tiebreaker as the rounded posterior median
+- recommended combined tiebreaker as the rounded posterior median
+
+The app uses the median winning margin in previous men’s finals to split the combined forecast into two whole-number scores, giving the higher score to the projected winner. For example, a total of 149 and a historical median margin of 7 give the two ESPN fields as 78 and 71. This split estimates the entry fields from the combined forecast.
 
 ## Bracket Simulation
 
 ### First Four handling
 
-The bracket simulation handles duplicate seed slots first.
+The bracket simulation handles duplicate seed slots first. From 2027, the twelve Opening Round games fill these slots. The preview can simulate unresolved slots. The entry-ready release requires all twelve official winners and a verified ESPN lock time.
 
 For each play-in slot:
 
@@ -705,12 +707,7 @@ Then each round is simulated in bracket order:
 - `Sweet 16`
 - `Elite 8`
 
-The Final Four is then paired as:
-
-- `South` vs `West`
-- `East` vs `Midwest`
-
-followed by the national championship.
+The two semifinals follow that season’s bracket paths. Through 2026, `final_four_pairing()` reads the historical pairings by year. From 2027, it uses the official NCAA advancement links stored with the field. The two semifinal winners meet in the national championship.
 
 ### Deterministic resolution
 
@@ -787,7 +784,7 @@ where $p$ is one team's chance of winning the game. Worked example: a Final Four
 
 ### Entries
 
-Each entry is a separate bracket with its own picks, saved in the browser. **Add entry** creates the best bracket whose champion no current entry uses, with the same near-tie rule as the pipeline (a higher seed number wins among champions within 1 expected point). **Download picks** writes the entry as a CSV with the recommended tiebreaker: the median predicted total points of that entry's championship game.
+Each entry is a separate bracket with its own picks, saved in the browser. **Add entry** creates the best bracket whose champion no current entry uses, with the same near-tie rule as the pipeline (a higher seed number wins among champions within 1 expected point). **Download picks** writes the entry as a CSV with the combined championship forecast and, when available, the individual scores for the predicted winner and runner-up.
 
 ## Model Views
 
@@ -819,11 +816,11 @@ The favorite-in-every-game bracket takes the more likely winner in each game, co
 
 ## Results View
 
-Once games of the bracket year are played, the bracket page gets a **Results** tab. It uses the completed games in `tournament_game_results.xlsx` for that year, so it refreshes with each data update and pipeline run.
+The scheduled scoring job reads completed games for the bracket year and writes a separate **Results** view in the dated Project Vault release. It keeps the original picks and files frozen. The final report compares both delivered entries and the favorites bracket after all 63 scoring games.
 
 ### How the entries scored
 
-Each entry is scored with the standard pool rule: a pick earns its round's points (1, 2, 4, 8, 16, 32) when that team wins that game, for 192 points at most. The table gives points, correct picks out of the games played, and, while the tournament is under way, the maximum still possible: the points won plus every remaining pick whose team has not lost. Worked example: an entry whose champion loses in the Round of 32 can no longer earn the 32 + 16 + 16 + 8 + 4 points that pick carried in later rounds, so its maximum drops by those points at once. The entries are the ones saved in the browser, including any changed picks.
+Each entry is scored with the standard pool rule: a pick earns its round's points (1, 2, 4, 8, 16, 32) when that team wins that game, for 192 points at most. The table gives points, correct picks out of the games played, and, while the tournament is under way, the maximum still possible: the points won plus every remaining pick whose team has not lost. Worked example: an entry whose champion loses in the Round of 32 can no longer earn the 32 + 16 + 16 + 8 + 4 points that pick carried in later rounds, so its maximum drops by those points at once. The automatic scorecard uses the two delivered entries. Browser entries and any recorded ESPN submissions have their own scores in the results view.
 
 ### Were this year's probabilities honest?
 
