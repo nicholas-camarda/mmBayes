@@ -88,6 +88,20 @@ advance_tuning_candidate <- function(comparisons, development_through) {
     nrow(development) > 0L && mean(development$points_difference) > 0
 }
 
+#' Identify the historical inputs to the annual comparison
+#' @param history Historical tournament inputs.
+#' @return The replay data, without an empty semifinal assignment column.
+#' @keywords internal
+annual_tuning_inputs <- function(history) {
+    teams <- history$historical_teams
+    # Adding the announced field can add its semifinal column to the workbook.
+    # Only historical assignments can change the replay.
+    if (all(is.na(teams$semifinal_entry))) {
+        teams$semifinal_entry <- NULL
+    }
+    list(teams, history$historical_actual_results)
+}
+
 #' Run and cache the historical strategy comparison for the next release
 #' @param config Normalized project configuration.
 #' @param history Historical tournament inputs, ending before the bracket season.
@@ -100,7 +114,7 @@ prepare_annual_tuning <- function(config, history, source_commit) {
     years <- as.character(history$historical_years[as.integer(history$historical_years) >= first_year])
     cutoffs <- annual_replay_cutoffs(years, config)
     pool <- resolve_pool_settings(config)
-    key <- digest::digest(list(source_commit, history$historical_teams, history$historical_actual_results,
+    key <- digest::digest(list(source_commit, annual_tuning_inputs(history),
         config$model, pool, cutoffs, development_through), algo = "sha256")
     cache <- file.path(config$runtime$root, "annual-tuning", as.character(history$bracket_year), paste0(key, ".rds"))
     if (file.exists(cache)) return(readRDS(cache))
