@@ -96,7 +96,7 @@ annual_tuning_inputs <- function(history) {
     teams <- history$historical_teams
     # Adding the announced field can add its semifinal column to the workbook.
     # Only historical assignments can change the replay.
-    if (all(is.na(teams$semifinal_entry))) {
+    if (all(is.na(teams[["semifinal_entry"]]))) {
         teams$semifinal_entry <- NULL
     }
     list(teams, history$historical_actual_results)
