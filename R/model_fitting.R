@@ -1382,6 +1382,8 @@ predict_total_points_rows <- function(matchup_rows, model_results, draws = 1000)
 #' @param interaction_terms Optional character vector of interaction terms
 #'   forwarded to [fit_tournament_model()].
 #' @param prior_type Prior type forwarded to [fit_tournament_model()].
+#' @param inspect_holdout Optional function that receives the forecast and
+#'   source inputs for each held-out tournament.
 #'
 #' @return A list of year-level metrics, predictions, calibration, bracket
 #'   scores, and summary metrics.
@@ -1397,7 +1399,8 @@ run_rolling_backtest <- function(historical_teams,
                                  cache_dir = NULL,
                                  use_cache = TRUE,
                                  interaction_terms = NULL,
-                                 prior_type = "normal") {
+                                 prior_type = "normal",
+                                 inspect_holdout = NULL) {
     engine <- match.arg(engine)
     years <- sort(unique(as.character(historical_actual_results$Year)))
     if (length(years) < 2) {
@@ -1458,6 +1461,9 @@ run_rolling_backtest <- function(historical_teams,
                 predicted_prob = predicted_prob,
                 holdout_year = holdout_year
             )
+        if (!is.null(inspect_holdout)) {
+            inspect_holdout(holdout_year, train_years, holdout_teams, holdout_results, model_results, prediction_frame)
+        }
         metrics <- compute_binary_metrics(predicted_prob, holdout_rows$actual_outcome) %>%
             dplyr::mutate(year = holdout_year)
 

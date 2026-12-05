@@ -76,6 +76,8 @@ The job runs every ten minutes during Selection Week while the Mac is running wi
 
 The status is saved at `runtime/selection-week/2027/status.json`. The ready message points to the verified bracket in the Project Vault release, with two 63-pick entries and their championship tiebreakers. Copy your picks into ESPN by hand. The preview is available while the Opening Round is unresolved.
 
+The ready status also links to `annual_tuning.md`. It explains which strategy was tested on past tournaments, which settings the delivered entries use, and which picks the alternative would change. The comparison CSV and calibration evidence are in the same release.
+
 The results job refreshes completed games every 30 minutes through the tournament. The `results-status.json` file beside the Selection Week status links to the updated results view and, once all 63 scoring games are complete, the final report. Both are in the dated Vault release's `results/` folder. The original deliverables keep the picks and scoring rules used before the entry deadline.
 
 To run the same scheduled command on demand or from a different host scheduler, use:
@@ -98,7 +100,7 @@ For a manual data check, `Rscript scripts/update_data.R` reads the official NCAA
 | `Rscript scripts/evaluate_model_selection.R` | Forward-in-time comparison of winner models (shown on the diagnostics page) |
 | `Rscript scripts/evaluate_betting_lines.R` | Test historical betting lines against Barthag (#25) |
 | `Rscript scripts/evaluate_ratings_variants.R` | Test ratings changes against the current ratings (#24) |
-| `Rscript scripts/backtest_pool_entries.R` | Score past entries against actual results |
+| `Rscript scripts/backtest_pool_entries.R --year=2027` | Rebuild the historical part of the annual tuning report |
 | `Rscript scripts/publish_release.R` | Copy deliverables to a dated release folder |
 
 Outputs in `runtime/output/` include `bracket_candidate_{id}.csv` (one per entry), `bracket_decision_sheet.csv`, the championship tiebreaker summaries, and the evaluation folders `model_selection/`, `pool_entries_backtest/`, `betting_lines/` and `ratings_variants/`. The model-selection, betting-line and ratings evaluations each write a `run_info.json` recording when and from which commit they ran.

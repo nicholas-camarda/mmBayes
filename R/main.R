@@ -134,6 +134,8 @@ build_tournament_release <- function(config, project_root, entry_deadline = NULL
     results <- run_tournament_simulation(config)
     if (!is.null(entry_deadline)) {
         attr(results$candidates, "builder")$frozen_entries <- freeze_entry_picks(results, entry_deadline)
+        evidence <- prepare_annual_tuning(config, results$data, dashboard_build_metadata$commit_full)
+        write_annual_tuning(evidence, config, results)
     }
     runtime_dashboard_dir <- config$output$path
     regenerate_dashboard_outputs_from_results(
@@ -152,7 +154,8 @@ build_tournament_release <- function(config, project_root, entry_deadline = NULL
         entries = length(results$candidates),
         run_id = tools::file_path_sans_ext(basename(results$output$log_path)),
         source_commit = dashboard_build_metadata$commit_full,
-        source_clean = source_clean
+        source_clean = source_clean,
+        annual_tuning = !is.null(entry_deadline)
     )
     results
 }

@@ -69,13 +69,14 @@ test_that("Selection Week previews, retries, and delivers one verified release",
         build_tournament_release = function(config, project_root, entry_deadline) {
             counts["release"] <<- counts["release"] + 1L
             expect_identical(entry_deadline, if (open == 12L) deadline)
-            for (file in release_deliverable_manifest(entries = 2L)) {
+            annual <- !is.null(entry_deadline)
+            for (file in release_deliverable_manifest(entries = 2L, annual_tuning = annual)) {
                 path <- file.path(config$output$path, file)
                 dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
                 writeLines(c("contents", as.character(open)), path)
             }
             record_completed_release(config$output$path, "tournament_sim", 2L, "fixture",
-                strrep("a", 40), TRUE)
+                strrep("a", 40), TRUE, annual_tuning = annual)
             if (locked && open == 12L) now <<- deadline
             picks <- list(matchups = tibble::tibble(round = c(rep("First Four", 12), rep("Round of 64", 63))))
             list(candidates = list(picks, picks),
@@ -113,6 +114,7 @@ test_that("Selection Week previews, retries, and delivers one verified release",
     ready <- tick()
     expect_identical(ready$phase, "ready")
     expect_true(file.exists(ready$bracket))
+    expect_true(file.exists(ready$annual_tuning))
     expect_length(list.files(file.path(publish, "releases")), 1L)
     expect_equal(counts["release"], c(release = 2))
     now <- deadline + 300
