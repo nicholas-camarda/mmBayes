@@ -217,6 +217,11 @@ save_decision_outputs <- function(bracket_year, candidates, output_dir = default
                 total_upper <- if ("predicted_total_80_upper" %in% names(tiebreaker_row)) tiebreaker_row$predicted_total_80_upper[[1]] else NA_real_
                 cat(sprintf("Championship matchup: %s\n", champ_matchup))
                 cat(sprintf("Recommended tiebreaker: %s\n", tiebreaker_points))
+                if (all(c("winner_score", "runner_up_score") %in% names(tiebreaker_row))) {
+                    cat(sprintf("ESPN championship scores: %s %d, %s %d\n",
+                        tiebreaker_row$predicted_champion, tiebreaker_row$winner_score,
+                        tiebreaker_row$predicted_runner_up, tiebreaker_row$runner_up_score))
+                }
                 cat(sprintf(
                     "Championship total 80%% interval: %.1f to %.1f\n",
                     total_lower,

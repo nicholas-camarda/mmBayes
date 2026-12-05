@@ -37,10 +37,13 @@ test_that("a 76-team season scores frozen picks and preserves partial results an
     frozen <- freeze_entry_picks(list(candidates = list(
         list(candidate_id = 1L, matchups = first), list(candidate_id = 2L, matchups = second)
     ), total_points_predictions = list(candidate_summaries = tibble::tibble(
-        candidate_id = c(2L, 1L), recommended_tiebreaker_points = c(154L, 148L)
+        candidate_id = c(2L, 1L), recommended_tiebreaker_points = c(154L, 148L),
+        winner_score = c(82L, 79L), runner_up_score = c(72L, 69L)
     ))), as.POSIXct("2027-03-18 12:15:00", tz = "America/New_York"))
     expect_equal(frozen$entries[[1]]$tiebreaker, 148L)
     expect_equal(frozen$entries[[2]]$tiebreaker, 154L)
+    expect_equal(frozen$entries[[1]]$winner_score, 79L)
+    expect_equal(frozen$entries[[2]]$runner_up_score, 72L)
     builder <- list(year = year, round_points = as.list(default_round_weights()), frozen_entries = frozen)
 
     writexl::write_xlsx(dplyr::bind_rows(history_teams, teams), config$data$team_features_path)

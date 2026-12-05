@@ -10,6 +10,13 @@ import {
   type Solution,
 } from "../../lib/bracketModel";
 
+export interface FinalScore {
+  champion: string;
+  runnerUp: string;
+  winnerScore: number;
+  runnerUpScore: number;
+}
+
 export interface Entry {
   id: number;
   /** Champion the entry was created with; the user can change it like any pick. */
@@ -18,6 +25,7 @@ export interface Entry {
   history: Locks[];
   submittedPicks?: Picks;
   submittedTiebreaker?: number;
+  submittedFinalScore?: FinalScore;
 }
 
 export interface EntryView extends Entry {
@@ -185,12 +193,13 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
     setNotice(null);
   };
 
-  const recordSubmission = (tiebreaker?: number) => {
+  const recordSubmission = (tiebreaker?: number, finalScore?: FinalScore) => {
     if (active.submittedPicks) return;
     update(active.id, (entry) => ({
       ...entry,
       submittedPicks: { ...active.solution.picks },
       submittedTiebreaker: tiebreaker,
+      submittedFinalScore: finalScore,
     }));
   };
 

@@ -192,6 +192,10 @@
   text-transform: uppercase;
   letter-spacing: 0.03em;
 }
+.bb-final-scores strong {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
 .bb-actions {
   grid-column: 1 / -1;
   display: flex;
