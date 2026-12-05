@@ -65,6 +65,19 @@ test_that("publish rejects an absent or dirty run record", {
     expect_false(dir.exists(project_publish_release_root(date, publish)))
 })
 
+test_that("the source package exports only explicit documented functions", {
+    root <- testthat::test_path("..", "..")
+    directives <- as.list(parse(file.path(root, "NAMESPACE")))
+    names <- vapply(directives, function(directive) as.character(directive[[1]]), character(1))
+    expect_false("exportPattern" %in% names)
+    exported <- vapply(directives[names == "export"], function(directive) as.character(directive[[2]]), character(1))
+    expect_true(all(c("run_tournament_simulation", "load_project_config", "score_bracket_against_results") %in% exported))
+    expect_false(any(c("run_selection_week", "prepare_annual_tuning", "write_selection_checkpoint") %in% exported))
+    manuals <- list.files(file.path(root, "man"), pattern = "\\.Rd$", full.names = TRUE)
+    aliases <- unlist(lapply(manuals, function(path) grep("^\\\\alias\\{", readLines(path), value = TRUE)))
+    expect_true(all(sprintf("\\alias{%s}", exported) %in% aliases))
+})
+
 test_that("regenerate_dashboards_from_saved_results fails clearly when the saved results bundle is missing", {
     runtime_root <- tempfile(pattern = "mmBayes-runtime-")
     output_dir <- file.path(runtime_root, "output")

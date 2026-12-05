@@ -97,7 +97,8 @@ summarize_refresh_issues <- function(issues) {
 #' @keywords internal
 count_rows_by_year <- function(data, count_name = "rows") {
     if (is.null(data) || nrow(data) == 0 || !"Year" %in% names(data)) {
-        return(tibble::tibble(Year = character(), !!count_name := integer()))
+        columns <- stats::setNames(list(character(), integer()), c("Year", count_name))
+        return(tibble::as_tibble(columns))
     }
 
     data %>%
@@ -115,7 +116,7 @@ count_rows_by_year <- function(data, count_name = "rows") {
 #' @keywords internal
 read_year_counts_from_file <- function(path, count_name = "rows") {
     if (is.null(path) || !nzchar(path) || !file.exists(path)) {
-        return(tibble::tibble(Year = character(), !!count_name := integer()))
+        return(count_rows_by_year(NULL, count_name))
     }
 
     count_rows_by_year(read_table_file(path), count_name = count_name)
