@@ -93,16 +93,18 @@ predict_championship_totals <- function(current_teams, total_points_model, draws
 #' @param historical_results Prior-year score-bearing tournament results.
 #' @param year Forecast year, excluded from the margin calculation.
 #' @return Higher and lower integer scores with the same combined totals.
+#'   A zero total has no winning score and yields missing score fields.
 #' @keywords internal
 split_championship_total <- function(total, historical_results, year) {
     finals <- historical_results %>%
         dplyr::filter(as.integer(Year) < as.integer(year), round == "Championship",
             is.finite(teamA_score), is.finite(teamB_score))
-    if (nrow(finals) == 0L || any(!is.finite(total) | total < 1 | total != floor(total))) {
-        stop_with_message("Championship entry scores require a positive whole-point total and scored historical finals")
+    if (nrow(finals) == 0L || any(!is.finite(total) | total < 0 | total != floor(total))) {
+        stop_with_message("Championship entry scores require whole-point totals and scored historical finals")
     }
     margin <- stats::median(abs(finals$teamA_score - finals$teamB_score))
     loser <- as.integer(pmax(0, pmin(floor((total - 1) / 2), floor((total - margin + 1) / 2))))
+    loser[total == 0] <- NA_integer_
     tibble::tibble(winner_score = as.integer(total - loser), runner_up_score = loser)
 }
 

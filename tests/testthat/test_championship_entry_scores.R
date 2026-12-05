@@ -8,5 +8,7 @@ test_that("copy-ready championship scores preserve the combined forecast and the
     expect_identical(scores$runner_up_score, c(70L, 71L, 0L))
     expect_identical(scores$winner_score + scores$runner_up_score, total)
     expect_true(all(scores$winner_score > scores$runner_up_score))
+    expect_identical(split_championship_total(0L, history, 2027L),
+        tibble::tibble(winner_score = NA_integer_, runner_up_score = NA_integer_))
     expect_error(split_championship_total(total, history[3, ], 2027L), "scored historical finals")
 })
