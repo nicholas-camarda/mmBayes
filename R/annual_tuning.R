@@ -77,6 +77,17 @@ replay_tuning_holdout <- function(year, train_years, teams, actual, model, predi
     list(comparisons = comparisons, probabilities = probabilities)
 }
 
+#' Decide whether the test rule advances using earlier tournaments alone
+#' @param comparisons Per-entry tournament comparisons.
+#' @param development_through Last season eligible for rule selection.
+#' @return Whether pure expected points earned more primary-entry points on average.
+#' @keywords internal
+advance_tuning_candidate <- function(comparisons, development_through) {
+    if (nrow(comparisons) == 0L) return(FALSE)
+    development <- dplyr::filter(comparisons, entry == 1L, as.integer(Year) <= development_through)
+    nrow(development) > 0L && mean(development$points_difference) > 0
+}
+
 #' Run and cache the historical strategy comparison for the next release
 #' @param config Normalized project configuration.
 #' @param history Historical tournament inputs, ending before the bracket season.
@@ -122,6 +133,7 @@ prepare_annual_tuning <- function(config, history, source_commit) {
     }
     evidence <- list(bracket_year = history$bracket_year, comparisons = comparisons, calibration = calibration,
         skipped_years = setdiff(years, names(results)), cutoffs = cutoffs, development_through = development_through,
+        candidate_advanced = advance_tuning_candidate(comparisons, development_through),
         source_commit = source_commit, input_sha256 = key, model = config$model, pool = pool)
     dir.create(dirname(cache), showWarnings = FALSE, recursive = TRUE)
     staged <- tempfile(".annual-tuning-", dirname(cache))
@@ -184,6 +196,11 @@ write_annual_tuning <- function(evidence, config, forecast = NULL) {
         sprintf("Missing comparable replay evidence for %s. Those seasons were omitted.", paste(evidence$skipped_years, collapse = ", "))
     }
     short <- if (nrow(primary) > 0L) primary$Year[primary$games != 63L] else character()
+    selection <- if (isTRUE(evidence$candidate_advanced)) {
+        "Pure expected points earned more points for Entry 1 in the earlier tournaments and advanced for later evaluation."
+    } else {
+        "The earlier tournaments did not favor moving pure expected points into use. The preplanned comparison below still shows how both rules scored."
+    }
     rationale <- if (nrow(later) == 0L) {
         "The release keeps the current rule while later comparison seasons are collected."
     } else if (all(later$points_difference == 0)) {
@@ -196,7 +213,8 @@ write_annual_tuning <- function(evidence, config, forecast = NULL) {
         sprintf("The game model (%s) turns a team rating gap (%s) into a win probability using ratings through Selection Sunday. Bracket scores use configured round weights (%s). Opening Round winners were available at the replay cutoffs.",
             evidence$model$engine %||% "stan_glm", paste(evidence$model$required_predictors, collapse = ", "),
             paste(evidence$pool$round_points, collapse = ", ")), "",
-        "## Historical results", "", describe(early, "Earlier development tournaments"), describe(later, "Later retrospective evaluation"),
+        "## Historical results", "", describe(early, "Earlier development tournaments"), selection,
+        describe(later, "Later retrospective evaluation"),
         if (nrow(later)) sprintf("- Pure expected points changed Entry 1's realized score by %+.1f points per tournament on average. Individual differences ranged from %+g to %+g points. Mean game log loss was %.3f and mean Brier score was %.3f for both strategies.",
             mean(later$points_difference), min(later$points_difference), max(later$points_difference), mean(later$log_loss), mean(later$brier)),
         if (nrow(second)) sprintf(paste0("- A second entry with a different champion cost %.2f expected points below the best possible bracket on average under the current rule, and %.2f under pure expected points. ",

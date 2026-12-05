@@ -43,6 +43,15 @@ test_that("annual replay scores the same bracket from fixed inputs and rejects l
     expect_true(all(basename(files) %in% paths))
 })
 
+test_that("later tournaments cannot influence whether a rule advances", {
+    comparisons <- tibble::tibble(Year = c("2019", "2021", "2024", "2026"), entry = 1L,
+        points_difference = c(-1, 1, 32, 32))
+    expect_false(advance_tuning_candidate(comparisons, 2021L))
+    comparisons$points_difference[2] <- 2
+    comparisons$points_difference[3:4] <- -32
+    expect_true(advance_tuning_candidate(comparisons, 2021L))
+})
+
 test_that("the historical and live scoreboard requests select the full NCAA tournament group", {
     urls <- character()
     testthat::local_mocked_bindings(fromJSON = function(txt, ...) {
