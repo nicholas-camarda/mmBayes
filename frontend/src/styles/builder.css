@@ -303,11 +303,11 @@
   border-top: 1px solid var(--bb-line);
 }
 .bb-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 .bb-prob {
+  flex: none;
   color: var(--bb-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -328,9 +328,11 @@
   flex-wrap: wrap;
 }
 .bb-national-game {
-  min-width: 200px;
+  min-width: min(200px, 100%);
+  max-width: 100%;
 }
 .bb-champion strong {
+  overflow-wrap: anywhere;
   font-size: 22px;
 }
 .bb-playins {
@@ -605,10 +607,6 @@
     /* minmax(0, ...) lets wide content scroll inside its card instead of widening the page */
     grid-template-columns: minmax(0, 1fr);
   }
-  .bb-rounds {
-    overflow-x: auto;
-    grid-template-columns: repeat(4, minmax(118px, 1fr));
-  }
   .bb-panel-wrap {
     position: fixed;
     left: 0;
@@ -632,6 +630,35 @@
   }
   .bb-close {
     display: inline-block;
+  }
+}
+
+/* Keep each round together in bracket order, with no sideways scrolling. */
+@media (max-width: 760px) {
+  .bb-rounds {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .bb-col-games {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr));
+    gap: 8px;
+  }
+  .bb-board .bb-col-label {
+    font-size: 12px;
+    font-weight: 600;
+    margin: 4px 0 6px;
+  }
+  .bb-root .bb-game {
+    font-size: 14px;
+  }
+  .bb-team {
+    flex: 1;
+    padding: 5px 9px;
+  }
+  .bb-national-game,
+  .bb-champion {
+    width: 100%;
   }
 }
 
