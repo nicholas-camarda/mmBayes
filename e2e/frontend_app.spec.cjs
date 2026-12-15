@@ -319,33 +319,53 @@ test.describe("static frontend dashboards", () => {
   });
 });
 
-test("phone checklist tracks each entry independently and clears a changed pick", async ({page})=>{
-  const dir=stageApp({championshipScores:true});
-  await page.setViewportSize({width:390,height:844});
-  await page.goto("file://"+path.join(dir,"index.html"));
-  const enter=page.getByRole("button",{name:"Enter on ESPN"});
-  await enter.click();
-  const guide=page.locator(".bb-guide");
-  await expect(guide.locator("input")).toHaveCount(63);
-  await expect(guide.locator(".bb-guide-score")).toContainText("79");
-  const first=guide.locator("input").first();
-  await first.check();
-  await expect(guide).toContainText("1 of 63 copied");
-  await page.getByRole("tab").nth(1).click();
-  await expect(first).not.toBeChecked();
-  await page.getByRole("tab").first().click();
-  await expect(first).toBeChecked();
-  await page.getByRole("button",{name:"Compare entries"}).click();
-  await expect(guide.locator(".bb-summary")).toContainText("Favorites");
-  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await page.getByRole("button",{name:"Back to checklist"}).click();
-  await page.getByRole("button",{name:"Bracket",exact:true}).click();
-  await page.locator(".bb-region .bb-game").first().click();
-  await page.locator(".bb-pick:not(.is-current)").click();
-  await page.keyboard.press("Escape");
-  await enter.click();
-  await expect(first).not.toBeChecked();
-  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+test("ESPN guide is read-only, preserves both sides and filters only entry disagreements", async ({ page }) => {
+  const dir = stageApp({ championshipScores: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("file://" + path.join(dir, "index.html"));
+  const button = name => page.getByRole("button", { name, exact: true });
+  const entries = page.getByRole("tab");
+  const originals = [];
+  for (let i = 0; i < 2; i++) {
+    await entries.nth(i).click();
+    originals.push(await page.locator(".bb-game").evaluateAll(cards =>
+      Object.fromEntries(cards.filter(c => !c.dataset.game.includes("|slot|")).map(c => [
+        c.dataset.game, [...c.querySelectorAll(".bb-team")].map(t => [
+          t.querySelector(".bb-seed").textContent, t.querySelector(".bb-name").lastChild.textContent, t.classList.contains("is-pick")
+        ])
+      ]))
+    ));
+  }
+  await button("Enter on ESPN").click();
+  const guide = page.locator(".bb-guide");
+  await expect(guide.locator("input")).toHaveCount(0);
+  await expect(button("Record submitted picks")).toBeHidden();
+  await expect(button("+ Add entry")).toBeHidden();
+  await expect(guide).not.toContainText("copied");
+  for (let i = 0; i < 2; i++) {
+    await entries.nth(i).click();
+    const champion = (await entries.nth(i).innerText()).split(": ")[1];
+    await expect(guide.locator(".bb-guide-score")).toContainText(champion + " 79");
+    const displayed = await guide.locator("[data-game]").evaluateAll(cards =>
+      Object.fromEntries(cards.map(c => [c.dataset.game, [...c.querySelectorAll(".bb-team")].map(t => [
+        t.querySelector(".bb-seed").textContent, t.querySelector(".bb-name").textContent, t.classList.contains("is-pick")
+      ])]))
+    );
+    expect(Object.keys(displayed)).toHaveLength(63);
+    expect(displayed).toEqual(originals[i]);
+    expect(await guide.locator(".bb-name").evaluateAll(names =>
+      names.every(n => n.scrollWidth <= n.clientWidth && n.scrollHeight <= n.clientHeight)
+    )).toBe(true);
+  }
+  const different = Object.keys(originals[0]).filter(id =>
+    originals[0][id].find(t => t[2])[1] !== originals[1][id].find(t => t[2])[1]);
+  await button("Differences only").click();
+  const ids = await guide.locator("[data-game]").evaluateAll(rows => rows.map(r => r.dataset.game));
+  expect(ids.sort()).toEqual(different.sort());
+  await entries.first().click();
+  await expect(guide.locator("[data-game]")).toHaveCount(different.length);
+  expect(await page.evaluate(() => localStorage.length)).toBe(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
 test("a failed draft save keeps both complete exports available", async ({ page }) => {

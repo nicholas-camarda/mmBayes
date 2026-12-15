@@ -1,142 +1,126 @@
 import { useState } from "react";
-import { favoriteBracket, matchup, ROUNDS, type BracketModel } from "../../lib/bracketModel";
+import {
+  matchup,
+  REGIONAL_ROUNDS,
+  type BracketModel,
+  type BracketNode,
+} from "../../lib/bracketModel";
 import type { EntryView, FinalScore } from "./useEntries";
-import { signed } from "./format";
 
 interface Props {
-  visible: boolean;
   model: BracketModel;
+  year: number;
   active: EntryView;
   entries: EntryView[];
   score?: FinalScore;
   total?: number;
 }
 
-/** Progress lives only in this tab. Changing a matchup invalidates its check. */
-export function EntryGuide({ visible, model, active, entries, score, total }: Props) {
+export function EntryGuide({ model, year, active, entries, score, total }: Props) {
   const [compare, setCompare] = useState(false);
-  const [checked, setChecked] = useState<Record<string, string>>({});
-  if (!visible) return null;
   const picks = active.solution.picks;
-  const games = ROUNDS.slice(1).flatMap((round) => model.games.filter((g) => g.round === round));
-  const key = (id: string) => active.id + "|" + id;
-  const signature = (g: (typeof games)[number]) =>
-    JSON.stringify([...matchup(g, picks), picks[g.id]]);
-  const done = (g: (typeof games)[number]) => checked[key(g.id)] === signature(g);
-  const favorites = favoriteBracket(model);
   const others = entries.filter((e) => e.id !== active.id);
-  const differences = games.filter(
-    (g) =>
-      others.some((e) => e.solution.picks[g.id] !== picks[g.id]) ||
-      favorites.picks[g.id] !== picks[g.id],
-  );
+  // ESPN displays the 2026 West above Midwest. Never reorder the actual semifinal slots.
+  const regions = model.root.kids!.flatMap((semi) => semi.kids!.map((node) => node.region));
+  if (year === 2026 && regions.join("|") === "East|South|Midwest|West") {
+    regions.splice(2, 2, "West", "Midwest");
+  }
+
+  const otherWinners = (id: string) => others.filter((e) => e.solution.picks[id] !== picks[id]);
+
+  function gameCard(game: BracketNode) {
+    const winner = picks[game.id];
+    return (
+      <div key={game.id} className="bb-guide-game" data-game={game.id}>
+        {compare && (
+          <small>
+            {game.region} · {game.round} · Game {game.index}
+          </small>
+        )}
+        {matchup(game, picks).map((team) => (
+          <div key={team} className={team === winner ? "bb-team is-pick" : "bb-team"}>
+            <span className="bb-seed">{model.seed(team)}</span>
+            <span className="bb-name">{team}</span>
+            {team === winner && (
+              <span className="bb-guide-mark" role="img" aria-label="Pick">
+                ✓
+              </span>
+            )}
+          </div>
+        ))}
+        {otherWinners(game.id).map((entry) => (
+          <div className="bb-guide-other" key={entry.id}>
+            Entry {entry.id} picks {entry.solution.picks[game.id]}
+          </div>
+        ))}
+      </div>
+    );
+  }
+  const sections = [...regions, "National"].map((region) => ({
+    region,
+    rounds: (region === "National" ? ["Final Four", "Championship"] : REGIONAL_ROUNDS).map(
+      (round) => ({
+        round,
+        games: model.games.filter((game) => game.region === region && game.round === round),
+      }),
+    ),
+  }));
+  const differences = sections
+    .flatMap((section) => section.rounds.flatMap((r) => r.games))
+    .filter((game) => otherWinners(game.id).length > 0);
   return (
     <main className="bb-guide">
       <div className="bb-guide-title">
-        <h2>
-          Entry {active.id} · {active.submittedPicks ? "Editable draft" : "Your picks"}
-        </h2>
-        <button type="button" onClick={() => setCompare(!compare)}>
-          {compare ? "Back to checklist" : "Compare entries"}
-        </button>
+        <div className="bb-guide-score">
+          <strong>
+            Entry {active.id} ·{" "}
+            {active.submittedPicks ? "Draft championship score" : "Championship score"}
+          </strong>
+          {score ? (
+            <span>
+              {score.champion} {score.winnerScore} – {score.runnerUp} {score.runnerUpScore}
+            </span>
+          ) : (
+            <span>Total {total ?? "unavailable"}</span>
+          )}
+        </div>
+        {others.length > 0 && (
+          <button type="button" aria-pressed={compare} onClick={() => setCompare(!compare)}>
+            Differences only
+          </button>
+        )}
       </div>
+      <p>Enter the highlighted winners on ESPN. Return to Bracket to record your submission.</p>
       {compare ? (
-        <>
-          <p>
-            Drafts compared with picking the favorite in every game. Differences are in expected
-            points relative to Entry {active.id}.
-          </p>
-          <div className="bb-summary">
-            {entries.map((e) => (
-              <div key={e.id}>
-                Entry {e.id} · {e.solution.champion}
-                <strong>
-                  {e.solution.score.toFixed(1)} ({signed(e.solution.score - active.solution.score)})
-                </strong>
-              </div>
-            ))}
-            <div>
-              Favorites
-              <strong>
-                {favorites.score.toFixed(1)} ({signed(favorites.score - active.solution.score)})
-              </strong>
-            </div>
-          </div>
-          <h3>
-            {differences.length} {differences.length === 1 ? "game" : "games"} with different picks
-          </h3>
-          {differences.map((g) => (
-            <section key={g.id} className="bb-diff">
-              <small>
-                {g.round} · {g.region} · Game {g.index}
-              </small>
-              {entries.map((e) => (
-                <div key={e.id}>
-                  Entry {e.id}
-                  <strong>{e.solution.picks[g.id]}</strong>
-                </div>
-              ))}
-              <div>
-                Favorites<strong>{favorites.picks[g.id]}</strong>
-              </div>
-            </section>
-          ))}
-        </>
+        differences.length ? (
+          <div className="bb-guide-diffs">{differences.map(gameCard)}</div>
+        ) : (
+          <p role="status">All entries pick the same winners.</p>
+        )
       ) : (
         <>
-          <p>
-            Copy picks into ESPN manually. Checks clear on reload. Record your submission here only
-            after entering it on ESPN.
-          </p>
-          <div className="bb-guide-score">
-            <strong>{active.submittedPicks ? "Draft" : "Championship"} score</strong>
-            {score ? (
-              <span>
-                {score.champion} {score.winnerScore} – {score.runnerUp} {score.runnerUpScore}
-              </span>
-            ) : (
-              <span>Total {total ?? "unavailable"}</span>
-            )}
-          </div>
-          <h3>
-            {games.filter(done).length} of {games.length} copied
-          </h3>
-          {ROUNDS.slice(1).map((round) => {
-            const rows = games.filter((g) => g.round === round);
-            return (
-              <details key={round} open={round === "Round of 64"}>
-                <summary>
-                  {round}{" "}
-                  <span>
-                    {rows.filter(done).length} / {rows.length}
-                  </span>
-                </summary>
-                {rows.map((g, i) => {
-                  const winner = picks[g.id];
-                  const [a, b] = matchup(g, picks);
-                  return (
-                    <div key={g.id}>
-                      {rows[i - 1]?.region !== g.region && <h4>{g.region}</h4>}
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={done(g)}
-                          onChange={(event) =>
-                            setChecked({
-                              ...checked,
-                              [key(g.id)]: event.target.checked ? signature(g) : "",
-                            })
-                          }
-                        />
-                        <strong>{winner}</strong>
-                        <span>vs {winner === a ? b : a}</span>
-                      </label>
+          <nav aria-label="Jump to region">
+            {sections.map(({ region }) => (
+              <a key={region} href={"#guide-" + region}>
+                {region === "National" ? "Final Four" : region}
+              </a>
+            ))}
+          </nav>
+          <div className="bb-guide-bracket">
+            {sections.map(({ region, rounds }) => (
+              <section key={region} id={"guide-" + region}>
+                <h2>{region === "National" ? "National finals" : region}</h2>
+                <div className="bb-rounds">
+                  {rounds.map(({ round, games }) => (
+                    <div className="bb-col" key={round}>
+                      <h3 className="bb-col-label">{round}</h3>
+                      <div className="bb-col-games">{games.map(gameCard)}</div>
                     </div>
-                  );
-                })}
-              </details>
-            );
-          })}
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
         </>
       )}
     </main>
