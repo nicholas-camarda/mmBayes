@@ -759,9 +759,11 @@ The bracket page of the dashboard (`output/app/index.html`; on GitHub Pages at `
 
 ### Entering and comparing picks
 
-Select **Enter on ESPN** to copy the active draft by round. The checkboxes track progress until reload. Changing the winner or the matchup clears the check for that game. **Compare entries** shows every game where the drafts or the favorites bracket disagree. A difference of +0.4 means four tenths of an expected point more than the selected draft across possible tournaments.
+Select **Enter on ESPN** to read the active draft alongside ESPN. Choose the entry, follow the highlighted winners by region and round, and enter both championship scores on ESPN. **Differences only** shows the games where entries pick different winners. If the opponent changes but the winner stays the same, that game stays hidden. The guide leaves saved picks unchanged.
 
-Submit each entry on ESPN, then select **Record submitted picks** to keep a local copy. Later edits change the draft. Use **Download draft picks** for edits and **Download submitted picks** for the original submission. The submission score uses the recorded picks. If a save warning appears, download the CSV before closing the tab. Use the same browser for results. The final release and results share a record for the official deadline, separate from the preview.
+Submit each entry on ESPN, then return to **Bracket** and select **Record submitted picks** to keep a local copy. Later edits change the draft. Use **Download draft picks** for edits and **Download submitted picks** for the original submission. The submission score uses the recorded picks. If a save warning appears, download the CSV before closing the tab. Use the same browser for results. The final release and results share a record for the official deadline, separate from the preview.
+
+![ESPN entry guide on a phone](figures/dashboard-phone.png)
 
 ### Why the browser can recompute the bracket
 
@@ -774,8 +776,6 @@ The new pick is locked, and every game that does not involve the dropped team ke
 Worked example (2026): the Elite 8 game between Florida and Houston is a coin flip (50%). Picking Houston instead of Florida costs 0.16 expected points and changes no other pick, because Florida was not picked to win the Final Four. If the user had first picked Florida to win its semifinal, picking Houston in the Elite 8 would remove that semifinal pick and refill it with the best remaining team.
 
 ![Bracket after changing the South Elite 8 pick](figures/dashboard-after-change.png)
-
-![Bracket builder on a phone](figures/dashboard-phone.png)
 
 ### The decision panel
 

@@ -164,7 +164,8 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
               >
                 Entry {entry.id}: {entry.solution.champion}
               </button>
-              {entries.length > 1 &&
+              {view !== "entry" &&
+                entries.length > 1 &&
                 !entry.submittedPicks &&
                 !builder.frozen_entries?.entries.some((e) => e.id === entry.id) && (
                   <button
@@ -178,77 +179,87 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
                 )}
             </span>
           ))}
-          <button type="button" className="bb-add" onClick={addEntry}>
-            + Add entry
-          </button>
-        </div>
-        <div className="bb-kpis bb-headkpis">
-          <div>
-            <strong>{active.solution.score.toFixed(1)}</strong>
-            <span>{active.submittedPicks ? "Draft expected pts" : "expected pts"}</span>
-          </div>
-          <div>
-            <strong>{signed(active.solution.score - best.score)}</strong>
-            <span>vs best possible</span>
-          </div>
-          <div>
-            <strong>{active.ownPicks}</strong>
-            <span>your changes</span>
-          </div>
-          {savedScore ? (
-            <div role="group" aria-label="ESPN championship tiebreaker" className="bb-final-scores">
-              <span>
-                {active.submittedPicks ? "Submitted score" : "ESPN championship tiebreaker"}
-              </span>
-              <strong>
-                {savedScore.champion} {savedScore.winnerScore}
-              </strong>
-              <strong>
-                {savedScore.runnerUp} {savedScore.runnerUpScore}
-              </strong>
-            </div>
-          ) : (
-            <div>
-              <strong>
-                {(active.submittedPicks ? active.submittedTiebreaker : tiebreaker) ?? "–"}
-              </strong>
-              <span>{active.submittedPicks ? "Submitted tiebreaker" : "tiebreaker"}</span>
-            </div>
-          )}
-        </div>
-        <div className="bb-actions">
-          <button type="button" onClick={undo} disabled={!active.history.length}>
-            Undo
-          </button>
-          <button type="button" onClick={reset} disabled={!active.ownPicks}>
-            Reset entry
-          </button>
-          <button type="button" onClick={() => downloadPicks(!!active.submittedPicks)}>
-            {active.submittedPicks ? "Download submitted picks" : "Download picks"}
-          </button>
-          {active.submittedPicks && (
-            <button type="button" onClick={() => downloadPicks(false)}>
-              Download draft picks
+          {view !== "entry" && (
+            <button type="button" className="bb-add" onClick={addEntry}>
+              + Add entry
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => recordSubmission(tiebreaker, finalScore)}
-            disabled={!!active.submittedPicks}
-          >
-            {active.submittedPicks
-              ? saveState === "pending"
-                ? "Saving…"
-                : saveState === "failed"
-                  ? "Save unconfirmed"
-                  : "Submitted picks recorded"
-              : "Record submitted picks"}
-          </button>
         </div>
+        {view !== "entry" && (
+          <>
+            <div className="bb-kpis bb-headkpis">
+              <div>
+                <strong>{active.solution.score.toFixed(1)}</strong>
+                <span>{active.submittedPicks ? "Draft expected pts" : "expected pts"}</span>
+              </div>
+              <div>
+                <strong>{signed(active.solution.score - best.score)}</strong>
+                <span>vs best possible</span>
+              </div>
+              <div>
+                <strong>{active.ownPicks}</strong>
+                <span>your changes</span>
+              </div>
+              {savedScore ? (
+                <div
+                  role="group"
+                  aria-label="ESPN championship tiebreaker"
+                  className="bb-final-scores"
+                >
+                  <span>
+                    {active.submittedPicks ? "Submitted score" : "ESPN championship tiebreaker"}
+                  </span>
+                  <strong>
+                    {savedScore.champion} {savedScore.winnerScore}
+                  </strong>
+                  <strong>
+                    {savedScore.runnerUp} {savedScore.runnerUpScore}
+                  </strong>
+                </div>
+              ) : (
+                <div>
+                  <strong>
+                    {(active.submittedPicks ? active.submittedTiebreaker : tiebreaker) ?? "–"}
+                  </strong>
+                  <span>{active.submittedPicks ? "Submitted tiebreaker" : "tiebreaker"}</span>
+                </div>
+              )}
+            </div>
+            <div className="bb-actions">
+              <button type="button" onClick={undo} disabled={!active.history.length}>
+                Undo
+              </button>
+              <button type="button" onClick={reset} disabled={!active.ownPicks}>
+                Reset entry
+              </button>
+              <button type="button" onClick={() => downloadPicks(!!active.submittedPicks)}>
+                {active.submittedPicks ? "Download submitted picks" : "Download picks"}
+              </button>
+              {active.submittedPicks && (
+                <button type="button" onClick={() => downloadPicks(false)}>
+                  Download draft picks
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => recordSubmission(tiebreaker, finalScore)}
+                disabled={!!active.submittedPicks}
+              >
+                {active.submittedPicks
+                  ? saveState === "pending"
+                    ? "Saving…"
+                    : saveState === "failed"
+                      ? "Save unconfirmed"
+                      : "Submitted picks recorded"
+                  : "Record submitted picks"}
+              </button>
+            </div>
+          </>
+        )}
         {saveState === "failed" && (
           <div className="bb-notice bb-entry-notice" role="alert">
-            Changes not saved. Storage is unavailable or has changed. Download your picks before
-            closing this tab.
+            Changes not saved. Storage is unavailable or has changed. Download your picks from
+            Bracket before closing this tab.
           </div>
         )}
         {notice && !panelOpen && (
@@ -258,15 +269,16 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
         )}
       </header>
 
-      <EntryGuide
-        visible={view === "entry"}
-        model={model}
-        entries={entries}
-        active={active}
-        score={finalScore}
-        total={tiebreaker}
-      />
-      {view === "entry" ? null : view === "bracket" ? (
+      {view === "entry" ? (
+        <EntryGuide
+          year={payload.bracket_year}
+          model={model}
+          entries={entries}
+          active={active}
+          score={finalScore}
+          total={tiebreaker}
+        />
+      ) : view === "bracket" ? (
         <div className="bb-layout">
           <main>
             <p className="bb-intro">

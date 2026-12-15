@@ -3,7 +3,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { BracketApp } from "./BracketApp";
 import bracketFixture from "../../../tests/fixtures/dashboard_payload_bracket.json";
 import type { BracketPayload } from "../types/payload";
-import { buildBracketModel, matchup, solve } from "../lib/bracketModel";
+import { buildBracketModel, matchup, solve, favoriteBracket } from "../lib/bracketModel";
 
 // jsdom has no Web Locks. Browser tests exercise actual cross-tab serialization.
 beforeEach(() => {
@@ -182,8 +182,11 @@ describe("entry safety", () => {
     const release = render(<BracketApp payload={final} />);
     expect(screen.getAllByRole("tab")).toHaveLength(2);
     fireEvent.click(screen.getByText("Enter on ESPN"));
-    expect(release.container.querySelector(".bb-guide label strong")!.textContent).toBe(upset);
+    expect(
+      release.container.querySelector(`[data-game="${first.id}"] .is-pick .bb-name`)!.textContent,
+    ).toBe(upset);
     expect(screen.queryByRole("button", { name: "Remove entry 2" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Bracket" }));
     fireEvent.click(screen.getByRole("button", { name: "+ Add entry" }));
     release.unmount();
     render(<BracketApp payload={final} />);
@@ -240,26 +243,93 @@ it("preserves a newer record from another tab", () => {
   expect(screen.getByRole("alert")).toBeVisible();
 });
 
-it("lists the draft picks by round and compares every disagreement", () => {
+it("shows only games where the drafts pick different winners", () => {
   localStorage.clear();
   const { container } = render(<BracketApp payload={fixture} />);
   const model = buildBracketModel(fixture.builder);
   const solutions = entries.map((e) => solve(model, {}, e.champion)!);
   fireEvent.click(screen.getByText("Enter on ESPN"));
-  const rows = Array.from(container.querySelectorAll(".bb-guide label strong"));
   const games = model.games.filter((g) => g.round !== "First Four");
-  expect(rows).toHaveLength(63);
-  expect(rows.map((e) => e.textContent).sort()).toEqual(
-    games.map((g) => solutions[0].picks[g.id]).sort(),
-  );
-  fireEvent.click(screen.getByText("Compare entries"));
-  for (const game of games.filter((g) => solutions[0].picks[g.id] !== solutions[1].picks[g.id])) {
-    const section = screen.getByText(
-      game.round + " · " + game.region + " · Game " + game.index,
-    ).parentElement!;
-    expect(section).toHaveTextContent(solutions[0].picks[game.id]);
-    expect(section).toHaveTextContent(solutions[1].picks[game.id]);
+  expect(container.querySelectorAll(".bb-guide-game")).toHaveLength(63);
+  fireEvent.click(screen.getByText("Differences only"));
+  const changed = games.filter((g) => solutions[0].picks[g.id] !== solutions[1].picks[g.id]);
+  expect(container.querySelectorAll(".bb-guide-game")).toHaveLength(changed.length);
+  for (const game of changed) {
+    const card = container.querySelector(`[data-game="${game.id}"]`);
+    expect(card).toHaveTextContent(solutions[0].picks[game.id]);
+    expect(card).toHaveTextContent("Entry 2 picks " + solutions[1].picks[game.id]);
   }
+});
+
+it("ignores differences from favorites and hides comparison for one draft", () => {
+  localStorage.clear();
+  const model = buildBracketModel(fixture.builder);
+  const champion = entries.find(
+    (e) => e.champion !== favoriteBracket(model).picks[model.root.id],
+  )!.champion;
+  const payload = structuredClone(fixture);
+  payload.builder.entries.forEach((e) => {
+    e.champion = champion;
+  });
+  render(<BracketApp payload={payload} />);
+  fireEvent.click(screen.getByText("Enter on ESPN"));
+  fireEvent.click(screen.getByText("Differences only"));
+  expect(screen.getByText("All entries pick the same winners.")).toBeVisible();
+  fireEvent.click(screen.getByText("Bracket"));
+  fireEvent.click(screen.getByRole("button", { name: "Remove entry 2" }));
+  fireEvent.click(screen.getByText("Enter on ESPN"));
+  expect(screen.queryByText("Differences only")).toBeNull();
+  expect(screen.getAllByText("Round of 64")).toHaveLength(4);
+});
+
+it("keeps an unchanged winner hidden when only the opponent changes", () => {
+  localStorage.clear();
+  const payload = structuredClone(fixture);
+  payload.builder.entries[1].champion = entries[0].champion;
+  const model = buildBracketModel(payload.builder);
+  const { container } = render(<BracketApp payload={payload} />);
+  const picks = solve(model, {}, entries[0].champion)!.picks;
+  const feeder = model.games.find(
+    (g) => g.round === "Round of 64" && picks[g.id] !== picks[g.parent!.id],
+  )!;
+  fireEvent.click(container.querySelector(`[data-game="${feeder.id}"]`)!);
+  fireEvent.click(container.querySelector(".bb-pick:not(.is-current)")!);
+  fireEvent.click(screen.getByText("Enter on ESPN"));
+  fireEvent.click(screen.getByText("Differences only"));
+  expect(
+    Array.from(container.querySelectorAll(".bb-guide-game"), (el) => el.getAttribute("data-game")),
+  ).toEqual([feeder.id]);
+});
+
+it.each([2026, 2027])("preserves semifinal slots when displaying the %i regions", (year) => {
+  localStorage.clear();
+  const payload = structuredClone(fixture);
+  payload.bracket_year = year;
+  payload.builder.final_four_pairing = [
+    ["East", "South"],
+    ["Midwest", "West"],
+  ];
+  const { container } = render(<BracketApp payload={payload} />);
+  const semifinal = '[data-game="National|Final Four|2"] .bb-name';
+  const teams = Array.from(
+    container.querySelectorAll(semifinal),
+    (team) => team.lastChild!.textContent,
+  );
+  expect(teams).toHaveLength(2);
+  fireEvent.click(screen.getByText("Enter on ESPN"));
+  const order = Array.from(
+    container.querySelectorAll(".bb-guide section h2"),
+    (h) => h.textContent,
+  );
+  expect(order).toEqual([
+    "East",
+    "South",
+    ...(year === 2026 ? ["West", "Midwest"] : ["Midwest", "West"]),
+    "National finals",
+  ]);
+  expect(Array.from(container.querySelectorAll(semifinal), (team) => team.textContent)).toEqual(
+    teams,
+  );
 });
 
 it.each(["missing entry", "missing picks", "wrong score", "impossible winner"])(
