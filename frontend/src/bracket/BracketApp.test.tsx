@@ -1,9 +1,19 @@
-import { vi, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, vi, beforeEach, describe, expect, it } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { BracketApp } from "./BracketApp";
 import bracketFixture from "../../../tests/fixtures/dashboard_payload_bracket.json";
 import type { BracketPayload } from "../types/payload";
 import { buildBracketModel, matchup, solve } from "../lib/bracketModel";
+
+// jsdom has no Web Locks. Browser tests exercise actual cross-tab serialization.
+beforeEach(() => {
+  vi.stubGlobal("navigator", {
+    locks: { request: async (_key: string, write: () => void) => write() },
+  });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 const fixture = bracketFixture as unknown as BracketPayload;
 const entries = fixture.builder.entries;
@@ -135,11 +145,22 @@ describe("entry safety", () => {
     const key = "mmbayes-entries-" + fixture.builder.year;
     const saved = localStorage.getItem(key);
     const model = buildBracketModel(fixture.builder);
+    // Supply an intentional first-round upset absent from the ordinary optimizer.
+    const first = model.games.find(
+      (g) =>
+        g.round === "Round of 64" && !g.teams.includes(entries[0].champion) && g.teams.length === 2,
+    )!;
+    const defaultPick = solve(model, {}, entries[0].champion)!.picks[first.id];
+    const upset = first.teams.find((t) => t !== defaultPick)!;
     const frozen_entries = {
       entry_deadline: "2027-03-19T16:00:00Z",
       favorites: [],
       entries: entries.map((e) => {
-        const picks = solve(model, {}, e.champion)!.picks;
+        const picks = solve(
+          model,
+          e.id === entries[0].id ? { [first.id]: upset } : {},
+          e.champion,
+        )!.picks;
         return {
           id: e.id,
           picks: model.games
@@ -159,6 +180,8 @@ describe("entry safety", () => {
     const final = { ...fixture, builder: { ...fixture.builder, frozen_entries } };
     const release = render(<BracketApp payload={final} />);
     expect(screen.getAllByRole("tab")).toHaveLength(2);
+    fireEvent.click(screen.getByText("Enter on ESPN"));
+    expect(release.container.querySelector(".bb-guide label strong")!.textContent).toBe(upset);
     expect(screen.queryByRole("button", { name: "Remove entry 2" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "+ Add entry" }));
     release.unmount();
@@ -167,7 +190,7 @@ describe("entry safety", () => {
     expect(localStorage.getItem(key)).toEqual(saved);
   });
 
-  it("warns instead of confirming a failed write and keeps the download available", () => {
+  it("warns instead of confirming a failed write and keeps the download available", async () => {
     const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new DOMException("quota", "QuotaExceededError");
     });
@@ -175,7 +198,7 @@ describe("entry safety", () => {
       render(<BracketApp payload={fixture} />);
       fireEvent.click(screen.getByRole("button", { name: "Record submitted picks" }));
       expect(screen.queryByText("Submitted picks recorded")).toBeNull();
-      expect(screen.getByRole("alert")).toHaveTextContent(/not saved/i);
+      expect(await screen.findByRole("alert")).toHaveTextContent(/not saved/i);
       expect(screen.getByRole("button", { name: "Download submitted picks" })).toBeEnabled();
     } finally {
       write.mockRestore();
@@ -237,3 +260,49 @@ it("lists the draft picks by round and compares every disagreement", () => {
     expect(section).toHaveTextContent(solutions[1].picks[game.id]);
   }
 });
+
+it.each(["missing entry", "missing picks", "wrong score", "impossible winner"])(
+  "protects malformed saved submissions with %s",
+  (problem) => {
+    localStorage.clear();
+    const model = buildBracketModel(fixture.builder);
+    const frozen_entries = {
+      entry_deadline: "test-deadline",
+      entries: entries.map((e) => ({
+        id: e.id,
+        tiebreaker: 148,
+        winner_score: 79,
+        runner_up_score: 69,
+        picks: [],
+      })),
+      favorites: [],
+    };
+    const records = entries.map((e) => ({
+      id: e.id,
+      startChampion: e.champion,
+      locks: { [model.root.id]: e.champion },
+      submittedPicks: solve(model, {}, e.champion)!.picks,
+      submittedTiebreaker: 148,
+      submittedFinalScore: {
+        champion: e.champion,
+        runnerUp: entries.find((other) => other.id !== e.id)!.champion,
+        winnerScore: 79,
+        runnerUpScore: 69,
+      },
+    }));
+    if (problem === "missing entry") records.pop();
+    if (problem === "missing picks") records[0].submittedPicks = {};
+    if (problem === "wrong score") records[0].submittedFinalScore.winnerScore = 15;
+    if (problem === "impossible winner") records[0].submittedPicks[model.root.id] = "absent";
+    const key = "mmbayes-entries-" + fixture.builder.year + "-test-deadline";
+    const raw = JSON.stringify(records);
+    localStorage.setItem(key, raw);
+    render(
+      <BracketApp payload={{ ...fixture, builder: { ...fixture.builder, frozen_entries } }} />,
+    );
+    expect(screen.getAllByRole("tab")).toHaveLength(2);
+    expect(screen.getByRole("alert")).toBeVisible();
+    fireEvent.click(screen.getByText("+ Add entry"));
+    expect(localStorage.getItem(key)).toBe(raw);
+  },
+);

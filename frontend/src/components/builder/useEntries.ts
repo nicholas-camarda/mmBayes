@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import type { BuilderPayload } from "../../types/payload";
 import {
   lockPick,
+  matchup,
   nextEntryChampion,
   solve,
   type BracketModel,
@@ -69,6 +70,43 @@ function startingEntries(builder: BuilderPayload, model: BracketModel): Entry[] 
   }));
 }
 
+/** A recorded submission must describe one complete, possible path and its final. */
+function validSubmission(entry: Entry, model: BracketModel, frozen: boolean) {
+  const { submittedPicks: picks, submittedFinalScore: score, submittedTiebreaker: total } = entry;
+  if (picks === undefined) return score === undefined && total === undefined;
+  if (
+    !picks ||
+    typeof picks !== "object" ||
+    Array.isArray(picks) ||
+    !Number.isInteger(total) ||
+    !total ||
+    total < 0
+  )
+    return false;
+  for (const game of model.games) {
+    const [a, b] = matchup(game, picks);
+    const winner = picks[game.id];
+    if (!winner || (winner !== a && winner !== b)) return false;
+    if (game.round === "First Four") {
+      const confirmed = model.playInWinner(a);
+      if (confirmed && confirmed !== winner) return false;
+    }
+  }
+  if (score === undefined) return !frozen;
+  const [a, b] = matchup(model.root, picks);
+  const champion = picks[model.root.id];
+  return (
+    score &&
+    score.champion === champion &&
+    score.runnerUp === (champion === a ? b : a) &&
+    Number.isInteger(score.winnerScore) &&
+    Number.isInteger(score.runnerUpScore) &&
+    score.runnerUpScore >= 0 &&
+    score.winnerScore > score.runnerUpScore &&
+    score.winnerScore + score.runnerUpScore === total
+  );
+}
+
 function loadSaved(builder: BuilderPayload, model: BracketModel) {
   let raw: string | null;
   let saved: Entry[];
@@ -77,10 +115,14 @@ function loadSaved(builder: BuilderPayload, model: BracketModel) {
     saved = raw === null ? [] : JSON.parse(raw);
     if (
       !Array.isArray(saved) ||
+      (raw !== null &&
+        builder.frozen_entries?.entries.some((f) => !saved.some((e) => e.id === f.id))) ||
       new Set(saved.map((e) => e.id)).size !== saved.length ||
       saved.some(
         (e) =>
-          !Number.isInteger(e.id) ||
+          !Number.isSafeInteger(e.id) ||
+          e.id < 1 ||
+          !validSubmission(e, model, !!builder.frozen_entries) ||
           typeof e.startChampion !== "string" ||
           !e.locks ||
           Array.isArray(e.locks) ||
@@ -130,26 +172,37 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
   const [notice, setNotice] = useState(saved.notice);
 
   const previous = useRef(saved.raw);
-  const [saveFailed, setSaveFailed] = useState(saved.raw === undefined);
+  const [saveState, setSaveState] = useState<"ok" | "pending" | "failed">(
+    saved.raw === undefined ? "failed" : "ok",
+  );
   const key = storageKey(builder);
   const nextId = useRef(Math.max(...saved.entries.map((e) => e.id)) + 1);
+  const revision = useRef(0);
   function setEntries(change: (current: Entry[]) => Entry[]) {
     const updated = change(entries);
     setCurrentEntries(updated);
-    if (previous.current === undefined) return;
-    try {
-      // Refuse a stale tab's write if another page saved a newer submission.
-      if (window.localStorage.getItem(key) !== previous.current) {
-        setSaveFailed(true);
-        return;
-      }
-      const next = JSON.stringify(updated.map((entry) => ({ ...entry, history: [] })));
-      window.localStorage.setItem(key, next);
-      previous.current = next;
-      setSaveFailed(false);
-    } catch {
-      setSaveFailed(true);
+    if (previous.current === undefined || !navigator.locks) {
+      setSaveState("failed");
+      return;
     }
+    const version = ++revision.current;
+    setSaveState("pending");
+    // Serialize the comparison and write across tabs. Never replace newer stored picks.
+    void navigator.locks
+      .request(key, () => {
+        if (version !== revision.current) return;
+        if (window.localStorage.getItem(key) !== previous.current) {
+          setSaveState("failed");
+          return;
+        }
+        const next = JSON.stringify(updated.map((entry) => ({ ...entry, history: [] })));
+        window.localStorage.setItem(key, next);
+        previous.current = next;
+        setSaveState("ok");
+      })
+      .catch(() => {
+        if (version === revision.current) setSaveState("failed");
+      });
   }
 
   const views: EntryView[] = useMemo(
@@ -249,7 +302,7 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
     reset,
     addEntry,
     removeEntry,
-    saveFailed,
+    saveState,
     recordSubmission,
     notice,
   };

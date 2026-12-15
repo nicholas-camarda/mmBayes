@@ -761,7 +761,7 @@ The bracket page of the dashboard (`output/app/index.html`; on GitHub Pages at `
 
 Select **Enter on ESPN** to copy the active draft by round. The checkboxes track progress until reload. Changing the winner or the matchup clears the check for that game. **Compare entries** shows every game where the drafts or the favorites bracket disagree. A difference of +0.4 means four tenths of an expected point more than the selected draft across possible tournaments.
 
-Submit each entry on ESPN, then select **Record submitted picks** to keep a local copy. Later edits change the draft. The download and submission score still use the recorded picks. If a save warning appears, download the CSV before closing the tab. Use the same browser for results. The final release and results share a record for the official deadline, separate from the preview.
+Submit each entry on ESPN, then select **Record submitted picks** to keep a local copy. Later edits change the draft. Use **Download draft picks** for edits and **Download submitted picks** for the original submission. The submission score uses the recorded picks. If a save warning appears, download the CSV before closing the tab. Use the same browser for results. The final release and results share a record for the official deadline, separate from the preview.
 
 ### Why the browser can recompute the bracket
 

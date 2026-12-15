@@ -25,7 +25,7 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
     reset,
     addEntry,
     removeEntry,
-    saveFailed,
+    saveState,
     recordSubmission,
     notice,
   } = useEntries(builder, model);
@@ -80,29 +80,23 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
     setPanelOpen(gameId !== null);
   };
 
-  const downloadPicks = () => {
-    const picks = active.submittedPicks ?? active.solution.picks;
-    const csvTiebreaker = active.submittedPicks ? active.submittedTiebreaker : tiebreaker;
+  const downloadPicks = (submitted: boolean) => {
+    const csvScore = submitted ? savedScore : finalScore;
+    const picks = submitted ? active.submittedPicks! : active.solution.picks;
+    const csvTiebreaker = submitted ? active.submittedTiebreaker : tiebreaker;
     const rows = model.games
       .filter((g) => g.round !== "First Four")
       .map((g) => [g.round, g.region, g.index, ...matchup(g, picks), picks[g.id]]);
-    if (savedScore) {
+    if (csvScore) {
       rows.push(
-        [
-          "championship_winner_score",
-          "",
-          "",
-          savedScore.champion,
-          "",
-          String(savedScore.winnerScore),
-        ],
+        ["championship_winner_score", "", "", csvScore.champion, "", String(csvScore.winnerScore)],
         [
           "championship_runner_up_score",
           "",
           "",
-          savedScore.runnerUp,
+          csvScore.runnerUp,
           "",
-          String(savedScore.runnerUpScore),
+          String(csvScore.runnerUpScore),
         ],
       );
     }
@@ -113,7 +107,7 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = `mmbayes_${payload.bracket_year}_entry_${active.id}.csv`;
+    link.download = `mmbayes_${payload.bracket_year}_entry_${active.id}${submitted ? "_submitted" : ""}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -229,22 +223,29 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
           <button type="button" onClick={reset} disabled={!active.ownPicks}>
             Reset entry
           </button>
-          <button type="button" onClick={downloadPicks}>
+          <button type="button" onClick={() => downloadPicks(!!active.submittedPicks)}>
             {active.submittedPicks ? "Download submitted picks" : "Download picks"}
           </button>
+          {active.submittedPicks && (
+            <button type="button" onClick={() => downloadPicks(false)}>
+              Download draft picks
+            </button>
+          )}
           <button
             type="button"
             onClick={() => recordSubmission(tiebreaker, finalScore)}
             disabled={!!active.submittedPicks}
           >
             {active.submittedPicks
-              ? saveFailed
-                ? "Submission in this tab only"
-                : "Submitted picks recorded"
+              ? saveState === "pending"
+                ? "Saving…"
+                : saveState === "failed"
+                  ? "Save unconfirmed"
+                  : "Submitted picks recorded"
               : "Record submitted picks"}
           </button>
         </div>
-        {saveFailed && (
+        {saveState === "failed" && (
           <div className="bb-notice bb-entry-notice" role="alert">
             Changes not saved. Storage is unavailable or has changed. Download your picks before
             closing this tab.

@@ -347,3 +347,52 @@ test("phone checklist tracks each entry independently and clears a changed pick"
   await expect(first).not.toBeChecked();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test("a failed draft save keeps both complete exports available", async ({ page }) => {
+  const dir = stageApp({ championshipScores: true });
+  await page.goto("file://" + path.join(dir, "index.html"));
+  const button = name => page.getByRole("button", { name, exact: true });
+  const csv = async name => {
+    const received = page.waitForEvent("download");
+    await button(name).click();
+    const lines = fs.readFileSync(await (await received).path(), "utf8").split("\n");
+    expect(lines).toHaveLength(67);
+    return lines;
+  };
+  const original = await csv("Download picks");
+  await button("Record submitted picks").click();
+  await expect(button("Submitted picks recorded")).toBeVisible();
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => { throw new DOMException("quota","QuotaExceededError"); };
+  });
+  await page.locator('[data-game="National|Championship|1"]').click();
+  await page.locator(".bb-pick:not(.is-current)").click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  expect(await csv("Download submitted picks")).toEqual(original);
+  const champion = await page.locator(".bb-champion strong").innerText();
+  await expect(button("Download draft picks")).toHaveCount(1);
+  const draft = await csv("Download draft picks");
+  expect(draft.at(-4)).toMatch(new RegExp('"' + champion + '"$'));
+  expect(draft.at(-3)).toContain('"' + champion + '","","79"');
+  expect(draft.at(-3)).not.toEqual(original.at(-3));
+});
+
+test("two tabs contend for one save without replacing the winning record", async ({page,context})=>{
+  const dir = stageApp({championshipScores:true});
+  const other = await context.newPage();
+  const url = "file://" + path.join(dir,"index.html");
+  await page.goto(url);
+  await other.goto(url);
+  await other.getByRole("tab").nth(1).click();
+  const year = await page.evaluate(()=>window.__MMBAYES_PAYLOADS__.bracket.builder.year);
+  const key = "mmbayes-entries-"+year;
+  await page.evaluate(k=>new Promise(ready=>{
+    navigator.locks.request(k,()=>new Promise(release=>{window.finishLock=release;ready();}));
+  }),key);
+  await Promise.all([page,other].map(tab=>tab.getByText("Record submitted picks").click()));
+  expect(await page.evaluate(k=>localStorage.getItem(k),key)).toBeNull();
+  await page.evaluate(()=>window.finishLock());
+  await expect.poll(async()=> (await page.getByRole("alert").count())+(await other.getByRole("alert").count())).toBe(1);
+  const saved = await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+  expect(saved.filter(e=>e.submittedPicks)).toHaveLength(1);
+});
