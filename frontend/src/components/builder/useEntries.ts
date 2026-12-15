@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { BuilderPayload } from "../../types/payload";
 import {
   lockPick,
@@ -34,7 +34,11 @@ export interface EntryView extends Entry {
   ownPicks: number;
 }
 
-const storageKey = (year: number) => `mmbayes-entries-${year}`;
+// The preview must never replace the delivered entries. Results share the frozen deadline.
+function storageKey(builder: BuilderPayload) {
+  const base = `mmbayes-entries-${builder.year}`;
+  return builder.frozen_entries ? base + "-" + builder.frozen_entries.entry_deadline : base;
+}
 
 export function startingBracket(
   builder: BuilderPayload,
@@ -65,20 +69,33 @@ function startingEntries(builder: BuilderPayload, model: BracketModel): Entry[] 
   }));
 }
 
-function loadSaved(
-  builder: BuilderPayload,
-  model: BracketModel,
-): { entries: Entry[]; notice: string | null } {
-  let saved: Entry[] | undefined;
+function loadSaved(builder: BuilderPayload, model: BracketModel) {
+  let raw: string | null;
+  let saved: Entry[];
   try {
-    const raw = window.localStorage?.getItem(storageKey(builder.year));
-    saved = raw ? JSON.parse(raw) : undefined;
+    raw = window.localStorage.getItem(storageKey(builder));
+    saved = raw === null ? [] : JSON.parse(raw);
+    if (
+      !Array.isArray(saved) ||
+      new Set(saved.map((e) => e.id)).size !== saved.length ||
+      saved.some(
+        (e) =>
+          !Number.isInteger(e.id) ||
+          typeof e.startChampion !== "string" ||
+          !e.locks ||
+          Array.isArray(e.locks) ||
+          typeof e.locks !== "object" ||
+          Object.values(e.locks).some((team) => typeof team !== "string"),
+      )
+    ) {
+      throw new Error("Invalid entry data");
+    }
   } catch {
-    // The defaults are usable if browser storage is unavailable or unreadable.
+    // Never write over records we could not read.
+    return { entries: startingEntries(builder, model), notice: null, raw: undefined };
   }
   const changed = new Set<string>();
-  const entries = (Array.isArray(saved) ? saved : []).flatMap((entry) => {
-    if (!entry || !Number.isInteger(entry.id) || !entry.locks) return [];
+  const entries = saved.map((entry) => {
     let locks: Locks = {};
     for (const [id, team] of Object.entries(entry.locks)) {
       const known = model.playInWinner(team);
@@ -90,16 +107,15 @@ function loadSaved(
     }
     const start = solve(model, {}, entry.startChampion);
     if (!start) changed.add(entry.startChampion);
-    return [
-      {
-        ...entry,
-        startChampion: start?.champion ?? solve(model, locks)!.champion,
-        locks,
-        history: [],
-      },
-    ];
+    return {
+      ...entry,
+      startChampion: start?.champion ?? solve(model, locks)!.champion,
+      locks,
+      history: [],
+    };
   });
   return {
+    raw,
     entries: entries.length ? entries : startingEntries(builder, model),
     notice: changed.size
       ? `Updated draft picks after the field changed: ${[...changed].join(", ")}.`
@@ -109,20 +125,32 @@ function loadSaved(
 
 export function useEntries(builder: BuilderPayload, model: BracketModel) {
   const [saved] = useState(() => loadSaved(builder, model));
-  const [entries, setEntries] = useState(saved.entries);
+  const [entries, setCurrentEntries] = useState(saved.entries);
   const [activeId, setActiveId] = useState<number>(entries[0].id);
   const [notice, setNotice] = useState(saved.notice);
 
-  useEffect(() => {
+  const previous = useRef(saved.raw);
+  const [saveFailed, setSaveFailed] = useState(saved.raw === undefined);
+  const key = storageKey(builder);
+  const nextId = useRef(Math.max(...saved.entries.map((e) => e.id)) + 1);
+  function setEntries(change: (current: Entry[]) => Entry[]) {
+    const updated = change(entries);
+    setCurrentEntries(updated);
+    if (previous.current === undefined) return;
     try {
-      window.localStorage?.setItem(
-        storageKey(builder.year),
-        JSON.stringify(entries.map((entry) => ({ ...entry, history: [] }))),
-      );
+      // Refuse a stale tab's write if another page saved a newer submission.
+      if (window.localStorage.getItem(key) !== previous.current) {
+        setSaveFailed(true);
+        return;
+      }
+      const next = JSON.stringify(updated.map((entry) => ({ ...entry, history: [] })));
+      window.localStorage.setItem(key, next);
+      previous.current = next;
+      setSaveFailed(false);
     } catch {
-      // Storage can be unavailable (private browsing); picks then last for the session.
+      setSaveFailed(true);
     }
-  }, [builder.year, entries]);
+  }
 
   const views: EntryView[] = useMemo(
     () =>
@@ -184,7 +212,7 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
     const taken = views.map((entry) => entry.solution.champion);
     const champion = nextEntryChampion(model, taken);
     if (!champion) return;
-    const id = Math.max(...entries.map((entry) => entry.id)) + 1;
+    const id = nextId.current++;
     setEntries((current) => [
       ...current,
       { id, startChampion: champion, locks: { [model.root.id]: champion }, history: [] },
@@ -221,6 +249,7 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
     reset,
     addEntry,
     removeEntry,
+    saveFailed,
     recordSubmission,
     notice,
   };

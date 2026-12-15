@@ -13,7 +13,7 @@ Rscript scripts/install_selection_week.R --year=2027 --results
 
 The 2027 forecast job runs every ten minutes from March 7 through March 19 while the Mac is awake, online, and logged in. It prepares the historical fits, builds a preview from the official 76-team field, then waits for the twelve Opening Round results and a verified ESPN entry deadline. It sends a local notification when the final bracket is ready or the deadline is at risk.
 
-The status is saved at `runtime/selection-week/2027/status.json`. When it says `ready`, open `deliverables/app/index.html` in the dated Project Vault release. It has two 63-pick entries. Copy the picks and the displayed championship score for each finalist into ESPN by hand.
+The status is saved at `runtime/selection-week/2027/status.json`. When it says `ready`, open `deliverables/app/index.html` in the dated Project Vault release. It has two 63-pick entries. Select **Enter on ESPN** and copy each entry and both finalist scores into ESPN by hand. After submitting on ESPN, select **Record submitted picks** and download the CSV for each entry. Checklist progress lasts until reload.
 
 The ready status also links to `annual_tuning.md`. It explains which strategy was tested on past tournaments, which settings the delivered entries use, and which picks the alternative would change. The comparison CSV and calibration evidence are in the same release.
 

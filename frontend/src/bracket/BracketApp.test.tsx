@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { vi, beforeEach, describe, expect, it } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { BracketApp } from "./BracketApp";
 import bracketFixture from "../../../tests/fixtures/dashboard_payload_bracket.json";
@@ -123,4 +123,117 @@ describe("BracketApp", () => {
       expect(screen.getByRole("heading", { name })).toBeInTheDocument();
     }
   });
+});
+
+describe("entry safety", () => {
+  beforeEach(() => window.localStorage.clear());
+
+  it("opens both delivered entries independently of same-year preview edits", () => {
+    const preview = render(<BracketApp payload={fixture} />);
+    fireEvent.click(screen.getByRole("button", { name: "Remove entry 2" }));
+    preview.unmount();
+    const key = "mmbayes-entries-" + fixture.builder.year;
+    const saved = localStorage.getItem(key);
+    const model = buildBracketModel(fixture.builder);
+    const frozen_entries = {
+      entry_deadline: "2027-03-19T16:00:00Z",
+      favorites: [],
+      entries: entries.map((e) => {
+        const picks = solve(model, {}, e.champion)!.picks;
+        return {
+          id: e.id,
+          picks: model.games
+            .filter((g) => g.round !== "First Four")
+            .map((g) => ({
+              region: g.region,
+              round: g.round!,
+              matchup_number: g.index,
+              winner: picks[g.id],
+            })),
+          tiebreaker: 148,
+          winner_score: 79,
+          runner_up_score: 69,
+        };
+      }),
+    };
+    const final = { ...fixture, builder: { ...fixture.builder, frozen_entries } };
+    const release = render(<BracketApp payload={final} />);
+    expect(screen.getAllByRole("tab")).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Remove entry 2" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "+ Add entry" }));
+    release.unmount();
+    render(<BracketApp payload={final} />);
+    expect(screen.getAllByRole("tab")).toHaveLength(3);
+    expect(localStorage.getItem(key)).toEqual(saved);
+  });
+
+  it("warns instead of confirming a failed write and keeps the download available", () => {
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("quota", "QuotaExceededError");
+    });
+    try {
+      render(<BracketApp payload={fixture} />);
+      fireEvent.click(screen.getByRole("button", { name: "Record submitted picks" }));
+      expect(screen.queryByText("Submitted picks recorded")).toBeNull();
+      expect(screen.getByRole("alert")).toHaveTextContent(/not saved/i);
+      expect(screen.getByRole("button", { name: "Download submitted picks" })).toBeEnabled();
+    } finally {
+      write.mockRestore();
+    }
+  });
+
+  it("does not replace unreadable saved data with defaults", () => {
+    const key = "mmbayes-entries-" + fixture.builder.year;
+    localStorage.setItem(key, "[broken");
+    render(<BracketApp payload={fixture} />);
+    expect(localStorage.getItem(key)).toBe("[broken");
+    expect(screen.getByRole("alert")).toBeVisible();
+  });
+
+  it("labels the submitted score separately after changing the draft champion", () => {
+    const payload = structuredClone(fixture);
+    for (const row of payload.builder.title_tiebreakers)
+      Object.assign(row, { winner_score: 79, runner_up_score: 69, tiebreaker: 148 });
+    const { container } = render(<BracketApp payload={payload} />);
+    fireEvent.click(screen.getByRole("button", { name: "Record submitted picks" }));
+    fireEvent.click(container.querySelector('[data-game="National|Championship|1"]')!);
+    fireEvent.click(container.querySelector(".bb-pick:not(.is-current)")!);
+    const header = screen.getByRole("banner");
+    expect(header).toHaveTextContent("Submitted score");
+    expect(header).toHaveTextContent(entries[0].champion + " 79");
+    expect(header).toHaveTextContent("Draft expected pts");
+  });
+});
+
+it("preserves a newer record from another tab", () => {
+  localStorage.clear();
+  render(<BracketApp payload={fixture} />);
+  const key = "mmbayes-entries-" + fixture.builder.year;
+  const newest = JSON.stringify([{ id: 77, startChampion: entries[0].champion, locks: {} }]);
+  localStorage.setItem(key, newest);
+  fireEvent.click(screen.getByRole("button", { name: "+ Add entry" }));
+  expect(localStorage.getItem(key)).toBe(newest);
+  expect(screen.getByRole("alert")).toBeVisible();
+});
+
+it("lists the draft picks by round and compares every disagreement", () => {
+  localStorage.clear();
+  const { container } = render(<BracketApp payload={fixture} />);
+  const model = buildBracketModel(fixture.builder);
+  const solutions = entries.map((e) => solve(model, {}, e.champion)!);
+  fireEvent.click(screen.getByText("Enter on ESPN"));
+  const rows = Array.from(container.querySelectorAll(".bb-guide label strong"));
+  const games = model.games.filter((g) => g.round !== "First Four");
+  expect(rows).toHaveLength(63);
+  expect(rows.map((e) => e.textContent).sort()).toEqual(
+    games.map((g) => solutions[0].picks[g.id]).sort(),
+  );
+  fireEvent.click(screen.getByText("Compare entries"));
+  for (const game of games.filter((g) => solutions[0].picks[g.id] !== solutions[1].picks[g.id])) {
+    const section = screen.getByText(
+      game.round + " · " + game.region + " · Game " + game.index,
+    ).parentElement!;
+    expect(section).toHaveTextContent(solutions[0].picks[game.id]);
+    expect(section).toHaveTextContent(solutions[1].picks[game.id]);
+  }
 });

@@ -322,3 +322,32 @@ export function pathDifficulty(model: BracketModel, team: string, strength: (t: 
 const maxOf = (values: Record<string, number>) => Math.max(...Object.values(values));
 const argMax = (values: Record<string, number>) =>
   Object.entries(values).reduce((a, b) => (b[1] > a[1] ? b : a))[0];
+
+/** Choose each matchup favorite, respecting confirmed Opening Round winners. */
+export function favoriteBracket(model: BracketModel) {
+  const favorite: Picks = {};
+  const fill = (node: typeof model.root): string => {
+    if (!node.kids) {
+      if (node.teams.length === 1) return node.teams[0];
+      const known = model.playInWinner(node.teams[0]);
+      const winner =
+        known ??
+        (model.pairing(node.teams[0], node.teams[1]).p >= 0.5 ? node.teams[0] : node.teams[1]);
+      favorite[node.id] = winner;
+      return winner;
+    }
+    const a = fill(node.kids[0]);
+    const b = fill(node.kids[1]);
+    const winner = model.pairing(a, b).p >= 0.5 ? a : b;
+    favorite[node.id] = winner;
+    return winner;
+  };
+  fill(model.root);
+  const score = Object.entries(favorite).reduce(
+    (total, [id, team]) =>
+      total +
+      (model.points[model.nodes[id].round!] ?? 0) * winChance(model, team, model.nodes[id].round!),
+    0,
+  );
+  return { picks: favorite, score };
+}

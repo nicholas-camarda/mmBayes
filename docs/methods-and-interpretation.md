@@ -757,6 +757,12 @@ The bracket page of the dashboard (`output/app/index.html`; on GitHub Pages at `
 
 ![Bracket builder, 2026](figures/dashboard-bracket.png)
 
+### Entering and comparing picks
+
+Select **Enter on ESPN** to copy the active draft by round. The checkboxes track progress until reload. Changing the winner or the matchup clears the check for that game. **Compare entries** shows every game where the drafts or the favorites bracket disagree. A difference of +0.4 means four tenths of an expected point more than the selected draft across possible tournaments.
+
+Submit each entry on ESPN, then select **Record submitted picks** to keep a local copy. Later edits change the draft. The download and submission score still use the recorded picks. If a save warning appears, download the CSV before closing the tab. Use the same browser for results. The final release and results share a record for the official deadline, separate from the preview.
+
 ### Why the browser can recompute the bracket
 
 Each team's chance of winning each round is computed once in R (see [Round-by-round win probabilities](#round-by-round-win-probabilities)) and shipped with the bracket structure, every possible pairing's win chance and the predicted title-game total for every possible final. These chances describe the tournament, not anyone's bracket, so they do not change when a pick changes. A bracket's expected score is therefore the same sum as in R, and the browser finds the best bracket consistent with the user's picks with the same dynamic program, restricted so that every game the user has picked keeps that winner. The tests check that the browser reproduces the pipeline's entries and expected scores.

@@ -318,3 +318,32 @@ test.describe("static frontend dashboards", () => {
     await expect(page.getByRole("button", { name: "Download picks" })).toBeFocused();
   });
 });
+
+test("phone checklist tracks each entry independently and clears a changed pick", async ({page})=>{
+  const dir=stageApp({championshipScores:true});
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("file://"+path.join(dir,"index.html"));
+  const enter=page.getByRole("button",{name:"Enter on ESPN"});
+  await enter.click();
+  const guide=page.locator(".bb-guide");
+  await expect(guide.locator("input")).toHaveCount(63);
+  await expect(guide.locator(".bb-guide-score")).toContainText("79");
+  const first=guide.locator("input").first();
+  await first.check();
+  await expect(guide).toContainText("1 of 63 copied");
+  await page.getByRole("tab").nth(1).click();
+  await expect(first).not.toBeChecked();
+  await page.getByRole("tab").first().click();
+  await expect(first).toBeChecked();
+  await page.getByRole("button",{name:"Compare entries"}).click();
+  await expect(guide.locator(".bb-summary")).toContainText("Favorites");
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.getByRole("button",{name:"Back to checklist"}).click();
+  await page.getByRole("button",{name:"Bracket",exact:true}).click();
+  await page.locator(".bb-region .bb-game").first().click();
+  await page.locator(".bb-pick:not(.is-current)").click();
+  await page.keyboard.press("Escape");
+  await enter.click();
+  await expect(first).not.toBeChecked();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});

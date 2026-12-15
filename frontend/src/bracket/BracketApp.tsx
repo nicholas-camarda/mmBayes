@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { BracketPayload } from "../types/payload";
 import { buildBracketModel, matchup, solve } from "../lib/bracketModel";
 import { BracketBoard } from "../components/builder/BracketBoard";
+import { EntryGuide } from "../components/builder/EntryGuide";
 import { DecisionPanel } from "../components/builder/DecisionPanel";
 import { ModelViews } from "../components/builder/ModelViews";
 import { ResultsView } from "../components/builder/ResultsView";
@@ -24,12 +25,13 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
     reset,
     addEntry,
     removeEntry,
+    saveFailed,
     recordSubmission,
     notice,
   } = useEntries(builder, model);
   const [selected, setSelected] = useState<string | null>(null);
   const showResults = useMemo(() => hasResults(builder), [builder]);
-  const [view, setView] = useState<"bracket" | "model" | "results">(
+  const [view, setView] = useState<"bracket" | "entry" | "model" | "results">(
     builder.season_scores && showResults ? "results" : "bracket",
   );
   const [panelOpen, setPanelOpen] = useState(false);
@@ -118,7 +120,7 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
 
   return (
     <div className="bb-root">
-      <header className="bb-header">
+      <header className={view === "entry" ? "bb-header bb-copy" : "bb-header"}>
         <div className="bb-title">
           <h1>{payload.bracket_year} bracket</h1>
           <nav className="bb-viewtabs" aria-label="View">
@@ -128,6 +130,16 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
               onClick={() => setView("bracket")}
             >
               Bracket
+            </button>
+            <button
+              type="button"
+              aria-pressed={view === "entry"}
+              onClick={() => {
+                setPanelOpen(false);
+                setView("entry");
+              }}
+            >
+              Enter on ESPN
             </button>
             <button type="button" aria-pressed={view === "model"} onClick={() => setView("model")}>
               How the model sees it
@@ -158,16 +170,18 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
               >
                 Entry {entry.id}: {entry.solution.champion}
               </button>
-              {entries.length > 1 && !entry.submittedPicks && (
-                <button
-                  type="button"
-                  className="bb-remove"
-                  aria-label={`Remove entry ${entry.id}`}
-                  onClick={() => removeEntry(entry.id)}
-                >
-                  ×
-                </button>
-              )}
+              {entries.length > 1 &&
+                !entry.submittedPicks &&
+                !builder.frozen_entries?.entries.some((e) => e.id === entry.id) && (
+                  <button
+                    type="button"
+                    className="bb-remove"
+                    aria-label={`Remove entry ${entry.id}`}
+                    onClick={() => removeEntry(entry.id)}
+                  >
+                    ×
+                  </button>
+                )}
             </span>
           ))}
           <button type="button" className="bb-add" onClick={addEntry}>
@@ -177,7 +191,7 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
         <div className="bb-kpis bb-headkpis">
           <div>
             <strong>{active.solution.score.toFixed(1)}</strong>
-            <span>expected pts</span>
+            <span>{active.submittedPicks ? "Draft expected pts" : "expected pts"}</span>
           </div>
           <div>
             <strong>{signed(active.solution.score - best.score)}</strong>
@@ -189,7 +203,9 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
           </div>
           {savedScore ? (
             <div role="group" aria-label="ESPN championship tiebreaker" className="bb-final-scores">
-              <span>ESPN championship tiebreaker</span>
+              <span>
+                {active.submittedPicks ? "Submitted score" : "ESPN championship tiebreaker"}
+              </span>
               <strong>
                 {savedScore.champion} {savedScore.winnerScore}
               </strong>
@@ -199,8 +215,10 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
             </div>
           ) : (
             <div>
-              <strong>{tiebreaker ?? "–"}</strong>
-              <span>tiebreaker</span>
+              <strong>
+                {(active.submittedPicks ? active.submittedTiebreaker : tiebreaker) ?? "–"}
+              </strong>
+              <span>{active.submittedPicks ? "Submitted tiebreaker" : "tiebreaker"}</span>
             </div>
           )}
         </div>
@@ -219,9 +237,19 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
             onClick={() => recordSubmission(tiebreaker, finalScore)}
             disabled={!!active.submittedPicks}
           >
-            {active.submittedPicks ? "Submitted picks recorded" : "Record submitted picks"}
+            {active.submittedPicks
+              ? saveFailed
+                ? "Submission in this tab only"
+                : "Submitted picks recorded"
+              : "Record submitted picks"}
           </button>
         </div>
+        {saveFailed && (
+          <div className="bb-notice bb-entry-notice" role="alert">
+            Changes not saved. Storage is unavailable or has changed. Download your picks before
+            closing this tab.
+          </div>
+        )}
         {notice && !panelOpen && (
           <div className="bb-notice bb-entry-notice" role="status">
             {notice}
@@ -229,7 +257,15 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
         )}
       </header>
 
-      {view === "bracket" ? (
+      <EntryGuide
+        visible={view === "entry"}
+        model={model}
+        entries={entries}
+        active={active}
+        score={finalScore}
+        total={tiebreaker}
+      />
+      {view === "entry" ? null : view === "bracket" ? (
         <div className="bb-layout">
           <main>
             <p className="bb-intro">
