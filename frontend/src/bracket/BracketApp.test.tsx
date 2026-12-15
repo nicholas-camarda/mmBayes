@@ -7,6 +7,7 @@ import { buildBracketModel, matchup, solve } from "../lib/bracketModel";
 
 // jsdom has no Web Locks. Browser tests exercise actual cross-tab serialization.
 beforeEach(() => {
+  sessionStorage.clear();
   vi.stubGlobal("navigator", {
     locks: { request: async (_key: string, write: () => void) => write() },
   });

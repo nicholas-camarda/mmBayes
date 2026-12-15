@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { BuilderPayload } from "../../types/payload";
 import {
   lockPick,
@@ -107,15 +107,33 @@ function validSubmission(entry: Entry, model: BracketModel, frozen: boolean) {
   );
 }
 
+interface PendingWrite {
+  previous: string | null;
+  next: string;
+}
+
 function loadSaved(builder: BuilderPayload, model: BracketModel) {
   let raw: string | null;
+  let pending: PendingWrite | null;
   let saved: Entry[];
   try {
-    raw = window.localStorage.getItem(storageKey(builder));
-    saved = raw === null ? [] : JSON.parse(raw);
+    const key = storageKey(builder);
+    raw = window.localStorage.getItem(key);
+    const staged = window.sessionStorage.getItem(key);
+    pending = staged === null ? null : JSON.parse(staged);
+    if (
+      staged !== null &&
+      (!pending ||
+        typeof pending.next !== "string" ||
+        !(pending.previous === null || typeof pending.previous === "string"))
+    ) {
+      throw new Error("Invalid pending save");
+    }
+    const source = pending?.next ?? raw;
+    saved = source === null ? [] : JSON.parse(source);
     if (
       !Array.isArray(saved) ||
-      (raw !== null &&
+      (source !== null &&
         builder.frozen_entries?.entries.some((f) => !saved.some((e) => e.id === f.id))) ||
       new Set(saved.map((e) => e.id)).size !== saved.length ||
       saved.some(
@@ -134,7 +152,12 @@ function loadSaved(builder: BuilderPayload, model: BracketModel) {
     }
   } catch {
     // Never write over records we could not read.
-    return { entries: startingEntries(builder, model), notice: null, raw: undefined };
+    return {
+      entries: startingEntries(builder, model),
+      notice: null,
+      raw: undefined,
+      pending: null,
+    };
   }
   const changed = new Set<string>();
   const entries = saved.map((entry) => {
@@ -158,6 +181,7 @@ function loadSaved(builder: BuilderPayload, model: BracketModel) {
   });
   return {
     raw,
+    pending,
     entries: entries.length ? entries : startingEntries(builder, model),
     notice: changed.size
       ? `Updated draft picks after the field changed: ${[...changed].join(", ")}.`
@@ -171,39 +195,58 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
   const [activeId, setActiveId] = useState<number>(entries[0].id);
   const [notice, setNotice] = useState(saved.notice);
 
-  const previous = useRef(saved.raw);
-  const [saveState, setSaveState] = useState<"ok" | "pending" | "failed">(
-    saved.raw === undefined ? "failed" : "ok",
-  );
+  const previous = useRef(saved.pending ? saved.pending.previous : saved.raw);
+  const [pending, setPending] = useState(saved.pending);
+  const [saveFailed, setSaveFailed] = useState(saved.raw === undefined);
+  const saveState = saveFailed ? "failed" : pending ? "pending" : "ok";
   const key = storageKey(builder);
   const nextId = useRef(Math.max(...saved.entries.map((e) => e.id)) + 1);
-  const revision = useRef(0);
+
   function setEntries(change: (current: Entry[]) => Entry[]) {
     const updated = change(entries);
     setCurrentEntries(updated);
-    if (previous.current === undefined || !navigator.locks) {
-      setSaveState("failed");
-      return;
+    if (previous.current === undefined) return;
+    // Persist the intent synchronously in this tab before waiting for the shared lock.
+    const write = {
+      previous: previous.current,
+      next: JSON.stringify(updated.map((entry) => ({ ...entry, history: [] }))),
+    };
+    try {
+      window.sessionStorage.setItem(key, JSON.stringify(write));
+      setSaveFailed(false);
+      setPending(write);
+    } catch {
+      setPending(null);
+      setSaveFailed(true);
     }
-    const version = ++revision.current;
-    setSaveState("pending");
-    // Serialize the comparison and write across tabs. Never replace newer stored picks.
-    void navigator.locks
-      .request(key, () => {
-        if (version !== revision.current) return;
-        if (window.localStorage.getItem(key) !== previous.current) {
-          setSaveState("failed");
-          return;
-        }
-        const next = JSON.stringify(updated.map((entry) => ({ ...entry, history: [] })));
-        window.localStorage.setItem(key, next);
-        previous.current = next;
-        setSaveState("ok");
-      })
-      .catch(() => {
-        if (version === revision.current) setSaveState("failed");
-      });
   }
+
+  useEffect(() => {
+    if (!pending) return;
+    let canceled = false;
+    const commit = async () => {
+      await navigator.locks.request(key, () => {
+        if (canceled || window.sessionStorage.getItem(key) !== JSON.stringify(pending)) return;
+        const stored = window.localStorage.getItem(key);
+        if (stored !== pending.next) {
+          if (stored !== pending.previous) {
+            setSaveFailed(true);
+            return;
+          }
+          window.localStorage.setItem(key, pending.next);
+        }
+        previous.current = pending.next;
+        window.sessionStorage.removeItem(key);
+        setPending(null);
+      });
+    };
+    void commit().catch(() => {
+      if (!canceled) setSaveFailed(true);
+    });
+    return () => {
+      canceled = true;
+    };
+  }, [key, pending]);
 
   const views: EntryView[] = useMemo(
     () =>

@@ -396,3 +396,21 @@ test("two tabs contend for one save without replacing the winning record", async
   const saved = await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
   expect(saved.filter(e=>e.submittedPicks)).toHaveLength(1);
 });
+
+test("reloading before the storage lock opens recovers a pending submission", async ({ page, context })=>{
+  const url="file://"+path.join(stageApp({championshipScores:true}),"index.html");
+  const blocker=await context.newPage();
+  await blocker.goto(url);
+  await page.goto(url);
+  await blocker.evaluate(()=>new Promise(ready=>{
+    const key="mmbayes-entries-"+window.__MMBAYES_PAYLOADS__.bracket.builder.year;
+    navigator.locks.request(key,()=>new Promise(release=>{window.releaseLock=release;ready();}));
+  }));
+  await page.getByText("Record submitted picks").click();
+  await expect(page.getByText("Saving…")).toBeVisible();
+  await page.reload();
+  await blocker.evaluate(()=>window.releaseLock());
+  await expect(page.getByText("Submitted picks recorded")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Download submitted picks")).toBeVisible();
+});
