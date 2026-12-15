@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { BracketPayload } from "../types/payload";
 import { buildBracketModel, matchup, solve } from "../lib/bracketModel";
 import { BracketBoard } from "../components/builder/BracketBoard";
+import { EntryGuide } from "../components/builder/EntryGuide";
 import { DecisionPanel } from "../components/builder/DecisionPanel";
 import { ModelViews } from "../components/builder/ModelViews";
 import { ResultsView } from "../components/builder/ResultsView";
@@ -24,12 +25,13 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
     reset,
     addEntry,
     removeEntry,
+    saveState,
     recordSubmission,
     notice,
   } = useEntries(builder, model);
   const [selected, setSelected] = useState<string | null>(null);
   const showResults = useMemo(() => hasResults(builder), [builder]);
-  const [view, setView] = useState<"bracket" | "model" | "results">(
+  const [view, setView] = useState<"bracket" | "entry" | "model" | "results">(
     builder.season_scores && showResults ? "results" : "bracket",
   );
   const [panelOpen, setPanelOpen] = useState(false);
@@ -78,29 +80,23 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
     setPanelOpen(gameId !== null);
   };
 
-  const downloadPicks = () => {
-    const picks = active.submittedPicks ?? active.solution.picks;
-    const csvTiebreaker = active.submittedPicks ? active.submittedTiebreaker : tiebreaker;
+  const downloadPicks = (submitted: boolean) => {
+    const csvScore = submitted ? savedScore : finalScore;
+    const picks = submitted ? active.submittedPicks! : active.solution.picks;
+    const csvTiebreaker = submitted ? active.submittedTiebreaker : tiebreaker;
     const rows = model.games
       .filter((g) => g.round !== "First Four")
       .map((g) => [g.round, g.region, g.index, ...matchup(g, picks), picks[g.id]]);
-    if (savedScore) {
+    if (csvScore) {
       rows.push(
-        [
-          "championship_winner_score",
-          "",
-          "",
-          savedScore.champion,
-          "",
-          String(savedScore.winnerScore),
-        ],
+        ["championship_winner_score", "", "", csvScore.champion, "", String(csvScore.winnerScore)],
         [
           "championship_runner_up_score",
           "",
           "",
-          savedScore.runnerUp,
+          csvScore.runnerUp,
           "",
-          String(savedScore.runnerUpScore),
+          String(csvScore.runnerUpScore),
         ],
       );
     }
@@ -111,14 +107,14 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = `mmbayes_${payload.bracket_year}_entry_${active.id}.csv`;
+    link.download = `mmbayes_${payload.bracket_year}_entry_${active.id}${submitted ? "_submitted" : ""}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   };
 
   return (
     <div className="bb-root">
-      <header className="bb-header">
+      <header className={view === "entry" ? "bb-header bb-copy" : "bb-header"}>
         <div className="bb-title">
           <h1>{payload.bracket_year} bracket</h1>
           <nav className="bb-viewtabs" aria-label="View">
@@ -128,6 +124,16 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
               onClick={() => setView("bracket")}
             >
               Bracket
+            </button>
+            <button
+              type="button"
+              aria-pressed={view === "entry"}
+              onClick={() => {
+                setPanelOpen(false);
+                setView("entry");
+              }}
+            >
+              Enter on ESPN
             </button>
             <button type="button" aria-pressed={view === "model"} onClick={() => setView("model")}>
               How the model sees it
@@ -158,16 +164,18 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
               >
                 Entry {entry.id}: {entry.solution.champion}
               </button>
-              {entries.length > 1 && !entry.submittedPicks && (
-                <button
-                  type="button"
-                  className="bb-remove"
-                  aria-label={`Remove entry ${entry.id}`}
-                  onClick={() => removeEntry(entry.id)}
-                >
-                  ×
-                </button>
-              )}
+              {entries.length > 1 &&
+                !entry.submittedPicks &&
+                !builder.frozen_entries?.entries.some((e) => e.id === entry.id) && (
+                  <button
+                    type="button"
+                    className="bb-remove"
+                    aria-label={`Remove entry ${entry.id}`}
+                    onClick={() => removeEntry(entry.id)}
+                  >
+                    ×
+                  </button>
+                )}
             </span>
           ))}
           <button type="button" className="bb-add" onClick={addEntry}>
@@ -177,7 +185,7 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
         <div className="bb-kpis bb-headkpis">
           <div>
             <strong>{active.solution.score.toFixed(1)}</strong>
-            <span>expected pts</span>
+            <span>{active.submittedPicks ? "Draft expected pts" : "expected pts"}</span>
           </div>
           <div>
             <strong>{signed(active.solution.score - best.score)}</strong>
@@ -189,7 +197,9 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
           </div>
           {savedScore ? (
             <div role="group" aria-label="ESPN championship tiebreaker" className="bb-final-scores">
-              <span>ESPN championship tiebreaker</span>
+              <span>
+                {active.submittedPicks ? "Submitted score" : "ESPN championship tiebreaker"}
+              </span>
               <strong>
                 {savedScore.champion} {savedScore.winnerScore}
               </strong>
@@ -199,8 +209,10 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
             </div>
           ) : (
             <div>
-              <strong>{tiebreaker ?? "–"}</strong>
-              <span>tiebreaker</span>
+              <strong>
+                {(active.submittedPicks ? active.submittedTiebreaker : tiebreaker) ?? "–"}
+              </strong>
+              <span>{active.submittedPicks ? "Submitted tiebreaker" : "tiebreaker"}</span>
             </div>
           )}
         </div>
@@ -211,17 +223,34 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
           <button type="button" onClick={reset} disabled={!active.ownPicks}>
             Reset entry
           </button>
-          <button type="button" onClick={downloadPicks}>
+          <button type="button" onClick={() => downloadPicks(!!active.submittedPicks)}>
             {active.submittedPicks ? "Download submitted picks" : "Download picks"}
           </button>
+          {active.submittedPicks && (
+            <button type="button" onClick={() => downloadPicks(false)}>
+              Download draft picks
+            </button>
+          )}
           <button
             type="button"
             onClick={() => recordSubmission(tiebreaker, finalScore)}
             disabled={!!active.submittedPicks}
           >
-            {active.submittedPicks ? "Submitted picks recorded" : "Record submitted picks"}
+            {active.submittedPicks
+              ? saveState === "pending"
+                ? "Saving…"
+                : saveState === "failed"
+                  ? "Save unconfirmed"
+                  : "Submitted picks recorded"
+              : "Record submitted picks"}
           </button>
         </div>
+        {saveState === "failed" && (
+          <div className="bb-notice bb-entry-notice" role="alert">
+            Changes not saved. Storage is unavailable or has changed. Download your picks before
+            closing this tab.
+          </div>
+        )}
         {notice && !panelOpen && (
           <div className="bb-notice bb-entry-notice" role="status">
             {notice}
@@ -229,7 +258,15 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
         )}
       </header>
 
-      {view === "bracket" ? (
+      <EntryGuide
+        visible={view === "entry"}
+        model={model}
+        entries={entries}
+        active={active}
+        score={finalScore}
+        total={tiebreaker}
+      />
+      {view === "entry" ? null : view === "bracket" ? (
         <div className="bb-layout">
           <main>
             <p className="bb-intro">

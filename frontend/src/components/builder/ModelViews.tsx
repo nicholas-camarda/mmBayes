@@ -7,7 +7,7 @@ import {
   solve,
   winChance,
   type BracketModel,
-  type Picks,
+  favoriteBracket,
   type Round,
 } from "../../lib/bracketModel";
 import { pct } from "./format";
@@ -29,11 +29,11 @@ const SERIES = [
 export function ModelViews({ builder, model, teams }: Props) {
   return (
     <div className="bb-views">
+      <MostLikely model={model} />
       <GapCurve builder={builder} />
       <PathHeatmap model={model} />
       <SeedComparison builder={builder} model={model} />
       <RoadDifficulty model={model} teams={teams} />
-      <MostLikely model={model} />
     </div>
   );
 }
@@ -399,30 +399,7 @@ function RoadDifficulty({
 /** The bracket that takes the favorite in every game, against the expected-score bracket. */
 function MostLikely({ model }: { model: BracketModel }) {
   const best = solve(model, {})!;
-  const favorite: Picks = {};
-  const fill = (node: typeof model.root): string => {
-    if (!node.kids) {
-      if (node.teams.length === 1) return node.teams[0];
-      const known = model.playInWinner(node.teams[0]);
-      const winner =
-        known ??
-        (model.pairing(node.teams[0], node.teams[1]).p >= 0.5 ? node.teams[0] : node.teams[1]);
-      favorite[node.id] = winner;
-      return winner;
-    }
-    const a = fill(node.kids[0]);
-    const b = fill(node.kids[1]);
-    const winner = model.pairing(a, b).p >= 0.5 ? a : b;
-    favorite[node.id] = winner;
-    return winner;
-  };
-  fill(model.root);
-  const score = Object.entries(favorite).reduce(
-    (total, [id, team]) =>
-      total +
-      (model.points[model.nodes[id].round!] ?? 0) * winChance(model, team, model.nodes[id].round!),
-    0,
-  );
+  const { picks: favorite, score } = favoriteBracket(model);
   const differing = model.games.filter(
     (g) => g.round !== "First Four" && favorite[g.id] !== best.picks[g.id],
   );
@@ -430,9 +407,9 @@ function MostLikely({ model }: { model: BracketModel }) {
     <section className="bb-card bb-wide" aria-labelledby="most-likely">
       <h2 id="most-likely">Expected score versus the favorite-in-every-game bracket</h2>
       <p className="bb-note">
-        Taking the more likely winner in every game gives the most probable bracket path. The
-        entries instead maximize expected pool points, which weights later rounds more. They usually
-        differ only where a slight underdog is likelier to win later, higher-value games.
+        The favorites bracket picks the more likely winner in each matchup. The entries instead
+        maximize expected pool points, which weights later rounds more. They usually differ only
+        where a slight underdog is likelier to win later, higher-value games.
       </p>
       <div className="bb-kpis">
         <div>

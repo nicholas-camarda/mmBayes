@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { BuilderPayload } from "../../types/payload";
 import {
   lockPick,
+  matchup,
   nextEntryChampion,
   solve,
   type BracketModel,
@@ -34,7 +35,11 @@ export interface EntryView extends Entry {
   ownPicks: number;
 }
 
-const storageKey = (year: number) => `mmbayes-entries-${year}`;
+// The preview must never replace the delivered entries. Results share the frozen deadline.
+function storageKey(builder: BuilderPayload) {
+  const base = `mmbayes-entries-${builder.year}`;
+  return builder.frozen_entries ? base + "-" + builder.frozen_entries.entry_deadline : base;
+}
 
 export function startingBracket(
   builder: BuilderPayload,
@@ -65,20 +70,97 @@ function startingEntries(builder: BuilderPayload, model: BracketModel): Entry[] 
   }));
 }
 
-function loadSaved(
-  builder: BuilderPayload,
-  model: BracketModel,
-): { entries: Entry[]; notice: string | null } {
-  let saved: Entry[] | undefined;
+/** A recorded submission must describe one complete, possible path and its final. */
+function validSubmission(entry: Entry, model: BracketModel, frozen: boolean) {
+  const { submittedPicks: picks, submittedFinalScore: score, submittedTiebreaker: total } = entry;
+  if (picks === undefined) return score === undefined && total === undefined;
+  if (
+    !picks ||
+    typeof picks !== "object" ||
+    Array.isArray(picks) ||
+    !Number.isInteger(total) ||
+    !total ||
+    total < 0
+  )
+    return false;
+  for (const game of model.games) {
+    const [a, b] = matchup(game, picks);
+    const winner = picks[game.id];
+    if (!winner || (winner !== a && winner !== b)) return false;
+    if (game.round === "First Four") {
+      const confirmed = model.playInWinner(a);
+      if (confirmed && confirmed !== winner) return false;
+    }
+  }
+  if (score === undefined) return !frozen;
+  const [a, b] = matchup(model.root, picks);
+  const champion = picks[model.root.id];
+  return (
+    score &&
+    score.champion === champion &&
+    score.runnerUp === (champion === a ? b : a) &&
+    Number.isInteger(score.winnerScore) &&
+    Number.isInteger(score.runnerUpScore) &&
+    score.runnerUpScore >= 0 &&
+    score.winnerScore > score.runnerUpScore &&
+    score.winnerScore + score.runnerUpScore === total
+  );
+}
+
+interface PendingWrite {
+  previous: string | null;
+  next: string;
+}
+
+function loadSaved(builder: BuilderPayload, model: BracketModel) {
+  let raw: string | null;
+  let pending: PendingWrite | null;
+  let saved: Entry[];
   try {
-    const raw = window.localStorage?.getItem(storageKey(builder.year));
-    saved = raw ? JSON.parse(raw) : undefined;
+    const key = storageKey(builder);
+    raw = window.localStorage.getItem(key);
+    const staged = window.sessionStorage.getItem(key);
+    pending = staged === null ? null : JSON.parse(staged);
+    if (
+      staged !== null &&
+      (!pending ||
+        typeof pending.next !== "string" ||
+        !(pending.previous === null || typeof pending.previous === "string"))
+    ) {
+      throw new Error("Invalid pending save");
+    }
+    const source = pending?.next ?? raw;
+    saved = source === null ? [] : JSON.parse(source);
+    if (
+      !Array.isArray(saved) ||
+      (source !== null &&
+        builder.frozen_entries?.entries.some((f) => !saved.some((e) => e.id === f.id))) ||
+      new Set(saved.map((e) => e.id)).size !== saved.length ||
+      saved.some(
+        (e) =>
+          !Number.isSafeInteger(e.id) ||
+          e.id < 1 ||
+          !validSubmission(e, model, !!builder.frozen_entries) ||
+          typeof e.startChampion !== "string" ||
+          !e.locks ||
+          Array.isArray(e.locks) ||
+          typeof e.locks !== "object" ||
+          Object.values(e.locks).some((team) => typeof team !== "string"),
+      )
+    ) {
+      throw new Error("Invalid entry data");
+    }
   } catch {
-    // The defaults are usable if browser storage is unavailable or unreadable.
+    // Never write over records we could not read.
+    return {
+      entries: startingEntries(builder, model),
+      notice: null,
+      raw: undefined,
+      pending: null,
+    };
   }
   const changed = new Set<string>();
-  const entries = (Array.isArray(saved) ? saved : []).flatMap((entry) => {
-    if (!entry || !Number.isInteger(entry.id) || !entry.locks) return [];
+  const entries = saved.map((entry) => {
     let locks: Locks = {};
     for (const [id, team] of Object.entries(entry.locks)) {
       const known = model.playInWinner(team);
@@ -90,16 +172,16 @@ function loadSaved(
     }
     const start = solve(model, {}, entry.startChampion);
     if (!start) changed.add(entry.startChampion);
-    return [
-      {
-        ...entry,
-        startChampion: start?.champion ?? solve(model, locks)!.champion,
-        locks,
-        history: [],
-      },
-    ];
+    return {
+      ...entry,
+      startChampion: start?.champion ?? solve(model, locks)!.champion,
+      locks,
+      history: [],
+    };
   });
   return {
+    raw,
+    pending,
     entries: entries.length ? entries : startingEntries(builder, model),
     notice: changed.size
       ? `Updated draft picks after the field changed: ${[...changed].join(", ")}.`
@@ -109,20 +191,62 @@ function loadSaved(
 
 export function useEntries(builder: BuilderPayload, model: BracketModel) {
   const [saved] = useState(() => loadSaved(builder, model));
-  const [entries, setEntries] = useState(saved.entries);
+  const [entries, setCurrentEntries] = useState(saved.entries);
   const [activeId, setActiveId] = useState<number>(entries[0].id);
   const [notice, setNotice] = useState(saved.notice);
 
-  useEffect(() => {
+  const previous = useRef(saved.pending ? saved.pending.previous : saved.raw);
+  const [pending, setPending] = useState(saved.pending);
+  const [saveFailed, setSaveFailed] = useState(saved.raw === undefined);
+  const saveState = saveFailed ? "failed" : pending ? "pending" : "ok";
+  const key = storageKey(builder);
+  const nextId = useRef(Math.max(...saved.entries.map((e) => e.id)) + 1);
+
+  function setEntries(change: (current: Entry[]) => Entry[]) {
+    const updated = change(entries);
+    setCurrentEntries(updated);
+    if (previous.current === undefined) return;
+    // Persist the intent synchronously in this tab before waiting for the shared lock.
+    const write = {
+      previous: previous.current,
+      next: JSON.stringify(updated.map((entry) => ({ ...entry, history: [] }))),
+    };
     try {
-      window.localStorage?.setItem(
-        storageKey(builder.year),
-        JSON.stringify(entries.map((entry) => ({ ...entry, history: [] }))),
-      );
+      window.sessionStorage.setItem(key, JSON.stringify(write));
+      setSaveFailed(false);
+      setPending(write);
     } catch {
-      // Storage can be unavailable (private browsing); picks then last for the session.
+      setPending(null);
+      setSaveFailed(true);
     }
-  }, [builder.year, entries]);
+  }
+
+  useEffect(() => {
+    if (!pending) return;
+    let canceled = false;
+    const commit = async () => {
+      await navigator.locks.request(key, () => {
+        if (canceled || window.sessionStorage.getItem(key) !== JSON.stringify(pending)) return;
+        const stored = window.localStorage.getItem(key);
+        if (stored !== pending.next) {
+          if (stored !== pending.previous) {
+            setSaveFailed(true);
+            return;
+          }
+          window.localStorage.setItem(key, pending.next);
+        }
+        previous.current = pending.next;
+        window.sessionStorage.removeItem(key);
+        setPending(null);
+      });
+    };
+    void commit().catch(() => {
+      if (!canceled) setSaveFailed(true);
+    });
+    return () => {
+      canceled = true;
+    };
+  }, [key, pending]);
 
   const views: EntryView[] = useMemo(
     () =>
@@ -184,7 +308,7 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
     const taken = views.map((entry) => entry.solution.champion);
     const champion = nextEntryChampion(model, taken);
     if (!champion) return;
-    const id = Math.max(...entries.map((entry) => entry.id)) + 1;
+    const id = nextId.current++;
     setEntries((current) => [
       ...current,
       { id, startChampion: champion, locks: { [model.root.id]: champion }, history: [] },
@@ -221,6 +345,7 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
     reset,
     addEntry,
     removeEntry,
+    saveState,
     recordSubmission,
     notice,
   };

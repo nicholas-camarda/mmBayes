@@ -27,7 +27,7 @@ winning each round, every possible pairing's win chance, the predicted total for
 every possible final, the entries' champions, and the model-view data. The
 browser logic lives in `frontend/src/lib/bracketModel.ts` and is tested against
 the pipeline's own entries and scores. Entries and picks are saved in the
-browser's local storage per bracket year. The entry-ready payload also records the two frozen entries and their two championship scores. The season results job reads those entries and writes its updated payload to `results/app/` beside the original `deliverables/app/`.
+browser's local storage per bracket year. Frozen entries and their results use the year and entry deadline together, keeping preview edits separate. This tab stages each pending change in session storage so a reload can finish the save. A Web Lock serializes writes, and stale tabs show a download warning. The entry-ready payload also records the two frozen entries and their two championship scores. The season results job reads those entries and writes its updated payload to `results/app/` beside the original `deliverables/app/`.
 
 Each page builds its own stylesheet (`assets/index.css`, `assets/technical.css`),
 because both builds write to the same `dist/` folder.
@@ -37,8 +37,7 @@ because both builds write to the same `dist/` folder.
 GitHub Pages serves the repository's `master` branch from the root, so the
 committed `output/app/` folder is the public app:
 `https://nicholas-camarda.github.io/mmBayes/output/app/index.html`.
-`scripts/run_simulation.R` and `scripts/regenerate_and_sync_dashboards.R` sync
-the built app into `output/app/`; committing that folder to `master` publishes it.
+After a complete runtime build, `scripts/publish_github_pages.R` copies the reviewed app into `output/app/`. Committing that folder to `master` publishes it.
 
 ## Runtime And Publication Flow
 
