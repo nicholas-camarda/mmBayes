@@ -414,3 +414,51 @@ test("reloading before the storage lock opens recovers a pending submission", as
   await page.reload();
   await expect(page.getByText("Download submitted picks")).toBeVisible();
 });
+
+test("bracket and played results show whole team names beside their probabilities", async ({ page }) => {
+  const dir = stageApp({ results: true });
+  await page.goto("file://" + path.join(dir, "index.html"));
+  for (const view of ["Bracket", "Results"]) {
+    await page.getByRole("button", { name: view, exact: true }).click();
+    const board = page.locator(".bb-board");
+    await expect(board.locator(".bb-region .bb-name")).toHaveCount(120);
+    await expect(board.locator(".bb-national .bb-name")).toHaveCount(6);
+    expect(await board.locator(".bb-playins .bb-name").count()).toBeGreaterThan(0);
+    for (const width of [320, 375, 390, 430, 768, 981, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      const defects = await board.evaluate((root) => {
+        const errors = [];
+        for (const name of root.querySelectorAll(".bb-name")) {
+          const box = name.getBoundingClientRect();
+          const probability = name.nextElementSibling.getBoundingClientRect();
+          const card = name.closest(".bb-game").getBoundingClientRect();
+          if (!box.width || name.scrollWidth > name.clientWidth + 1 ||
+              name.scrollHeight > name.clientHeight + 1 || box.right > probability.left ||
+              box.left < 0 || probability.right > innerWidth || probability.right > card.right ||
+              box.top < card.top || box.bottom > card.bottom) {
+            errors.push(name.textContent);
+          }
+        }
+        for (const group of root.querySelectorAll(".bb-rounds")) {
+          // Check cards, excluding the decorative dot that overhangs the right edge.
+          const bounds = group.getBoundingClientRect();
+          for (const card of group.querySelectorAll(".bb-game")) {
+            const box = card.getBoundingClientRect();
+            if (box.left < bounds.left - 1 || box.right > bounds.right + 1) errors.push("scrolling rounds");
+          }
+        }
+        return errors;
+      });
+      expect(defects, view + " at " + width).toEqual([]);
+    }
+    await board.locator(".bb-name").first().evaluate((name) => {
+      name.lastChild.textContent = "Saint Francis University of Pennsylvania (VeryLongUnbrokenCampusName)";
+    });
+    await page.setViewportSize({ width: 320, height: 700 });
+    const longName = board.locator(".bb-name").first();
+    expect(await longName.evaluate((el) =>
+      el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1 &&
+      el.getBoundingClientRect().height > 25 && el.nextElementSibling.getBoundingClientRect().right <= innerWidth
+    )).toBe(true);
+  }
+});
