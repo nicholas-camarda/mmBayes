@@ -50,6 +50,8 @@ build_bracket_tree <- function(current_teams, year) {
 #' @param teams_by_name Named list of one-row team tibbles.
 #' @param model_results A fitted matchup-model bundle.
 #' @param draws Number of posterior draws.
+#' @param seed Seed for the posterior subsample. The default is shared by every
+#'   v1.0 call.
 #'
 #' Every call uses the same posterior draws (a fixed seed for the draw
 #' subsample), so draw `d` means the same parameter values in every game and
@@ -57,11 +59,11 @@ build_bracket_tree <- function(current_teams, year) {
 #'
 #' @return A draws x pairs matrix of win probabilities for `team_a`.
 #' @keywords internal
-pairwise_win_draws <- function(team_a, team_b, round_name, teams_by_name, model_results, draws) {
+pairwise_win_draws <- function(team_a, team_b, round_name, teams_by_name, model_results, draws, seed = bracket_posterior_seed) {
     rows <- purrr::map2_dfr(team_a, team_b, function(a, b) {
         prepare_prediction_row(teams_by_name[[a]], teams_by_name[[b]], round_name)
     })
-    probabilities <- withr::with_seed(bracket_posterior_seed, predict_matchup_rows(rows, model_results, draws = draws))
+    probabilities <- withr::with_seed(seed, predict_matchup_rows(rows, model_results, draws = draws))
     if (!identical(dim(probabilities), c(as.integer(draws), nrow(rows)))) {
         stop_with_message("Pool advancement received unexpected posterior draw dimensions")
     }
