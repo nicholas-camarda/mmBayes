@@ -279,3 +279,59 @@ test_that("joint selection starts from v1.0, never does worse on selection draws
     expect_identical(vapply(built, `[[`, character(1), "champion"), joint$entries$champion)
     expect_identical(nrow(dplyr::filter(built[[1]]$matchups, round != "First Four")), 63L)
 })
+
+test_that("entry changes match each baseline once regardless of champion order", {
+    expect_identical(match_entry_champions(c(2L, 1L), 1:2), 2:1)
+    expect_identical(match_entry_champions(c(3L, 1L), 1:2), 2:1)
+    expect_identical(match_entry_champions(c(1L, 3L), 1:2), 1:2)
+    expect_identical(match_entry_champions(4:3, 1:2), 2:1)
+    expect_identical(match_entry_champions(4:3, 2:1), 1:2)
+})
+
+test_that("the saved-bundle report respects draw capacity, champion matching and move limits", {
+    root <- withr::local_tempdir()
+    script <- normalizePath(testthat::test_path("..", "..", "scripts", "evaluate_joint_entries.R"))
+    withr::local_dir(dirname(dirname(script)))
+    testthat::local_mocked_bindings(load_all = function(...) NULL, .package = "pkgload")
+    strength <- stats::setNames(seq(0.1, 0.8, by = 0.1), LETTERS[1:8])
+    testthat::local_mocked_bindings(pairwise_win_draws = strength_draws(strength))
+    tree <- annotated_small_tree(as.list(names(strength)), strength)
+    teams <- tibble::tibble(Team = names(strength), Seed = 1:8, Year = "2025")
+    baseline <- choose_pool_entries(tree, teams, 2L, champion_margin = 0)
+    saved <- lapply(1:2, function(i) list(champion = baseline$champion[i], matchups = baseline$picks[[i]],
+        expected_score = baseline$expected_score[i], cost_vs_best = baseline$cost_vs_best[i]))
+    attr(saved, "tree") <- tree
+    # Run the script against a one-draw tree with a larger configured budget.
+    env <- new.env(parent = environment())
+    env$commandArgs <- function(trailingOnly) {
+        if (trailingOnly) c("--selection-sims=80", "--evaluation-sims=80", "--max-moves=0") else paste0("--file=", script)
+    }
+    env$load_project_config <- function() list(runtime = list(root = root), model = list(n_draws = 5L))
+    env$readRDS <- function(...) list(data = list(current_teams = teams), candidates = saved, model = list(engine = "fake"))
+    env$generate_pool_entries <- function(...) saved
+    env$read_table_file <- function(...) empty_game_results_table()
+    env$resolve_pool_settings <- function(...) list(entries = 2L, round_points = small_weights, champion_margin_points = 0)
+    # Keep the first champion and replace only the second to detect baseline reuse.
+    env$choose_joint_pool_entries <- function(...) {
+        result <- choose_joint_pool_entries(...)
+        other <- setdiff(teams$Team, baseline$champion)[1]
+        result$pair <- list(result$baseline[[1]], picks_to_vector(result$games, collect_best_picks(tree, other)))
+        result
+    }
+    invisible(capture.output(sys.source(script, envir = env)))
+    expect_equal(env$joint$budget$draws, 1L)
+    expect_false(env$joint$search$converged[which.max(env$joint$search$final_value)])
+    expect_match(env$summary$changes_vs_v1[2], paste0("R3 ", baseline$champion[2], " to "))
+    expect_match(env$summary$changes_vs_v1[2], "^none \\| ")
+    expect_match(env$summary$changes_vs_v1[1], "none | none", fixed = TRUE)
+    expect_match(paste(env$lines, collapse = " "), "selected start reached the move limit", ignore.case = TRUE)
+
+    root <- withr::local_tempdir()
+    env$commandArgs <- function(trailingOnly) {
+        if (trailingOnly) c("--selection-sims=80", "--evaluation-sims=80") else paste0("--file=", script)
+    }
+    invisible(capture.output(sys.source(script, envir = env)))
+    expect_true(env$joint$search$converged[which.max(env$joint$search$final_value)])
+    expect_match(paste(env$lines, collapse = " "), "selected start converged")
+    expect_false(any(grepl("reached the move limit", env$lines)))
+})

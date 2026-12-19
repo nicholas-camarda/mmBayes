@@ -46,6 +46,8 @@ cat("Rebuilt v1.0 entries match the saved matchups, champions and expected score
 if (length(baseline) != 2L) stop("The comparison needs two v1.0 entries", call. = FALSE)
 
 tree <- attr(baseline, "tree")
+# The saved fit can have fewer posterior draws than the requested budget.
+draws <- nrow(tree$win_draws)
 chosen <- choose_pool_entries(tree, teams, 2L, champion_margin = pool$champion_margin_points)
 teams_by_name <- lapply(split(teams, teams$Team), function(team) team[1, , drop = FALSE])
 joint <- choose_joint_pool_entries(tree, chosen$picks, teams_by_name, bundle$model, draws, pool$round_points,
@@ -99,6 +101,9 @@ summary <- purrr::map_dfr(rows, function(row) {
     compared <- compare_entry_pairs(games, joint$evaluation_outcomes, row$pair, joint$baseline)
     entries <- as_entries(row$pair)
     scores <- realized(entries)
+    root <- length(games$round)
+    original <- match_entry_champions(vapply(row$pair, `[[`, integer(1), root),
+        vapply(joint$baseline, `[[`, integer(1), root))
     tibble::tibble(
         strategy = row$label,
         champions = paste(entries$champion, collapse = " / "),
@@ -115,8 +120,7 @@ summary <- purrr::map_dfr(rows, function(row) {
         realized_scores = paste(scores, collapse = " / "),
         realized_better = if (complete) max(scores) else NA_real_,
         changes_vs_v1 = paste(vapply(seq_along(row$pair), function(i) {
-            match_index <- if (identical(row$pair[[i]][[length(games$round)]], joint$baseline[[i]][[length(games$round)]])) i else 3L - i
-            changed_picks(joint$baseline[[match_index]], row$pair[[i]])
+            changed_picks(joint$baseline[[original[[i]]]], row$pair[[i]])
         }, character(1)), collapse = " | ")
     )
 })
@@ -132,13 +136,20 @@ better <- purrr::map(rows, function(row) {
 names(better) <- c("v1", "joint", if (length(rows) > 2L) "variant")
 readr::write_csv(tibble::as_tibble(better), file.path(out, "joint_entries_evaluation_scores.csv"))
 budget <- joint$budget
+selected <- which.max(joint$search$final_value)
+status <- if (joint$search$converged[[selected]]) {
+    "The selected start converged to a local optimum."
+} else {
+    "The selected start reached the move limit with an improving move remaining."
+}
 lines <- c(
     sprintf("# %s joint entries (exploratory, #91)", year), "",
     "Two entries chosen together to maximize the expected higher ESPN score, compared with the v1.0 expected-points pair. Same game model, eligible teams, Opening Round results, bracket paths, round weights and distinct-champion rule. 2026 informed the design, so this is an example, not evidence for adoption.", "",
     sprintf("Bundle `%s`. Rebuilt v1.0 entries matched the saved entries.", bundle_path),
-    sprintf("Search: steepest ascent over single-entry moves from %d starts (the v1.0 pair and pairs of the %d leading champions), up to %d moves per start, on %d selection tournaments. Evaluation on %d independent tournaments with a separate posterior subsample. %d posterior draws. %.0f seconds. Optimality not proven; local optimum per start.",
+    sprintf("Search: steepest ascent over single-entry moves from %d starts (the v1.0 pair and pairs of the %d leading champions), up to %d moves per start, on %d selection tournaments. Evaluation on %d independent tournaments with a separate posterior sampling seed. %d posterior draws. %.0f seconds. Global optimality is unproven.",
         budget$starts, budget$n_champions, budget$max_moves, budget$selection_sims, budget$evaluation_sims, budget$draws, budget$seconds),
-    sprintf("Converged starts: %d of %d. Best selection value %.3f.", sum(joint$search$converged), nrow(joint$search), joint$selection_value), "",
+    sprintf("%d of %d starts converged. Start %d had the best selection value (%.3f). %s",
+        sum(joint$search$converged), nrow(joint$search), selected, joint$selection_value, status), "",
     "Differences are Monte Carlo estimates on the evaluation tournaments with 95% intervals from the paired standard error. They describe uncertainty under the model, not across seasons.", ""
 )
 for (i in seq_len(nrow(summary))) {

@@ -20,7 +20,7 @@
 #' step takes the best improving move of either entry, with the other entry held
 #' fixed, until no move improves or the move budget is spent. Starts are the v1.0 pair and the expected-points-best brackets for
 #' pairs of the leading champions, so the result is never worse than the v1.0
-#' pair on the selection simulations. The result is a local optimum. Global
+#' pair on the selection simulations. Converged starts reach a local optimum. Global
 #' optimality is not proven for the 63-game bracket; the tests check it
 #' exhaustively on small brackets.
 
@@ -413,6 +413,23 @@ joint_entry_starts <- function(tree, games, baseline_picks, n_champions = 4L) {
     }
     keys <- vapply(starts, function(pair) paste(sort(c(paste(pair[[1]], collapse = "."), paste(pair[[2]], collapse = "."))), collapse = "|"), character(1))
     starts[!duplicated(keys)]
+}
+
+#' Match the two entries to distinct baseline entries for reporting changes
+#'
+#' Keep a shared champion together. If both champions change, pair entries
+#' by team id so that swapping either input cannot change the correspondence.
+#' @param champions,baseline Two distinct champion ids in each pair.
+#' @return The baseline index corresponding to each proposed entry.
+#' @keywords internal
+match_entry_champions <- function(champions, baseline) {
+    index <- match(champions, baseline)
+    if (all(is.na(index))) {
+        index[order(champions)] <- order(baseline)
+    } else if (anyNA(index)) {
+        index[is.na(index)] <- setdiff(1:2, index)
+    }
+    index
 }
 
 #' Compare two pairs of entries on shared evaluation tournaments
