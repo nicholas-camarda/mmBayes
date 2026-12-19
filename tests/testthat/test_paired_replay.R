@@ -104,3 +104,111 @@ test_that("the primary estimate uses tournaments, excludes the example and check
     repeat_year <- list(scores = data.frame(Year = "2016"))
     expect_error(summarize_paired_replay(rep(list(repeat_year), 10), plan), "exactly once")
 })
+
+test_that("only the archived 2021 non-game can be missing and pre-lock evidence is required", {
+    teams <- current_fixture_teams(2021L)
+    games <- normalize_game_results(make_fixture_game_results(teams, 2021L))
+    cutoff <- historical_entry_cutoffs() %>% dplyr::filter(Year == "2021")
+    omitted <- which(games$round == "Round of 64" & games$region == "West" & games$game_index == 7L)
+    played <- games[-omitted, ]
+    check <- function(actual, deadline = cutoff) paired_replay_opening("2021", teams, actual, deadline)
+    expect_equal(nrow(check(played)), 4L)
+    expect_error(check(games), "completed games")
+    expect_error(check(played[-1, ]), "completed games")
+    expect_error(check(games[-which(games$round == "Round of 64")[1], ]), "played slots")
+    repeat_slot <- played
+    repeat_slot[2, ] <- repeat_slot[1, ]
+    expect_error(check(repeat_slot), "unique slots")
+    expect_error(check(played, cutoff[0, ]), "before the entry cutoff")
+    late <- played
+    late$completed_at[which(late$round == "First Four")[1]] <- cutoff$entry_cutoff
+    expect_error(check(late), "before the entry cutoff")
+    late$completed_at[which(late$round == "First Four")[1]] <- "2021-02-30T12:00:00Z"
+    expect_error(check(late), "before the entry cutoff")
+    inconsistent <- played
+    i <- which(inconsistent$round == "Final Four")[1]
+    inconsistent$winner[i] <- setdiff(c(inconsistent$teamA[i], inconsistent$teamB[i]), inconsistent$winner[i])
+    inconsistent[i, c("teamA_score", "teamB_score")] <- NA_integer_
+    expect_error(check(inconsistent), "advance after a loss")
+    inconsistent <- played
+    inconsistent$winner[1] <- "Unrelated"
+    expect_error(check(inconsistent), "winner")
+})
+
+test_that("later input changes and the eventual champion cannot affect forecast choices", {
+    config <- default_project_config()
+    plan <- paired_replay_plan(config)
+    plan$draws <- 4L
+    plan$search <- list(selection_sims = 120L, evaluation_sims = 80L, n_champions = 2L, max_moves = 2L)
+    teams <- normalize_team_features(make_fixture_team_features(2017L, 2016L))
+    games <- normalize_game_results(make_fixture_game_results(teams, 2016:2017))
+    # Only the 2016 field is played. Reuse the fixture for each training year
+    # so the fit receives real matchup rows without fitting Stan.
+    history <- function(rows) purrr::map_dfr(2008:2015, function(y) {
+        dplyr::mutate(rows[rows$Year == "2016", ], Year = as.character(y))
+    })
+    teams <- dplyr::bind_rows(teams, history(teams))
+    games <- dplyr::bind_rows(games, history(games))
+    trained <- list()
+    local_fake_model()
+    testthat::local_mocked_bindings(fit_tournament_model = function(historical_matchups, ...) {
+        trained[[length(trained) + 1L]] <<- historical_matchups
+        list(engine = "fake")
+    })
+    initial <- paired_replay_season("2016", teams, games, config, plan)
+    expect_setequal(trained[[1]]$Year, as.character(2008:2015))
+    teams$Barthag[teams$Year == "2017"] <- 0.0001
+    games$winner[games$Year == "2017"] <- "Future"
+    final <- which(games$Year == "2016" & games$round == "Championship")
+    games$winner[final] <- setdiff(c(games$teamA[final], games$teamB[final]), games$winner[final])
+    scores <- games$teamA_score[final]
+    games$teamA_score[final] <- games$teamB_score[final]
+    games$teamB_score[final] <- scores
+    changed <- paired_replay_season("2016", teams, games, config, plan)
+    expect_identical(trained[[1]], trained[[2]])
+    expect_identical(initial$search, changed$search)
+    expect_identical(initial$pmf, changed$pmf)
+    picks <- setdiff(names(initial$ledger), "winner")
+    expect_identical(initial$ledger[picks], changed$ledger[picks])
+    expect_equal(sum(initial$ledger$winner != changed$ledger$winner), 1)
+    expected <- grep("^expected_|^mc_se", names(initial$scores))
+    expect_identical(initial$scores[expected], changed$scores[expected])
+    expect_error(paired_replay_season("2016", teams, games[games$Year != "2012", ], config, plan),
+        "all and only completed earlier")
+})
+
+test_that("an interruption cannot publish partial evidence or replace a completed report", {
+    config <- default_project_config()
+    config$output$path <- withr::local_tempdir()
+    root <- file.path(config$output$path, "paired_replay")
+    stop_early <- TRUE
+    testthat::local_mocked_bindings(paired_replay_season = function(year, ...) {
+        if (stop_early && year == "2018") stop("interrupted")
+        games <- if (year == "2021") 62L else 63L
+        list(scores = data.frame(Year = year, games = games, favorites = 60L,
+            baseline_1 = 60L, baseline_2 = 70L, baseline_best = 70L,
+            joint_1 = 50L, joint_2 = 76L, joint_best = 76L, gain = 6L,
+            baseline_overlap = 61L, joint_overlap = 58L, expected_baseline = 70,
+            expected_joint = 72, expected_gain = 2, mc_se = 0.1, new_correct = 1L, new_picks = 2L),
+            pmf = c(0.25, 0.5, 0.25), ledger = data.frame(Year = year, game = seq_len(games)))
+    })
+    run <- function(id) run_paired_replay(NULL, NULL, config, strrep("b", 40), id)
+    expect_error(run("first"), "interrupted")
+    expect_false(file.exists(file.path(root, "first")))
+    expect_false(file.exists(file.path(root, "first.partial", "replay.md")))
+    expect_error(run("first"), "fresh replay")
+    stop_early <- FALSE
+    path <- run("second")
+    expect_error(run("second"), "fresh replay")
+    expect_false(file.exists(paste0(path, ".partial")))
+    expect_equal(nrow(utils::read.csv(file.path(path, "picks.csv"))), 629L)
+    expect_equal(nrow(utils::read.csv(file.path(path, "seasons.csv"))), 10L)
+    evidence <- readRDS(file.path(path, "evidence.rds"))
+    expect_true(evidence$decision$recommend_joint)
+    expect_equal(evidence$decision$observed, 9L)
+    report <- readLines(file.path(path, "replay.md"))
+    expect_true(any(grepl("9 tournaments and 566 scored games", report)))
+    expect_equal(sum(grepl("^\\| 2026 ", report)), 1L)
+    expect_true(any(grepl("2026 design example", report)))
+    expect_true(any(grepl("The live strategy stays at v1.0", report, fixed = TRUE)))
+})

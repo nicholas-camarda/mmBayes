@@ -36,9 +36,10 @@ paired_replay_opening <- function(year, teams, actual, cutoff) {
     opening <- prepare_current_play_in_results(teams, actual, year)
     times <- actual$completed_at[actual$round == "First Four"]
     known <- times[!is.na(times)]
+    parsed <- as.POSIXct(known, format = "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
     if (!isTRUE(nrow(cutoff) == 1L && cutoff$Year == year &&
         cutoff$opening_games == nrow(opening) && cutoff$last_opening_tip < cutoff$entry_cutoff &&
-        all(grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$", known)) &&
+        all(format(parsed, "%Y-%m-%dT%H:%M:%SZ", tz = "UTC") == known) &&
         all(known < cutoff$entry_cutoff)) || anyDuplicated(opening[c("play_in_region", "slot_seed")])) {
         stop_with_message("Each Opening Round slot needs verified results before the entry cutoff")
     }
@@ -47,6 +48,10 @@ paired_replay_opening <- function(year, teams, actual, cutoff) {
     if (!isTRUE(all(indices == main$game_index)) ||
         (year == "2021" && any(main$round == "Round of 64" & main$region == "West" & main$game_index == 7L))) {
         stop_with_message("The played slots do not match the bracket for this season")
+    }
+    losers <- ifelse(actual$winner == actual$teamA, actual$teamB, actual$teamA)
+    if (anyDuplicated(c(losers, main$winner[main$round == "Championship"]))) {
+        stop_with_message("A team cannot advance after a loss")
     }
     opening
 }
@@ -300,7 +305,14 @@ run_paired_replay <- function(teams, results, config, commit, run_id) {
     if (file.exists(destination) || !dir.create(stage, recursive = TRUE, showWarnings = FALSE)) {
         stop_with_message("Cannot create a fresh replay directory")
     }
-    initialize_logging(file.path(stage, paste0(run_id, ".log")))
+    # Setters return the prior functions and levels, even for the default logger.
+    log_path <- file.path(stage, paste0(run_id, ".log"))
+    old_appender <- logger::log_appender(logger::appender_tee(log_path))
+    old_threshold <- logger::log_threshold(logger::INFO)
+    on.exit({
+        logger::log_appender(old_appender)
+        logger::log_threshold(old_threshold)
+    })
     years <- c(plan$primary, plan$example)
     seasons <- lapply(years, function(year) {
         logger::log_info("Replaying {year} at {commit}")
