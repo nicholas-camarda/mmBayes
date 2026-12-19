@@ -27,6 +27,7 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
     addEntry,
     setCount,
     cancelGeneration,
+    previewLocks,
     generating,
     score: countScore,
     personalCount,
@@ -341,7 +342,7 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
               model={model}
               teams={teams}
               picks={active.solution.picks}
-              locks={active.locks}
+              locks={previewLocks}
               score={active.solution.score}
               bestPick={startPicks}
               selected={selected}

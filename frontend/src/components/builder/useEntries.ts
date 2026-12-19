@@ -13,6 +13,7 @@ import {
   matchup,
   nextEntryChampion,
   picksFromSet,
+  reconcilePlayIn,
   picksKey,
   solve,
   type BracketModel,
@@ -186,6 +187,21 @@ function loadSaved(builder: BuilderPayload, model: BracketModel) {
     }
     const source = pending?.next ?? raw;
     saved = source === null ? [] : JSON.parse(source);
+    // Opening Round winners are unscored placeholders; reset them to the actual outcome before
+    // checking that the scored picks are legal. Scored picks are never changed here.
+    if (Array.isArray(saved)) {
+      saved = saved.map((e) =>
+        e && typeof e === "object"
+          ? {
+              ...e,
+              startPicks: e.startPicks ? reconcilePlayIn(model, e.startPicks) : e.startPicks,
+              submittedPicks: e.submittedPicks
+                ? reconcilePlayIn(model, e.submittedPicks)
+                : e.submittedPicks,
+            }
+          : e,
+      );
+    }
     if (
       !Array.isArray(saved) ||
       (source !== null &&
@@ -341,12 +357,21 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
   const update = (id: number, change: (entry: Entry) => Entry) =>
     setEntries((current) => current.map((entry) => (entry.id === id ? change(entry) : entry)));
 
+  /** Locks that both the preview of an alternative and an actual edit start from. */
+  const previewLocks = active.ownPicks ? active.locks : { ...active.solution.picks };
+
   const pick = (gameId: string, team: string) => {
     if (busy.current) return;
     if (active.solution.picks[gameId] === team) return;
-    // A prepared bracket keeps its other picks when one changes.
-    const base = active.startPicks && !active.ownPicks ? { ...active.startPicks } : active.locks;
-    const result = lockPick(model, base, gameId, team);
+    // The first edit keeps every other pick of the bracket shown (the same base the preview uses).
+    const result = lockPick(model, previewLocks, gameId, team);
+    let locks = result.locks;
+    if (active.startPicks) {
+      // A prepared bracket keeps the complete resolved edit, so a refresh with new
+      // probabilities cannot change picks downstream of it.
+      const resolved = solve(model, locks);
+      if (resolved) locks = { ...resolved.picks };
+    }
     setNotice(
       result.dropped.length
         ? `Changed ${result.dropped.length === 1 ? "an earlier pick" : `${result.dropped.length} earlier picks`} that no longer fit: ${result.dropped
@@ -356,7 +381,7 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
     );
     update(active.id, (entry) => ({
       ...entry,
-      locks: result.locks,
+      locks,
       history: [...entry.history, entry.locks],
     }));
   };
@@ -417,7 +442,7 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
   const [generating, setGenerating] = useState<Progress | null>(null);
   const defaultKeys = useMemo(() => {
     const defaults = builder.frozen_entries ? null : defaultEntries(builder, model);
-    return defaults ? new Set(defaults.map((entry) => picksKey(model, entry.startPicks!))) : null;
+    return defaults ? defaults.map((entry) => picksKey(model, entry.startPicks!)).sort() : null;
   }, [builder, model]);
 
   const cancelGeneration = () => abort.current?.abort();
@@ -448,7 +473,7 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
     let result;
     try {
       result = await generateEntries(model, sets, requested, {
-        fixed: kept.map((entry) => entry.solution.picks),
+        fixed: kept.map((entry) => entry.submittedPicks ?? entry.solution.picks),
         signal: controller.signal,
         onProgress: setGenerating,
       });
@@ -463,6 +488,8 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
       busy.current = false;
       setGenerating(null);
     }
+    if (controller.signal.aborted)
+      return { ok: false, message: "Canceled. Your entries are unchanged." };
     const now = latest.current;
     const protectedNow = now.views.filter((entry) => !isBenchmark(entry) && isProtected(entry));
     if (protectedNow.map((entry) => entry.id).join(",") !== keptIds) {
@@ -513,8 +540,11 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
     if (
       sets &&
       defaultKeys &&
-      personal.length === defaultKeys.size &&
-      personal.every((entry) => defaultKeys.has(picksKey(model, entry.solution.picks)))
+      // The same brackets, counting repeats: [X, X] is not [X, Y].
+      personal
+        .map((entry) => picksKey(model, entry.solution.picks))
+        .sort()
+        .join("\n") === defaultKeys.join("\n")
     ) {
       return { kind: "independent" as const, value: sets.expected_best, v1: sets.v1_expected_best };
     }
@@ -552,6 +582,7 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
     addEntry,
     setCount,
     cancelGeneration,
+    previewLocks,
     generating,
     score,
     personalCount: personal.length,

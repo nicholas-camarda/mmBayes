@@ -425,6 +425,7 @@ export async function generateEntries(
   ) {
     throw new Error("The search returned fewer distinct brackets than requested.");
   }
+  if (options.signal?.aborted) throw new DOMException("Canceled", "AbortError");
   const ordered = chosen
     .map((pick) => ({ pick, points: expectedPointsOf(t, pick) }))
     .sort((a, b) => b.points - a.points)

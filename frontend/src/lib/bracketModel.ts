@@ -409,3 +409,25 @@ export function picksFromSet(
     ? picks
     : null;
 }
+
+/**
+ * Reset only the unscored Opening Round placeholders of a bracket: a confirmed winner,
+ * else the team the next game picks, else the existing placeholder. Scored picks are never touched.
+ */
+export function reconcilePlayIn(model: BracketModel, picks: Picks): Picks {
+  if (!picks || typeof picks !== "object" || Array.isArray(picks)) return picks;
+  const next: Picks = { ...picks };
+  for (const game of model.games) {
+    if (game.round !== "First Four") continue;
+    const later = game.parent ? next[game.parent.id] : undefined;
+    const kept = next[game.id];
+    next[game.id] =
+      model.playInWinner(game.teams[0]) ??
+      (later !== undefined && game.teams.includes(later)
+        ? later
+        : kept !== undefined && game.teams.includes(kept)
+          ? kept
+          : game.teams[0]);
+  }
+  return next;
+}

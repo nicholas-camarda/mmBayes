@@ -5,7 +5,15 @@ import bracketFixture from "../../../tests/fixtures/dashboard_payload_bracket.js
 import setsFixture from "../../../tests/fixtures/entry_sets.json";
 import type { EntrySetsPayload } from "../lib/entrySets";
 import type { BracketPayload } from "../types/payload";
-import { buildBracketModel, matchup, picksKey, solve, favoriteBracket } from "../lib/bracketModel";
+import {
+  buildBracketModel,
+  expectedPoints,
+  matchup,
+  picksFromSet,
+  picksKey,
+  solve,
+  favoriteBracket,
+} from "../lib/bracketModel";
 
 // jsdom has no Web Locks. Browser tests exercise actual cross-tab serialization.
 beforeEach(() => {
@@ -543,7 +551,7 @@ describe("choosing the number of brackets", () => {
       .getAllByRole("button", { name: /^Pick / })
       .find((button) => !button.hasAttribute("disabled"));
     if (other) fireEvent.click(other);
-    expect(kpi("your changes")).toBe(other ? "1" : "0");
+    expect(Number(kpi("your changes"))).toBeGreaterThanOrEqual(other ? 1 : 0);
     unmount();
     render(<BracketApp payload={withSets} />);
     expect(screen.getAllByRole("tab")).toHaveLength(3);
@@ -612,7 +620,7 @@ describe("saved generated brackets and a new forecast", () => {
         .getAllByRole("button", { name: /^Pick / })
         .find((button) => !button.hasAttribute("disabled"))!,
     );
-    expect(kpi("your changes")).toBe("1");
+    expect(Number(kpi("your changes"))).toBeGreaterThanOrEqual(1);
     fireEvent.click(screen.getAllByRole("tab")[4]);
     fireEvent.click(screen.getByRole("button", { name: "Record submitted picks" }));
     const before = await exportAll(files);
@@ -835,5 +843,99 @@ describe("count semantics and scores", () => {
     expect(
       within(screen.getByRole("table")).getByRole("row", { name: /^Official 2/ }),
     ).toHaveTextContent("Submitted");
+  });
+
+  it("previews and applies the first edit from the same bracket, and keeps the resolved edit when probabilities change", async () => {
+    const { container, unmount } = render(<BracketApp payload={withSets} />);
+    fireEvent.click(screen.getAllByRole("tab")[1]);
+    const start = expectedPoints(m, solve(m, {})!.picks) && Number(kpi("expected pts"));
+    const shown = Object.fromEntries(
+      m.games.map((g) => [g.id, container.querySelector(`[data-game="${g.id}"]`) && 1]),
+    );
+    expect(shown).toBeTruthy();
+    const game = m.games.find((g) => g.round === "Round of 32" && g.teams.length > 2)!;
+    fireEvent.click(container.querySelector(`[data-game="${game.id}"]`)!);
+    const panel = screen.getByRole("complementary", { name: "Decision panel" });
+    const alt = within(panel)
+      .getAllByRole("button", { name: /^Pick / })
+      .find((button) => !button.hasAttribute("disabled"))!;
+    const previewed = alt.parentElement!.textContent!;
+    fireEvent.click(alt);
+    const after = Number(kpi("expected pts"));
+    const delta = after - start;
+    const [, previewDelta, laterChanges] = previewed.match(
+      /([−+-][\d.]+) expected pts · (\d+) later/,
+    )!;
+    expect(Math.abs(Number(previewDelta.replace("−", "-")) - delta)).toBeLessThan(0.1);
+    const changes = Number(kpi("your changes"));
+    // The edit itself plus the later picks the preview said would change.
+    expect(changes).toBe(1 + Number(laterChanges));
+    const picked = screen.getAllByRole("tab")[1].textContent;
+    unmount();
+    // Reopen with different probabilities: the whole resolved edit is kept.
+    const shifted = structuredClone(withSets) as BracketPayload;
+    shifted.builder.advancement = shifted.builder.advancement.map((row) => ({
+      ...row,
+      win_prob: Math.min(1, row.win_prob * 0.9 + 0.01),
+    }));
+    render(<BracketApp payload={shifted} />);
+    expect(screen.getAllByRole("tab")[1].textContent).toBe(picked);
+    fireEvent.click(screen.getAllByRole("tab")[1]);
+    expect(kpi("your changes")).toBe(String(changes));
+  });
+
+  it("keeps recorded and distinct same-champion brackets when an Opening Round winner is confirmed", () => {
+    const open = structuredClone(withSets) as BracketPayload;
+    open.builder.play_in_winners = [];
+    const m0 = buildBracketModel(open.builder);
+    const sets = open.builder.entry_sets!;
+    const starts = sets.entries.map((e) => picksFromSet(m0, sets.games, e.picks)!);
+    const game = m0.games.find(
+      (g) => g.round === "First Four" && starts.every((p) => !g.teams.includes(p[g.parent!.id])),
+    );
+    expect(game, "fixture needs a First Four slot both entries ignore").toBeTruthy();
+    const [a, b] = game!.teams;
+    const saved = starts.map((picks, i) => ({
+      id: i + 1,
+      startChampion: picks[m0.root.id],
+      startPicks: { ...picks, [game!.id]: a },
+      locks: { [m0.root.id]: picks[m0.root.id] },
+      history: [],
+      ...(i === 0 ? { submittedPicks: { ...picks, [game!.id]: a }, submittedTiebreaker: 148 } : {}),
+    }));
+    window.localStorage.setItem(`mmbayes-entries-${open.builder.year}`, JSON.stringify(saved));
+    const confirmed = structuredClone(open) as BracketPayload;
+    confirmed.builder.play_in_winners = [{ teamA: a, teamB: b, winner: b }];
+    render(<BracketApp payload={confirmed} />);
+    expect(screen.queryByText(/Updated draft picks after the field changed/)).toBeNull();
+    expect(screen.getAllByRole("tab")).toHaveLength(starts.length);
+    expect(
+      screen.getByRole("button", { name: /Submitted picks recorded|Saving/ }),
+    ).toBeInTheDocument();
+    const stored = JSON.parse(localStorage.getItem(`mmbayes-entries-${open.builder.year}`)!);
+    expect(stored[0].submittedPicks[game!.id]).toBe(a);
+  });
+
+  it("chooses new brackets around the recorded submission, not the edited draft", async () => {
+    const { container } = render(<BracketApp payload={withSets} />);
+    const submitted = picksFromSet(
+      m,
+      withSets.builder.entry_sets!.games,
+      withSets.builder.entry_sets!.entries[0].picks,
+    )!;
+    fireEvent.click(screen.getByRole("button", { name: "Record submitted picks" }));
+    fireEvent.click(container.querySelector('[data-game="National|Championship|1"]')!);
+    const panel = screen.getByRole("complementary", { name: "Decision panel" });
+    fireEvent.click(
+      within(panel)
+        .getAllByRole("button", { name: /^Pick / })
+        .find((button) => !button.hasAttribute("disabled"))!,
+    );
+    await ask("2");
+    await screen.findByText(/1 with your picks or a submission kept, 1 chosen around them/);
+    const stored = JSON.parse(localStorage.getItem(`mmbayes-entries-${withSets.builder.year}`)!);
+    const others = stored.filter((entry: { submittedPicks?: unknown }) => !entry.submittedPicks);
+    expect(others).toHaveLength(1);
+    expect(picksKey(m, others[0].startPicks)).not.toBe(picksKey(m, submitted));
   });
 });

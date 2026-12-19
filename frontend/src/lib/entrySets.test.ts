@@ -125,4 +125,14 @@ describe("generating any number of brackets", () => {
     controller.abort();
     await expect(running).rejects.toMatchObject({ name: "AbortError" });
   });
+
+  it("does not return a result once canceled, even when no move helps", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      generateEntries(model, sets, 1, { signal: controller.signal }),
+    ).rejects.toMatchObject({
+      name: "AbortError",
+    });
+  });
 });
