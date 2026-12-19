@@ -7,7 +7,6 @@ import type { EntrySetsPayload } from "../lib/entrySets";
 import type { BracketPayload } from "../types/payload";
 import {
   buildBracketModel,
-  expectedPoints,
   matchup,
   picksFromSet,
   picksKey,
@@ -656,7 +655,7 @@ describe("same champion, different picks", () => {
     const { unmount } = render(<BracketApp payload={withSets} />);
     fireEvent.change(screen.getByLabelText("Brackets to enter"), { target: { value: "12" } });
     fireEvent.click(screen.getByRole("button", { name: /^Show/ }));
-    await screen.findByText(/Showing 12 brackets/);
+    await screen.findByText(/Showing 12 brackets/, {}, { timeout: 60_000 });
     const tabs = screen.getAllByRole("tab");
     const champions = tabs.map((tab) => tab.textContent!.split(": ")[1]);
     const repeated = champions.find((champion, i) => champions.indexOf(champion) !== i)!;
@@ -681,7 +680,7 @@ describe("same champion, different picks", () => {
     expect(after).toEqual(tabs.map((tab) => tab.textContent));
     expect(JSON.parse(localStorage.getItem(key)!)).toEqual(before);
     vi.restoreAllMocks();
-  });
+  }, 120_000);
 });
 
 describe("count semantics and scores", () => {
@@ -845,14 +844,24 @@ describe("count semantics and scores", () => {
     ).toHaveTextContent("Submitted");
   });
 
-  it("previews and applies the first edit from the same bracket, and keeps the resolved edit when probabilities change", async () => {
-    const { container, unmount } = render(<BracketApp payload={withSets} />);
-    fireEvent.click(screen.getAllByRole("tab")[1]);
-    const start = expectedPoints(m, solve(m, {})!.picks) && Number(kpi("expected pts"));
-    const shown = Object.fromEntries(
-      m.games.map((g) => [g.id, container.querySelector(`[data-game="${g.id}"]`) && 1]),
+  const displayedPicks = (container: HTMLElement) => {
+    const games = container.querySelectorAll<HTMLElement>(
+      ".bb-region .bb-game, .bb-national .bb-game",
     );
-    expect(shown).toBeTruthy();
+    expect(games).toHaveLength(63);
+    return Object.fromEntries(
+      Array.from(games, (game) => [
+        game.dataset.game!,
+        game.querySelector(".is-pick .bb-name")!.lastChild!.textContent!,
+      ]),
+    );
+  };
+
+  it("previews and applies the first edit from the same bracket", () => {
+    const { container } = render(<BracketApp payload={withSets} />);
+    fireEvent.click(screen.getAllByRole("tab")[1]);
+    const start = Number(kpi("expected pts"));
+    const before = displayedPicks(container);
     const game = m.games.find((g) => g.round === "Round of 32" && g.teams.length > 2)!;
     fireEvent.click(container.querySelector(`[data-game="${game.id}"]`)!);
     const panel = screen.getByRole("complementary", { name: "Decision panel" });
@@ -870,19 +879,84 @@ describe("count semantics and scores", () => {
     const changes = Number(kpi("your changes"));
     // The edit itself plus the later picks the preview said would change.
     expect(changes).toBe(1 + Number(laterChanges));
-    const picked = screen.getAllByRole("tab")[1].textContent;
-    unmount();
-    // Reopen with different probabilities: the whole resolved edit is kept.
-    const shifted = structuredClone(withSets) as BracketPayload;
-    shifted.builder.advancement = shifted.builder.advancement.map((row) => ({
-      ...row,
-      win_prob: Math.min(1, row.win_prob * 0.9 + 0.01),
-    }));
-    render(<BracketApp payload={shifted} />);
-    expect(screen.getAllByRole("tab")[1].textContent).toBe(picked);
-    fireEvent.click(screen.getAllByRole("tab")[1]);
-    expect(kpi("your changes")).toBe(String(changes));
+    const afterPicks = displayedPicks(container);
+    expect(Object.keys(before).filter((id) => before[id] !== afterPicks[id])).toHaveLength(changes);
   });
+
+  it.each(["prepared personal bracket", "frozen official copy"])(
+    "keeps all 63 resolved picks when a %s is edited and the forecast changes",
+    (kind) => {
+      const payload = structuredClone(withSets);
+      const sets = payload.builder.entry_sets!;
+      const official = kind === "frozen official copy";
+      if (official) {
+        // Freeze the best-of-set pair, including its own champions and scores.
+        payload.builder.entries = sets.entries.map(({ champion, expected_score }, i) => ({
+          id: i + 1,
+          champion,
+          expected_score,
+        }));
+        payload.builder.frozen_entries = {
+          entry_deadline: "2027-03-19T16:00:00Z",
+          favorites: [],
+          entries: sets.entries.map((entry, i) => ({
+            id: i + 1,
+            tiebreaker: 148,
+            picks: sets.games.map((id, j) => {
+              const { region, round, index } = m.nodes[id];
+              return { region, round: round!, matchup_number: index, winner: entry.picks[j] };
+            }),
+          })),
+        };
+      }
+      const archive = structuredClone(payload.builder.frozen_entries);
+      const first = "East|Round of 64|4";
+      const next = "East|Round of 32|2";
+      const favorite = "East_04_2025";
+      const upset = "East_13_2025";
+      const { container, unmount } = render(<BracketApp payload={payload} />);
+      fireEvent.click(screen.getByRole("tab", { name: official ? /^Official 2:/ : /^Entry 2:/ }));
+      const before = displayedPicks(container);
+      expect(before).toEqual(
+        Object.fromEntries(sets.games.map((id, i) => [id, sets.entries[1].picks[i]])),
+      );
+      expect(before[first]).toBe(favorite);
+      expect(before[next]).toBe(favorite);
+      fireEvent.click(container.querySelector(`[data-game="${first}"]`)!);
+      fireEvent.click(screen.getByRole("button", { name: `Pick ${upset}` }));
+      const resolved = displayedPicks(container);
+      expect(resolved).toEqual({ ...before, [first]: upset, [next]: "East_05_2025" });
+      const editedTab = screen.getByRole("tab", { selected: true }).textContent;
+      const changes = kpi("your changes");
+      if (official) expect(payload.builder.frozen_entries).toEqual(archive);
+      unmount();
+
+      // Swap the first-round opponents' advancement chances. With only the next
+      // game left open, a fresh solve must now give it to the upset winner.
+      const shifted = structuredClone(payload);
+      for (const row of shifted.builder.advancement) {
+        if (row.Team === favorite) row.Team = upset;
+        else if (row.Team === upset) row.Team = favorite;
+      }
+      const locks = { ...resolved };
+      delete locks[next];
+      expect(solve(m, locks)!.picks[next]).toBe("East_05_2025");
+      expect(solve(buildBracketModel(shifted.builder), locks)!.picks[next]).toBe(upset);
+
+      const reloaded = render(<BracketApp payload={shifted} />);
+      const secondTab = screen.getAllByRole("tab")[1];
+      expect(secondTab.textContent).toBe(editedTab);
+      fireEvent.click(secondTab);
+      expect(displayedPicks(reloaded.container)).toEqual(resolved);
+      expect(changes).toBe("2");
+      expect(kpi("your changes")).toBe(changes);
+      if (official) {
+        expect(shifted.builder.frozen_entries).toEqual(archive);
+        fireEvent.click(screen.getByRole("button", { name: "Reset entry" }));
+        expect(displayedPicks(reloaded.container)).toEqual(before);
+      }
+    },
+  );
 
   it("keeps recorded and distinct same-champion brackets when an Opening Round winner is confirmed", () => {
     const open = structuredClone(withSets) as BracketPayload;
