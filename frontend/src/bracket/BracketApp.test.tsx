@@ -917,7 +917,17 @@ describe("count semantics and scores", () => {
   });
 
   it("chooses new brackets around the recorded submission, not the edited draft", async () => {
-    const { container } = render(<BracketApp payload={withSets} />);
+    // Every simulated tournament equals bracket X (the first default entry), so X is perfect.
+    const sets0 = withSets.builder.entry_sets!;
+    const row = Uint8Array.from(sets0.entries[0].picks, (team) => sets0.teams.indexOf(team) + 1);
+    const all = new Uint8Array(row.length * sets0.simulations.n);
+    for (let i = 0; i < sets0.simulations.n; i++) all.set(row, i * row.length);
+    let bin = "";
+    for (let i = 0; i < all.length; i += 8192)
+      bin += String.fromCharCode(...all.subarray(i, i + 8192));
+    const perfect = structuredClone(withSets) as BracketPayload;
+    perfect.builder.entry_sets!.simulations.winners = btoa(bin);
+    const { container } = render(<BracketApp payload={perfect} />);
     const submitted = picksFromSet(
       m,
       withSets.builder.entry_sets!.games,

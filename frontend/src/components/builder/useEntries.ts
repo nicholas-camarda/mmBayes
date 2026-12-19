@@ -366,8 +366,8 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
     // The first edit keeps every other pick of the bracket shown (the same base the preview uses).
     const result = lockPick(model, previewLocks, gameId, team);
     let locks = result.locks;
-    if (active.startPicks) {
-      // A prepared bracket keeps the complete resolved edit, so a refresh with new
+    if (active.startPicks || (builder.entry_sets && frozenIds.has(active.id))) {
+      // A prepared bracket, or a frozen official copy when entries are chosen together, keeps the complete resolved edit, so a refresh with new
       // probabilities cannot change picks downstream of it.
       const resolved = solve(model, locks);
       if (resolved) locks = { ...resolved.picks };

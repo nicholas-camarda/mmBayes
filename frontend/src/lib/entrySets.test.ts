@@ -126,6 +126,26 @@ describe("generating any number of brackets", () => {
     await expect(running).rejects.toMatchObject({ name: "AbortError" });
   });
 
+  it("is canceled during the final await when no move can help", async () => {
+    // Every simulated tournament equals bracket X, so X is perfect and nothing improves it.
+    const x = sets.entries[0].picks;
+    const row = Uint8Array.from(x, (team) => sets.teams.indexOf(team) + 1);
+    const all = new Uint8Array(row.length * sets.simulations.n);
+    for (let i = 0; i < sets.simulations.n; i++) all.set(row, i * row.length);
+    let bin = "";
+    for (let i = 0; i < all.length; i += 8192)
+      bin += String.fromCharCode(...all.subarray(i, i + 8192));
+    const perfect = { ...sets, simulations: { ...sets.simulations, winners: btoa(bin) } };
+    const fixed = picksFromSet(model, sets.games, x)!;
+    const controller = new AbortController();
+    const running = generateEntries(model, perfect, 2, {
+      fixed: [fixed],
+      signal: controller.signal,
+    });
+    controller.abort();
+    await expect(running).rejects.toMatchObject({ name: "AbortError" });
+  });
+
   it("does not return a result once canceled, even when no move helps", async () => {
     const controller = new AbortController();
     controller.abort();
