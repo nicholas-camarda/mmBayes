@@ -174,3 +174,29 @@ test_that("the entry_sets payload is documented in the schema and keeps older pa
     fixture$builder$entry_sets <- sets
     expect_invisible(validate_dashboard_payload(fixture, "bracket"))
 })
+
+test_that("two entries with one champion and different picks flow through the decision sheet and exports", {
+    local_fake_model()
+    teams <- current_fixture_teams()
+    prepared <- prepare_pool_tree(teams, list(engine = "fake"), 20L, NULL, default_round_weights())
+    games <- flatten_bracket_games(prepared$tree, default_round_weights())
+    best <- picks_to_vector(games, collect_best_picks(prepared$tree, names(which.max(prepared$tree$best_value))))
+    root <- length(best)
+    # Flip the first game whose loser is not the champion.
+    g <- which(games$round == "Round of 64" & best != best[[root]])[[1]]
+    other <- setdiff(games$eligible[[g]], best[[g]])[[1]]
+    changed <- advance_pick(games, best, g, other)
+    expect_identical(changed[[root]], best[[root]])
+    entries <- tibble::tibble(
+        entry = 1:2, champion = games$teams[best[[root]]][c(1, 1)],
+        expected_score = vapply(list(best, changed), function(p) expected_points_of_picks(games, p), numeric(1)),
+        cost_vs_best = c(0, 1), picks = list(vector_to_picks(games, best), vector_to_picks(games, changed))
+    )
+    candidates <- build_pool_candidate_brackets(entries, teams, list(engine = "fake"), 20L, NULL)
+    expect_identical(candidates[[1]]$champion, candidates[[2]]$champion)
+    expect_false(identical(candidates[[1]]$bracket_key, candidates[[2]]$bracket_key))
+    sheet <- build_decision_sheet(candidates)
+    expect_equal(sum(sheet$candidate_1_pick != sheet$candidate_2_pick, na.rm = TRUE), sum(best != changed & games$round != "First Four"))
+    won <- function(candidate) candidate$matchups$winner[candidate$matchups$round != "First Four"]
+    expect_equal(sum(won(candidates[[1]]) != won(candidates[[2]])), sum(best != changed & games$round != "First Four"))
+})
