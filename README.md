@@ -36,7 +36,7 @@ The generated bracket opens at `runtime/output/app/index.html` under the default
 
 ## How picks are chosen
 
-The winner model uses team ratings through Selection Sunday. The bracket optimizer weights correct picks by ESPN round scoring. Entry 1 can choose a higher-numbered champion seed within one expected point of the best bracket. Entry 2 uses a different champion. The annual tuning report compares the strategy with realized points and correct picks from held-out tournaments. [Methods and validation](docs/methods-and-interpretation.md#pool-entries)
+The winner model uses team ratings through Selection Sunday. The bracket optimizer weights correct picks by ESPN round scoring. The optimizer chooses the two official brackets together to maximize the expected higher score. **Brackets to enter** generates a separate personal set of the requested size using the same rule. Picks must differ, but champions can repeat. The annual tuning report labels the historical v1.0 comparison separately. [Methods and validation](docs/methods-and-interpretation.md#pool-entries)
 
 ## Selection Sunday runbook
 
