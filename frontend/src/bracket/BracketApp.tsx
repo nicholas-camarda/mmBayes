@@ -9,6 +9,7 @@ import { ResultsView } from "../components/builder/ResultsView";
 import { hasResults } from "../lib/results";
 import { startingBracket, useEntries } from "../components/builder/useEntries";
 import { signed } from "../components/builder/format";
+import { CountControl } from "../components/builder/CountControl";
 import "../styles/builder.css";
 
 export function BracketApp({ payload }: { payload: BracketPayload }) {
@@ -24,12 +25,30 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
     undo,
     reset,
     addEntry,
+    setCount,
+    cancelGeneration,
+    previewLocks,
+    generating,
+    score: countScore,
+    personalCount,
+    isBenchmark,
     removeEntry,
     saveState,
     recordSubmission,
     notice,
   } = useEntries(builder, model);
   const [selected, setSelected] = useState<string | null>(null);
+  /** Brackets can share a champion; say how a later one differs from the first. */
+  const sameChampionNote = (entry: (typeof entries)[number]) => {
+    const first = entries.find((other) => other.solution.champion === entry.solution.champion);
+    if (!first || first.id === entry.id) return undefined;
+    const differing = model.games.filter(
+      (game) =>
+        game.round !== "First Four" &&
+        first.solution.picks[game.id] !== entry.solution.picks[game.id],
+    ).length;
+    return `Same champion as entry ${first.id}; ${differing} game${differing === 1 ? "" : "s"} picked differently.`;
+  };
   const showResults = useMemo(() => hasResults(builder), [builder]);
   const [view, setView] = useState<"bracket" | "entry" | "model" | "results">(
     builder.season_scores && showResults ? "results" : "bracket",
@@ -37,8 +56,8 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
   const [panelOpen, setPanelOpen] = useState(false);
 
   const startPicks = useMemo(
-    () => startingBracket(builder, model, active.id, active.startChampion).picks,
-    [builder, model, active.id, active.startChampion],
+    () => startingBracket(builder, model, active).picks,
+    [builder, model, active],
   );
   const [finalA, finalB] = matchup(model.root, active.solution.picks);
   const recommended = builder.entries.find((record) => record.id === active.id);
@@ -160,9 +179,17 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
                 type="button"
                 role="tab"
                 aria-selected={entry.id === active.id}
+                title={sameChampionNote(entry)}
                 onClick={() => setActiveId(entry.id)}
               >
-                Entry {entry.id}: {entry.solution.champion}
+                {isBenchmark(entry) ? "Official" : builder.frozen_entries ? "Personal" : "Entry"}{" "}
+                {entry.id}
+                {isBenchmark(entry) && (entry.submittedPicks || entry.ownPicks > 0)
+                  ? entry.submittedPicks
+                    ? " (submitted)"
+                    : " (edited)"
+                  : ""}
+                : {entry.solution.champion}
               </button>
               {view !== "entry" &&
                 entries.length > 1 &&
@@ -171,6 +198,7 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
                   <button
                     type="button"
                     className="bb-remove"
+                    disabled={!!generating}
                     aria-label={`Remove entry ${entry.id}`}
                     onClick={() => removeEntry(entry.id)}
                   >
@@ -179,12 +207,22 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
                 )}
             </span>
           ))}
-          {view !== "entry" && (
-            <button type="button" className="bb-add" onClick={addEntry}>
+          {view !== "entry" && !builder.entry_sets && (
+            <button type="button" className="bb-add" onClick={addEntry} disabled={!!generating}>
               + Add entry
             </button>
           )}
         </div>
+        {view !== "entry" && builder.entry_sets && (
+          <CountControl
+            count={personalCount}
+            generating={generating}
+            score={countScore}
+            personalLabel={builder.frozen_entries ? "personal" : undefined}
+            onSet={setCount}
+            onCancel={cancelGeneration}
+          />
+        )}
         {view !== "entry" && (
           <>
             <div className="bb-kpis bb-headkpis">
@@ -226,10 +264,14 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
               )}
             </div>
             <div className="bb-actions">
-              <button type="button" onClick={undo} disabled={!active.history.length}>
+              <button
+                type="button"
+                onClick={undo}
+                disabled={!active.history.length || !!generating}
+              >
                 Undo
               </button>
-              <button type="button" onClick={reset} disabled={!active.ownPicks}>
+              <button type="button" onClick={reset} disabled={!active.ownPicks || !!generating}>
                 Reset entry
               </button>
               <button type="button" onClick={() => downloadPicks(!!active.submittedPicks)}>
@@ -243,7 +285,7 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
               <button
                 type="button"
                 onClick={() => recordSubmission(tiebreaker, finalScore)}
-                disabled={!!active.submittedPicks}
+                disabled={!!active.submittedPicks || !!generating}
               >
                 {active.submittedPicks
                   ? saveState === "pending"
@@ -300,7 +342,7 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
               model={model}
               teams={teams}
               picks={active.solution.picks}
-              locks={active.locks}
+              locks={previewLocks}
               score={active.solution.score}
               bestPick={startPicks}
               selected={selected}
@@ -314,7 +356,16 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
       ) : view === "model" ? (
         <ModelViews builder={builder} model={model} teams={teams} />
       ) : (
-        <ResultsView builder={builder} model={model} entries={entries} activeId={active.id} />
+        <ResultsView
+          builder={builder}
+          model={model}
+          entries={entries.map((entry) => ({
+            ...entry,
+            official: isBenchmark(entry),
+            edited: entry.ownPicks > 0,
+          }))}
+          activeId={active.id}
+        />
       )}
     </div>
   );

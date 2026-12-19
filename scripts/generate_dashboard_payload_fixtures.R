@@ -170,3 +170,31 @@ writeLines(
 )
 cat("Wrote tests/fixtures/dashboard_payload_bracket.json\n")
 cat("Wrote tests/fixtures/dashboard_payload_technical.json\n")
+
+# Entry sets chosen together for the best score (#100), merged into the bracket
+# builder by the frontend tests. `reference` holds the R search for counts 1-5
+# on the same tournaments, which the browser search must reproduce.
+set_settings <- resolve_pool_settings(list(pool = list(entries = 2L, selection = "best_of_set", simulations = 1000L)))
+set_candidates <- generate_configured_entries(
+    loaded$current_teams, model_results, draws = 25L, pool_settings = set_settings,
+    evaluation_sims = 2000L
+)
+with_sets <- bracket_payload
+with_sets$builder$entry_sets <- attr(set_candidates, "entry_sets")
+validate_dashboard_payload(with_sets, "bracket")
+prepared <- prepare_pool_tree(loaded$current_teams, model_results, 25L, NULL, default_round_weights())
+reference <- lapply(1:5, function(k) {
+    baseline <- choose_pool_entries(prepared$tree, loaded$current_teams, n_entries = k)
+    chosen <- choose_entry_set(prepared$tree, baseline$picks, prepared$teams_by_name, model_results, prepared$draws,
+        count = k, selection_sims = 1000L, evaluation_sims = 1000L)
+    scored <- which(chosen$games$round != "First Four")
+    list(count = k, selection_value = chosen$selection_value,
+        entries = lapply(chosen$vectors, function(pick) I(chosen$games$teams[pick][scored])))
+})
+writeLines(
+    jsonlite::toJSON(list(entry_sets = attr(set_candidates, "entry_sets"), reference = reference),
+        auto_unbox = TRUE, digits = NA, pretty = TRUE, null = "null"),
+    file.path(fixture_dir, "entry_sets.json"),
+    useBytes = TRUE
+)
+cat("Wrote tests/fixtures/entry_sets.json\n")

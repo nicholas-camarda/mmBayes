@@ -33,6 +33,14 @@ default:
     # Pool entries (#13): entry 1 has the highest expected score; each later
     # entry is the best bracket with a different champion.
     entries: 2
+    # "expected_score" is the v1.0 rule. "best_of_set" (#100) chooses the entries
+    # together to maximize the expected best score on shared simulated
+    # tournaments; entries differ in their picks and may share a champion, and
+    # the app can choose any other count itself from the same tournaments.
+    # Pending the owner's rollout decision, the default stays v1.0.
+    selection: expected_score
+    # Shared simulated tournaments written to the dashboard for best_of_set.
+    simulations: 4000
     # Champion contenders within this many expected points of the best are
     # treated as tied, and the less popular (higher-seeded-number) one is used.
     champion_margin_points: 1

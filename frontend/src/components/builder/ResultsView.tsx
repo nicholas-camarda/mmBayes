@@ -15,6 +15,10 @@ interface Entry {
   id: number;
   solution: { picks: Picks; champion: string };
   submittedPicks?: Picks;
+  /** One of the two archived official entries; scored above from the delivery. */
+  official?: boolean;
+  /** The user has changed this entry's picks from its starting bracket. */
+  edited?: boolean;
 }
 
 interface Props {
@@ -84,8 +88,15 @@ export function ResultsView({ builder, model, entries, activeId }: Props) {
             {scores.map(({ entry, champion, points, correct, maxPossible, championAlive }) => (
               <tr key={entry.id} className={entry.id === active.id ? "is-active" : undefined}>
                 <th scope="row">
-                  Entry {entry.id}{" "}
-                  <span className="bb-note">{entry.submittedPicks ? "Submitted" : "Draft"}</span>
+                  {entry.official ? "Official" : builder.frozen_entries ? "Personal" : "Entry"}{" "}
+                  {entry.id}{" "}
+                  <span className="bb-note">
+                    {entry.submittedPicks
+                      ? "Submitted"
+                      : entry.official && !entry.edited
+                        ? "Archived"
+                        : "Draft"}
+                  </span>
                 </th>
                 <td>
                   {champion}{" "}

@@ -31,16 +31,18 @@ build_bracket_tree <- function(current_teams, year) {
         nodes <- slots
         for (round_name in regional_rounds) {
             nodes <- lapply(seq(1L, length(nodes), by = 2L), function(i) {
-                list(type = "game", round = round_name, left = nodes[[i]], right = nodes[[i + 1L]])
+                list(type = "game", round = round_name, region = region_name, index = (i + 1L) %/% 2L,
+                    left = nodes[[i]], right = nodes[[i + 1L]])
             })
         }
         nodes[[1]]
     }
     pairing <- final_four_pairing(year, current_teams)
-    semifinals <- lapply(pairing, function(pair) {
-        list(type = "game", round = "Final Four", left = region_tree(pair[[1]]), right = region_tree(pair[[2]]))
+    semifinals <- lapply(seq_along(pairing), function(i) {
+        list(type = "game", round = "Final Four", region = "National", index = i,
+            left = region_tree(pairing[[i]][[1]]), right = region_tree(pairing[[i]][[2]]))
     })
-    list(type = "game", round = "Championship", left = semifinals[[1]], right = semifinals[[2]])
+    list(type = "game", round = "Championship", region = "National", index = 1L, left = semifinals[[1]], right = semifinals[[2]])
 }
 
 #' Posterior draws of P(team A beats team B) for many pairs at once
@@ -261,21 +263,18 @@ collect_advancement_probabilities <- function(tree) {
     walk(tree)
 }
 
-#' Generate pool entries for the current field
+#' Annotated bracket tree for the current field
 #'
 #' @param all_teams A current-year team feature table.
 #' @param model_results A fitted matchup-model result bundle.
-#' @param draws Number of posterior draws.
+#' @param draws Number of posterior draws requested.
 #' @param actual_play_in_results Optional completed current-year play-in games.
-#' @param n_entries Number of entries.
 #' @param round_weights Named points per round.
-#' @param champion_margin See [choose_pool_entries()].
 #'
-#' @return A list of candidate bundles (one per entry) in the shape the decision
-#'   sheet and dashboards read, each with `expected_score` and `cost_vs_best`.
-#'   The annotated bracket tree is attached as the `tree` attribute.
-#' @export
-generate_pool_entries <- function(all_teams, model_results, draws = 1000, actual_play_in_results = NULL, n_entries = 2L, round_weights = default_round_weights(), champion_margin = 1) {
+#' @return A list with the annotated `tree`, the `draws` actually used and
+#'   `teams_by_name`.
+#' @keywords internal
+prepare_pool_tree <- function(all_teams, model_results, draws, actual_play_in_results, round_weights) {
     if (!is.numeric(draws) || length(draws) != 1L || !is.finite(draws) || draws < 1L || draws != floor(draws)) {
         stop_with_message("The pool draw count must be a positive whole number")
     }
@@ -299,6 +298,27 @@ generate_pool_entries <- function(all_teams, model_results, draws = 1000, actual
     tree <- build_bracket_tree(all_teams, year) %>%
         annotate_win_probabilities(teams_by_name, model_results, draws, play_in_winners) %>%
         annotate_best_values(round_weights)
+    list(tree = tree, draws = draws, teams_by_name = teams_by_name)
+}
+
+#' Generate pool entries for the current field
+#'
+#' @param all_teams A current-year team feature table.
+#' @param model_results A fitted matchup-model result bundle.
+#' @param draws Number of posterior draws.
+#' @param actual_play_in_results Optional completed current-year play-in games.
+#' @param n_entries Number of entries.
+#' @param round_weights Named points per round.
+#' @param champion_margin See [choose_pool_entries()].
+#'
+#' @return A list of candidate bundles (one per entry) in the shape the decision
+#'   sheet and dashboards read, each with `expected_score` and `cost_vs_best`.
+#'   The annotated bracket tree is attached as the `tree` attribute.
+#' @export
+generate_pool_entries <- function(all_teams, model_results, draws = 1000, actual_play_in_results = NULL, n_entries = 2L, round_weights = default_round_weights(), champion_margin = 1) {
+    prepared <- prepare_pool_tree(all_teams, model_results, draws, actual_play_in_results, round_weights)
+    tree <- prepared$tree
+    draws <- prepared$draws
     entries <- choose_pool_entries(tree, all_teams, n_entries = n_entries, champion_margin = champion_margin)
     candidates <- build_pool_candidate_brackets(entries, all_teams, model_results, draws, actual_play_in_results)
     attr(candidates, "tree") <- tree
@@ -360,7 +380,9 @@ build_pool_candidate_brackets <- function(entries, all_teams, model_results, dra
 #'
 #' @param config A project configuration list.
 #'
-#' @return A list with `entries` (integer), `champion_margin_points` and
+#' @return A list with `entries` (integer), `selection` (`expected_score` for the
+#'   v1.0 rule or `best_of_set`, #100), `simulations` (tournaments shared with the
+#'   dashboard when `best_of_set`), `champion_margin_points` and
 #'   `round_points` (named numeric in [round_levels()] order).
 #' @keywords internal
 resolve_pool_settings <- function(config) {
@@ -378,8 +400,18 @@ resolve_pool_settings <- function(config) {
     if (is.na(entries) || entries < 1L) {
         stop_with_message("pool.entries must be a positive integer")
     }
+    selection <- as.character(pool$selection %||% "expected_score")
+    if (length(selection) != 1L || !selection %in% c("expected_score", "best_of_set")) {
+        stop_with_message("pool.selection must be expected_score or best_of_set")
+    }
+    simulations <- as.integer(pool$simulations %||% 4000L)
+    if (is.na(simulations) || simulations < 100L) {
+        stop_with_message("pool.simulations must be a whole number of at least 100")
+    }
     list(
         entries = entries,
+        selection = selection,
+        simulations = simulations,
         champion_margin_points = as.numeric(pool$champion_margin_points %||% 1),
         round_points = round_points
     )

@@ -979,3 +979,28 @@
     margin-bottom: 6px;
   }
 }
+
+.bb-count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+  font-size: 0.9rem;
+}
+.bb-count input {
+  width: 4.5rem;
+  padding: 4px 8px;
+  border: 1px solid var(--bb-border, #bbb);
+  border-radius: 6px;
+  font: inherit;
+}
+.bb-count input[aria-invalid="true"] {
+  border-color: #b3261e;
+}
+.bb-count-error {
+  color: #b3261e;
+}
+.bb-count-note {
+  opacity: 0.75;
+}

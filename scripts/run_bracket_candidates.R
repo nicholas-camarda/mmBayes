@@ -72,14 +72,12 @@ quality_signature <- build_model_quality_signature(list(
 ))
 
 pool_settings <- resolve_pool_settings(config)
-candidates <- generate_pool_entries(
+candidates <- generate_configured_entries(
     all_teams = data$current_teams,
     model_results = model_results,
     draws = draws_budget,
     actual_play_in_results = data$current_play_in_results,
-    n_entries = pool_settings$entries,
-    round_weights = pool_settings$round_points,
-    champion_margin = pool_settings$champion_margin_points
+    pool_settings = pool_settings
 )
 championship_totals <- predict_championship_totals(data$current_teams, total_points_model, draws_budget,
     data$historical_actual_results)

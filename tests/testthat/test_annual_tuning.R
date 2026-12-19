@@ -75,3 +75,41 @@ test_that("the historical and live scoreboard requests select the full NCAA tour
     expect_equal(nrow(result), 0L)
     expect_match(urls, "dates=20250320&seasontype=3&groups=100&limit=200$", perl = TRUE)
 })
+
+test_that("the annual report labels the delivery policy and keeps the replay a v1.0 reference", {
+    local_fake_model()
+    teams <- current_fixture_teams()
+    comparisons <- tibble::tibble(Year = "2025", period = "later evaluation", entry = 1:2, games = 63L,
+        baseline_points = c(80, 70), pure_points = c(82, 71), points_difference = c(2, 1),
+        baseline_correct = c(40L, 38L), pure_correct = c(41L, 39L), favorite_points = 79, favorite_correct = 40L,
+        baseline_cost_vs_best = c(0.5, 3), pure_cost_vs_best = c(0, 2.5), log_loss = 0.5, brier = 0.2)
+    report <- function(selection) {
+        settings <- resolve_pool_settings(list(pool = list(entries = 2L, selection = selection, simulations = 400L)))
+        forecast <- list(
+            candidates = generate_configured_entries(teams, list(engine = "fake"), 20L, pool_settings = settings, evaluation_sims = 400L),
+            data = list(current_teams = teams, current_play_in_results = NULL), model = list(engine = "fake"), draws_budget = 20L)
+        config <- list(output = list(path = withr::local_tempdir()))
+        evidence <- list(bracket_year = 2026L, comparisons = comparisons, pool = settings, model = list(required_predictors = "x"),
+            skipped_years = character(), source_commit = strrep("a", 40))
+        paste(readLines(write_annual_tuning(evidence, config, forecast)[[1]]), collapse = "\n")
+    }
+    together <- report("best_of_set")
+    expect_match(together, "Delivery policy: best of set", fixed = TRUE)
+    expect_match(together, "champions may repeat", fixed = TRUE)
+    expect_match(together, "Historical results (v1.0 reference only)", fixed = TRUE)
+    expect_match(together, "zero-margin alternative with distinct champions", fixed = TRUE)
+    expect_match(together, "neither the delivered optimizer nor the original v1.0 rule", fixed = TRUE)
+    expect_match(together, "a reference, not a test of the delivered rule", fixed = TRUE)
+    expect_no_match(together, "pure expected points for entry", fixed = TRUE)
+    expect_match(together, "v1.0 reference: A second entry with a different champion", fixed = TRUE)
+    expect_match(together, "supports no claim about it", fixed = TRUE)
+    expect_no_match(together, "release keeps the current rule", fixed = TRUE)
+    expect_no_match(together, "The shipped entries use the current model and pick rule", fixed = TRUE)
+    # Disabled behavior reads as before.
+    legacy <- report("expected_score")
+    expect_no_match(legacy, "v1.0 reference", fixed = TRUE)
+    expect_no_match(legacy, "Delivery policy", fixed = TRUE)
+    expect_match(legacy, "The shipped entries use the current model and pick rule", fixed = TRUE)
+    expect_match(legacy, "Pure expected points would pick", fixed = TRUE)
+    expect_match(legacy, "Historical results", fixed = TRUE)
+})

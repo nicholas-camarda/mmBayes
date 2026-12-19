@@ -165,6 +165,9 @@ prepare_annual_tuning <- function(config, history, source_commit) {
 #' @keywords internal
 write_annual_tuning <- function(evidence, config, forecast = NULL) {
     comparisons <- evidence$comparisons
+    # With best_of_set the delivered entries follow a different rule from the one replayed below.
+    together <- identical(evidence$pool$selection %||% "expected_score", "best_of_set")
+    reference <- if (together) "v1.0 reference" else "current rule"
     primary <- if (nrow(comparisons) > 0L) {
         dplyr::filter(comparisons, entry == 1L)
     } else {
@@ -174,7 +177,7 @@ write_annual_tuning <- function(evidence, config, forecast = NULL) {
     later <- primary[which(primary$period == "later evaluation"), ]
     describe <- function(rows, label) {
         if (nrow(rows) == 0L) return(sprintf("- %s. No verified tournaments available.", label))
-        sprintf(paste0("- %s (%s). Entry 1 averaged %.1f points with the current rule, %.1f with pure expected ",
+        sprintf(paste0("- %s (%s). Entry 1 averaged %.1f points with the ", reference, ", %.1f with pure expected ",
             "points, and %.1f for the favorites bracket. Mean correct picks were %.1f, %.1f and %.1f respectively."),
             label, paste(rows$Year, collapse = ", "), mean(rows$baseline_points), mean(rows$pure_points),
             mean(rows$favorite_points), mean(rows$baseline_correct), mean(rows$pure_correct), mean(rows$favorite_correct))
@@ -199,9 +202,16 @@ write_annual_tuning <- function(evidence, config, forecast = NULL) {
             changed <- sprintf("  - %s, %s game %d. %s to %s.",
                 original_picks$region[different], original_picks$round[different], original_picks$matchup_number[different],
                 original_picks$winner[different], candidate_picks$winner[order[different]])
-            paste(c(sprintf("- Entry %d. Delivered champion %s (%.1f expected points). Pure expected points would pick %s (%.1f) and change %d of 63 picks.",
-                index, original$champion, original$expected_score, candidate$champion, candidate$expected_score,
-                sum(different)), changed), collapse = "\n")
+            summary <- if (together) {
+                sprintf("- Entry %d. Delivered champion %s (%.1f expected points). The zero-margin alternative with distinct champions (the v1.0 rule without its near-tie allowance, so entry %d is the best bracket whose champion differs from the earlier ones) would pick %s (%.1f) and differ in %d of 63 picks. It is neither the delivered optimizer nor the original v1.0 rule, and this is a reference, not a test of the delivered rule.",
+                    index, original$champion, original$expected_score, index, candidate$champion, candidate$expected_score,
+                    sum(different))
+            } else {
+                sprintf("- Entry %d. Delivered champion %s (%.1f expected points). Pure expected points would pick %s (%.1f) and change %d of 63 picks.",
+                    index, original$champion, original$expected_score, candidate$champion, candidate$expected_score,
+                    sum(different))
+            }
+            paste(c(summary, changed), collapse = "\n")
         })
     }
     second <- if (nrow(comparisons) > 0L) dplyr::filter(comparisons, entry == 2L,
@@ -210,12 +220,16 @@ write_annual_tuning <- function(evidence, config, forecast = NULL) {
         sprintf("Missing comparable replay evidence for %s. Those seasons were omitted.", paste(evidence$skipped_years, collapse = ", "))
     }
     short <- if (nrow(primary) > 0L) primary$Year[primary$games != 63L] else character()
-    selection <- if (isTRUE(evidence$candidate_advanced)) {
+    selection <- if (together) {
+        "The replay does not test the delivered rule and does not decide whether it is used."
+    } else if (isTRUE(evidence$candidate_advanced)) {
         "Pure expected points earned more points for Entry 1 in the earlier tournaments and advanced for later evaluation."
     } else {
         "The earlier tournaments did not favor moving pure expected points into use. The preplanned comparison below still shows how both rules scored."
     }
-    rationale <- if (nrow(later) == 0L) {
+    rationale <- if (together) {
+        "The delivered entries follow the configured rule above. This replay is shown only as a v1.0 reference and supports no claim about it."
+    } else if (nrow(later) == 0L) {
         "The release keeps the current rule while later comparison seasons are collected."
     } else if (all(later$points_difference == 0)) {
         "The two rules earned the same Entry 1 score in each later tournament. The release keeps the current rule."
@@ -223,15 +237,19 @@ write_annual_tuning <- function(evidence, config, forecast = NULL) {
         "Each tournament supplies one comparison. The release keeps the current rule while differences are checked on newly completed seasons."
     }
     lines <- c(sprintf("# %s bracket tuning", evidence$bracket_year), "",
-        "The shipped entries use the current model and pick rule. This year's comparison tests choosing the highest expected point total without a near-tie allowance. Both rules use the same win probabilities.", "",
+        if (together) {
+            c(sprintf("**Delivery policy: best of set.** The shipped entries (%d) are chosen together to maximize the expected best score on shared simulated tournaments. Picks must differ between entries; champions may repeat. The historical replay below uses the v1.0 expected-points rule and is a labeled reference only.", evidence$pool$entries), "")
+        } else {
+            c("The shipped entries use the current model and pick rule. This year's comparison tests choosing the highest expected point total without a near-tie allowance. Both rules use the same win probabilities.", "")
+        },
         sprintf("The game model (%s) turns a team rating gap (%s) into a win probability using ratings through Selection Sunday. Bracket scores use configured round weights (%s). Opening Round winners were available at the replay cutoffs.",
             evidence$model$engine %||% "stan_glm", paste(evidence$model$required_predictors, collapse = ", "),
             paste(evidence$pool$round_points, collapse = ", ")), "",
-        "## Historical results", "", describe(early, "Earlier development tournaments"), selection,
+        if (together) "## Historical results (v1.0 reference only)" else "## Historical results", "", describe(early, "Earlier development tournaments"), selection,
         describe(later, "Later retrospective evaluation"),
         if (nrow(later)) sprintf("- Pure expected points changed Entry 1's realized score by %+.1f points per tournament on average. Individual differences ranged from %+g to %+g points. Mean game log loss was %.3f and mean Brier score was %.3f for both strategies.",
             mean(later$points_difference), min(later$points_difference), max(later$points_difference), mean(later$log_loss), mean(later$brier)),
-        if (nrow(second)) sprintf(paste0("- A second entry with a different champion cost %.2f expected points below the best possible bracket on average under the current rule, and %.2f under pure expected points. ",
+        if (nrow(second)) sprintf(paste0("- ", if (together) "v1.0 reference: " else "", "A second entry with a different champion cost %.2f expected points below the best possible bracket on average under the ", reference, ", and %.2f under pure expected points. ",
             "It scored %.1f and %.1f actual points respectively."), mean(second$baseline_cost_vs_best),
             mean(second$pure_cost_vs_best), mean(second$baseline_points), mean(second$pure_points)), "",
         rationale, "The companion files contain differences by tournament and compare predicted win rates with observed results in the later years.",

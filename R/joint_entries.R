@@ -34,7 +34,8 @@
 #'   0), `left_team`, `right_team` (team id when the child is a team, else 0),
 #'   `resolved` (known winner id or 0), `eligible` (team ids that can win),
 #'   `win_prob` (probability each eligible team wins, aligned with `eligible`),
-#'   `parent` (0 for the championship), `leaf_game` (for each team, the lowest
+#'   `parent` (0 for the championship), `id` (`region|round|index`, the
+#'   dashboard's game id; `NA` for Opening Round games), `leaf_game` (for each team, the lowest
 #'   game it plays in) and `node` (the tree node, for pairwise probabilities).
 #' @keywords internal
 flatten_bracket_games <- function(tree, round_weights) {
@@ -100,6 +101,10 @@ flatten_bracket_games <- function(tree, round_weights) {
         eligible = lapply(games, `[[`, "eligible"),
         win_prob = lapply(games, `[[`, "win_prob"),
         parent = parent,
+        id = vapply(games, function(game) {
+            node <- game$node
+            if (is.null(node$region)) NA_character_ else paste(node$region, node$round, node$index, sep = "|")
+        }, character(1)),
         leaf_game = leaf_game,
         node = lapply(games, `[[`, "node")
     )
@@ -432,11 +437,11 @@ match_entry_champions <- function(champions, baseline) {
     index
 }
 
-#' Compare two pairs of entries on shared evaluation tournaments
+#' Compare two sets of entries on shared evaluation tournaments
 #'
 #' @param games Games from [flatten_bracket_games()].
 #' @param outcomes Evaluation tournaments x games winner matrix.
-#' @param proposed,baseline Pairs of pick vectors.
+#' @param proposed,baseline Lists of pick vectors (a pair, or sets of any size).
 #'
 #' @return A one-row tibble with each pair's expected better score, the paired
 #'   difference and its Monte Carlo standard error and 95% interval, each
@@ -447,8 +452,8 @@ compare_entry_pairs <- function(games, outcomes, proposed, baseline) {
     score <- function(pair) lapply(pair, function(pick) score_picks_on_outcomes(games, outcomes, pick))
     proposed_scores <- score(proposed)
     baseline_scores <- score(baseline)
-    proposed_best <- pmax(proposed_scores[[1]], proposed_scores[[2]])
-    baseline_best <- pmax(baseline_scores[[1]], baseline_scores[[2]])
+    proposed_best <- do.call(pmax, unname(proposed_scores))
+    baseline_best <- do.call(pmax, unname(baseline_scores))
     gain <- proposed_best - baseline_best
     se <- stats::sd(gain) / sqrt(length(gain))
     tibble::tibble(

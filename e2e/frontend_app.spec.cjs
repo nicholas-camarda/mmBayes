@@ -34,7 +34,7 @@ function withFirstRoundResults(bracketJson) {
   return JSON.stringify(payload);
 }
 
-function stageApp({ results = false, seasonScores = false, championshipScores = false } = {}) {
+function stageApp({ results = false, seasonScores = false, championshipScores = false, entrySets = false } = {}) {
   const stageDir = fs.mkdtempSync(path.join(os.tmpdir(), "mmbayes-frontend-e2e-"));
   fs.cpSync(distDir, stageDir, { recursive: true });
   const fixture = fs.readFileSync(
@@ -60,6 +60,13 @@ function stageApp({ results = false, seasonScores = false, championshipScores = 
       ],
       favorites: { champion: first.champion, points: 23, correct: 23 },
     };
+    bracket = JSON.stringify(payload);
+  }
+  if (entrySets) {
+    const payload = JSON.parse(bracket);
+    payload.builder.entry_sets = JSON.parse(
+      fs.readFileSync(path.join(repoRoot, "tests", "fixtures", "entry_sets.json"), "utf8"),
+    ).entry_sets;
     bracket = JSON.stringify(payload);
   }
   const technical = fs.readFileSync(
@@ -481,4 +488,39 @@ test("bracket and played results show whole team names beside their probabilitie
       el.getBoundingClientRect().height > 25 && el.nextElementSibling.getBoundingClientRect().right <= innerWidth
     )).toBe(true);
   }
+
+});
+
+test("the number typed in the app chooses that many distinct brackets and survives a reload", async ({ page }) => {
+  const stageDir = stageApp({ entrySets: true });
+  const errors = collectBrowserErrors(page);
+  for (const viewport of [{ width: 1320, height: 960 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await page.goto(`file://${path.join(stageDir, "index.html")}`);
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    const field = page.getByLabel("Brackets to enter");
+    await expect(field).toHaveValue("2");
+    await field.fill("many");
+    await page.getByRole("button", { name: /^Show/ }).click();
+    await expect(page.getByRole("alert")).toContainText("whole number");
+    await field.fill("9");
+    await page.getByRole("button", { name: /^Show/ }).click();
+    await expect(page.getByText(/Showing 9 brackets/)).toBeVisible();
+    await expect(page.getByRole("tab")).toHaveCount(9);
+    const key = await page.evaluate(() => Object.keys(localStorage).find((k) => k.startsWith("mmbayes-entries-")));
+    const saved = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)), key);
+    expect(new Set(saved.map((entry) => JSON.stringify(entry.startPicks))).size).toBe(9);
+    expect(await page.locator(".bb-count").evaluate((el) => el.getBoundingClientRect().right <= innerWidth)).toBe(true);
+    await page.screenshot({ path: path.join(stageDir, `count-${viewport.width}.png`) });
+    await page.reload();
+    await expect(page.getByRole("tab")).toHaveCount(9);
+    await page.getByRole("tab").nth(8).click();
+    const received = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Download picks" }).click();
+    const csv = fs.readFileSync(await (await received).path(), "utf8");
+    expect(csv.split("\n").length).toBeGreaterThan(60);
+  }
+  console.log("screenshots in " + stageDir);
+  expect(errors).toEqual([]);
 });
