@@ -1,20 +1,3 @@
-fake_win_draws <- function(matchup_rows, model_results, draws = 1000) {
-    # Deterministic stand-in for posterior draws: probability from the Barthag
-    # gap, with a small draw-to-draw spread so draws are not identical.
-    base <- stats::plogis(2 * matchup_rows$barthag_logit_diff)
-    spread <- seq(-0.02, 0.02, length.out = draws)
-    pmin(pmax(outer(spread, rep(1, length(base))) + matrix(base, nrow = draws, ncol = length(base), byrow = TRUE), 0.001), 0.999)
-}
-
-local_fake_model <- function(env = parent.frame()) {
-    testthat::local_mocked_bindings(predict_matchup_rows = fake_win_draws, .env = env)
-}
-
-current_fixture_teams <- function(year = 2025) {
-    normalize_team_features(make_fixture_team_features(current_year = year, history_years = year - 1L)) %>%
-        dplyr::filter(Year == as.character(year))
-}
-
 test_that("advancement probabilities sum to the number of games in each round", {
     local_fake_model()
     teams <- current_fixture_teams()
