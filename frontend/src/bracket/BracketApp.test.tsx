@@ -1,5 +1,5 @@
 import { afterEach, vi, beforeEach, describe, expect, it } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { BracketApp } from "./BracketApp";
 import bracketFixture from "../../../tests/fixtures/dashboard_payload_bracket.json";
 import setsFixture from "../../../tests/fixtures/entry_sets.json";
@@ -401,7 +401,7 @@ describe("choosing the number of brackets", () => {
     expect(screen.getAllByRole("tab")).toHaveLength(withSets.builder.entry_sets!.default_count);
     expect(screen.getByLabelText("Brackets to enter")).toHaveValue("2");
     expect(screen.queryByRole("button", { name: "+ Add entry" })).toBeNull();
-    expect(screen.getByText(/Best of these in simulation/)).toBeInTheDocument();
+    expect(screen.getByText(/Independent estimate of the best score/)).toBeInTheDocument();
   });
 
   it("generates a count that was never prepared, with distinct picks, and saves it", async () => {
@@ -455,7 +455,7 @@ describe("choosing the number of brackets", () => {
     fireEvent.click(screen.getByRole("button", { name: "Record submitted picks" }));
     await ask("1");
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "2 brackets hold your picks or a submission",
+      "2 of your brackets hold your picks or a submission",
     );
     expect(screen.getAllByRole("tab")).toHaveLength(5);
     await ask("3");
@@ -494,14 +494,17 @@ describe("choosing the number of brackets", () => {
     } as BracketPayload;
     render(<BracketApp payload={release} />);
     const delivered = keyOfActive();
+    expect(delivered.every((label) => label.startsWith("Official"))).toBe(true);
     await ask("5");
-    expect(
-      await screen.findByText(/2 with your picks or a submission kept, 3 chosen/),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/Showing 5 brackets chosen together/)).toBeInTheDocument();
+    expect(screen.getAllByRole("tab")).toHaveLength(7);
     expect(keyOfActive().slice(0, 2)).toEqual(delivered);
+    // The user's own count can be one: the two official entries are not personal slots.
     await ask("1");
-    expect(await screen.findByRole("alert")).toHaveTextContent("2 brackets hold");
-    expect(screen.getAllByRole("tab")).toHaveLength(5);
+    expect(await screen.findByText(/Showing 1 brackets chosen together/)).toBeInTheDocument();
+    expect(screen.getAllByRole("tab")).toHaveLength(3);
+    expect(keyOfActive().slice(0, 2)).toEqual(delivered);
+    expect(screen.getByLabelText("Brackets to enter")).toHaveValue("1");
   });
 
   it("keeps a generated bracket's other picks when one is changed, and after reload", async () => {
@@ -528,27 +531,80 @@ describe("choosing the number of brackets", () => {
 });
 
 describe("saved generated brackets and a new forecast", () => {
-  it("replaces untouched generated brackets from another forecast and says so", async () => {
-    const payload = {
-      ...fixture,
-      builder: {
-        ...fixture.builder,
-        entry_sets: setsFixture.entry_sets as unknown as EntrySetsPayload,
-      },
-    } as BracketPayload;
-    window.localStorage.clear();
-    const { unmount } = render(<BracketApp payload={payload} />);
-    fireEvent.change(screen.getByLabelText("Brackets to enter"), { target: { value: "3" } });
+  const payload = {
+    ...fixture,
+    builder: {
+      ...fixture.builder,
+      entry_sets: setsFixture.entry_sets as unknown as EntrySetsPayload,
+    },
+  } as BracketPayload;
+  const rotated = () => {
+    const next = structuredClone(payload) as BracketPayload;
+    const sets = next.builder.entry_sets!;
+    const bytes = Uint8Array.from(atob(sets.simulations.winners), (c) => c.charCodeAt(0));
+    const row = sets.games.length;
+    const turned = new Uint8Array(bytes.length);
+    turned.set(bytes.subarray(row));
+    turned.set(bytes.subarray(0, row), bytes.length - row);
+    sets.simulations = { ...sets.simulations, winners: btoa(String.fromCharCode(...turned)) };
+    return next;
+  };
+  const csvs: string[] = [];
+  const exportAll = async (files: Blob[]) => {
+    const out: string[] = [];
+    for (const tab of screen.getAllByRole("tab")) {
+      fireEvent.click(tab);
+      fireEvent.click(screen.getByRole("button", { name: /^Download (submitted )?picks$/ }));
+      out.push(await files[files.length - 1].text());
+    }
+    return out;
+  };
+  const stub = () => {
+    const files: Blob[] = [];
+    vi.stubGlobal("URL", {
+      createObjectURL: (blob: Blob) => (files.push(blob), "blob:test"),
+      revokeObjectURL: () => undefined,
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    return files;
+  };
+  beforeEach(() => window.localStorage.clear());
+
+  it("keeps twelve distinct brackets, including edited and submitted ones, when the same field is reopened", async () => {
+    const files = stub();
+    const { container, unmount } = render(<BracketApp payload={payload} />);
+    fireEvent.change(screen.getByLabelText("Brackets to enter"), { target: { value: "12" } });
     fireEvent.click(screen.getByRole("button", { name: /^Show/ }));
-    await screen.findByText(/Showing 3 brackets/);
+    await screen.findByText(/Showing 12 brackets/, {}, { timeout: 60_000 });
+    // Edit entry 3 (an early upset) and record entry 5 as submitted.
+    fireEvent.click(screen.getAllByRole("tab")[2]);
+    const early = buildBracketModel(payload.builder).games.find(
+      (g) =>
+        g.round === "Round of 64" &&
+        g.teams.length === 2 &&
+        !g.teams.some((t) => t.includes("playin")),
+    )!;
+    fireEvent.click(container.querySelector(`[data-game="${early.id}"]`)!);
+    const panel = screen.getByRole("complementary", { name: "Decision panel" });
+    fireEvent.click(
+      within(panel)
+        .getAllByRole("button", { name: /^Pick / })
+        .find((button) => !button.hasAttribute("disabled"))!,
+    );
+    expect(kpi("your changes")).toBe("1");
+    fireEvent.click(screen.getAllByRole("tab")[4]);
+    fireEvent.click(screen.getByRole("button", { name: "Record submitted picks" }));
+    const before = await exportAll(files);
+    expect(new Set(before).size).toBe(12);
     unmount();
-    const refreshed = structuredClone(payload) as BracketPayload;
-    const sets = refreshed.builder.entry_sets!;
-    sets.simulations = { ...sets.simulations, n: sets.simulations.n + 1 };
-    render(<BracketApp payload={refreshed} />);
-    expect(screen.getAllByRole("tab")).toHaveLength(3);
-    expect(screen.getByText(/Updated draft picks after the field changed/)).toBeInTheDocument();
-  });
+    render(<BracketApp payload={rotated()} />);
+    expect(screen.getAllByRole("tab")).toHaveLength(12);
+    expect(screen.getByText(/The forecast was updated/)).toBeInTheDocument();
+    const after = await exportAll(files);
+    expect(after).toEqual(before);
+    csvs.length = 0;
+    vi.restoreAllMocks();
+  }, 120_000);
 });
 
 describe("same champion, different picks", () => {
@@ -597,4 +653,62 @@ describe("same champion, different picks", () => {
     expect(JSON.parse(localStorage.getItem(key)!)).toEqual(before);
     vi.restoreAllMocks();
   });
+});
+
+describe("count semantics and scores", () => {
+  const withSets = {
+    ...fixture,
+    builder: {
+      ...fixture.builder,
+      entry_sets: setsFixture.entry_sets as unknown as EntrySetsPayload,
+    },
+  } as BracketPayload;
+  const m = buildBracketModel(withSets.builder);
+  const ask = async (count: string) => {
+    fireEvent.change(screen.getByLabelText("Brackets to enter"), { target: { value: count } });
+    fireEvent.click(screen.getByRole("button", { name: /^Show/ }));
+  };
+  const estimate = () => screen.queryByText(/Independent estimate/)?.textContent ?? null;
+  beforeEach(() => window.localStorage.clear());
+
+  it("solves for one after a manual removal instead of trusting the tab count", async () => {
+    render(<BracketApp payload={withSets} />);
+    fireEvent.click(screen.getByRole("button", { name: "Remove entry 2" }));
+    expect(screen.getAllByRole("tab")).toHaveLength(1);
+    await ask("1");
+    expect(await screen.findByText(/Showing 1 brackets chosen together/)).toBeInTheDocument();
+    expect(Number(kpi("expected pts"))).toBeCloseTo(solve(m, {})!.score, 1);
+    expect(screen.getByText(/Expected score of this bracket/)).toBeInTheDocument();
+  });
+
+  it("keeps the score line stable across reloads and never calls a selection value independent", async () => {
+    const { unmount } = render(<BracketApp payload={withSets} />);
+    const first = estimate();
+    expect(first).toMatch(/Independent estimate/);
+    unmount();
+    const again = render(<BracketApp payload={withSets} />);
+    expect(estimate()).toBe(first);
+    await ask("3");
+    await screen.findByText(/Showing 3 brackets/);
+    expect(estimate()).toBeNull();
+    again.unmount();
+    render(<BracketApp payload={withSets} />);
+    expect(estimate()).toBeNull();
+    await ask("1");
+    await screen.findByText(/Showing 1 brackets/);
+    const exact = screen.getByText(/Expected score of this bracket/).textContent;
+    cleanup();
+    render(<BracketApp payload={withSets} />);
+    expect(screen.getByText(/Expected score of this bracket/).textContent).toBe(exact);
+  });
+
+  it("holds edits and removals while brackets are being chosen", async () => {
+    render(<BracketApp payload={withSets} />);
+    await ask("12");
+    expect(await screen.findByRole("button", { name: "Choosing…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Record submitted picks" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Remove entry 2" })).toBeDisabled();
+    await screen.findByText(/Showing 12 brackets/, {}, { timeout: 60_000 });
+    expect(screen.getByRole("button", { name: "Record submitted picks" })).toBeEnabled();
+  }, 120_000);
 });

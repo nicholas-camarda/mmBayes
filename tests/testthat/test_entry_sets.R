@@ -200,3 +200,12 @@ test_that("two entries with one champion and different picks flow through the de
     won <- function(candidate) candidate$matchups$winner[candidate$matchups$round != "First Four"]
     expect_equal(sum(won(candidates[[1]]) != won(candidates[[2]])), sum(best != changed & games$round != "First Four"))
 })
+
+test_that("every entry point chooses entries through the configured selection rule", {
+    root <- testthat::test_path("..", "..")
+    for (file in c("R/main.R", "scripts/run_bracket_candidates.R")) {
+        source <- paste(readLines(file.path(root, file), warn = FALSE), collapse = "\n")
+        expect_match(source, "generate_configured_entries(", fixed = TRUE, info = file)
+        expect_no_match(source, "generate_pool_entries(", fixed = TRUE, info = file)
+    }
+})

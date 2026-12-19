@@ -5,13 +5,13 @@ import type { CountResult, Progress } from "./useEntries";
 export function CountControl({
   count,
   generating,
-  expectedBest,
+  score,
   onSet,
   onCancel,
 }: {
   count: number;
   generating: Progress | null;
-  expectedBest: { value: number; v1?: number } | null;
+  score: { kind: "exact" | "independent"; value: number; v1?: number } | null;
   onSet: (requested: number) => Promise<CountResult>;
   onCancel: () => void;
 }) {
@@ -60,12 +60,12 @@ export function CountControl({
           ? `Choosing brackets together (${generating.moves} improvements so far). Your entries stay as they are until this finishes.`
           : (result?.message ?? "Any whole number. Picks must differ; champions may repeat.")}
       </span>
-      {expectedBest && !generating && (
+      {score && !generating && (
         <span className="bb-count-note">
-          {`Best of these in simulation: ${expectedBest.value.toFixed(1)} pts` +
-            (expectedBest.v1 !== undefined
-              ? ` (one per champion: ${expectedBest.v1.toFixed(1)})`
-              : "")}
+          {score.kind === "exact"
+            ? `Expected score of this bracket: ${score.value.toFixed(1)} pts.`
+            : `Independent estimate of the best score among these: ${score.value.toFixed(1)} pts` +
+              (score.v1 !== undefined ? ` (one per champion: ${score.v1.toFixed(1)}).` : ".")}
         </span>
       )}
     </form>

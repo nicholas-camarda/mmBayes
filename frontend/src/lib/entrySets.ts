@@ -39,11 +39,17 @@ export interface Tournament {
   winners: Uint8Array;
 }
 
-/** Identifies the forecast an entry was generated from. */
-export const forecastSignature = (sets: EntrySetsPayload | undefined) =>
-  sets
-    ? `${sets.simulations.n}:${sets.teams.length}:${sets.simulations.winners.slice(0, 64)}:${sets.simulations.winners.slice(-64)}`
-    : undefined;
+/** Identifies the forecast an entry was generated from: a hash of every simulated outcome. */
+export const forecastSignature = (sets: EntrySetsPayload | undefined) => {
+  if (!sets) return undefined;
+  let hash = 0x811c9dc5;
+  const text = `${sets.simulations.n}|${sets.teams.join(",")}|${sets.games.join(",")}|${sets.simulations.winners}`;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `${sets.simulations.n}:${(hash >>> 0).toString(16)}`;
+};
 
 export class EntryCountError extends Error {}
 

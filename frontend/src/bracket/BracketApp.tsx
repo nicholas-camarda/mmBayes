@@ -28,7 +28,9 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
     setCount,
     cancelGeneration,
     generating,
-    expectedBest,
+    score: countScore,
+    personalCount,
+    isBenchmark,
     removeEntry,
     saveState,
     recordSubmission,
@@ -179,7 +181,7 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
                 title={sameChampionNote(entry)}
                 onClick={() => setActiveId(entry.id)}
               >
-                Entry {entry.id}: {entry.solution.champion}
+                {isBenchmark(entry) ? "Official" : "Entry"} {entry.id}: {entry.solution.champion}
               </button>
               {view !== "entry" &&
                 entries.length > 1 &&
@@ -188,6 +190,7 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
                   <button
                     type="button"
                     className="bb-remove"
+                    disabled={!!generating}
                     aria-label={`Remove entry ${entry.id}`}
                     onClick={() => removeEntry(entry.id)}
                   >
@@ -197,16 +200,16 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
             </span>
           ))}
           {view !== "entry" && !builder.entry_sets && (
-            <button type="button" className="bb-add" onClick={addEntry}>
+            <button type="button" className="bb-add" onClick={addEntry} disabled={!!generating}>
               + Add entry
             </button>
           )}
         </div>
         {view !== "entry" && builder.entry_sets && (
           <CountControl
-            count={entries.length}
+            count={personalCount}
             generating={generating}
-            expectedBest={expectedBest}
+            score={countScore}
             onSet={setCount}
             onCancel={cancelGeneration}
           />
@@ -252,10 +255,14 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
               )}
             </div>
             <div className="bb-actions">
-              <button type="button" onClick={undo} disabled={!active.history.length}>
+              <button
+                type="button"
+                onClick={undo}
+                disabled={!active.history.length || !!generating}
+              >
                 Undo
               </button>
-              <button type="button" onClick={reset} disabled={!active.ownPicks}>
+              <button type="button" onClick={reset} disabled={!active.ownPicks || !!generating}>
                 Reset entry
               </button>
               <button type="button" onClick={() => downloadPicks(!!active.submittedPicks)}>
@@ -269,7 +276,7 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
               <button
                 type="button"
                 onClick={() => recordSubmission(tiebreaker, finalScore)}
-                disabled={!!active.submittedPicks}
+                disabled={!!active.submittedPicks || !!generating}
               >
                 {active.submittedPicks
                   ? saveState === "pending"
