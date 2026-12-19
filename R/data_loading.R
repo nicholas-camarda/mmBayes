@@ -269,23 +269,27 @@ get_bracket_year <- function(team_data = NULL) {
     max(as.character(team_data$Year), na.rm = TRUE)
 }
 
+#' Find seasons with both inputs before a bracket was due
+#' @param team_data,game_results Normalized features and games.
+#' @param bracket_year First season ineligible for training.
+#' @return Sorted prior years, before excluding cancellations or applying a window.
+#' @keywords internal
+prior_tournament_years <- function(team_data, game_results, bracket_year) {
+    years <- intersect(as.character(team_data$Year), as.character(game_results$Year))
+    sort(years[as.integer(years) < as.integer(bracket_year)])
+}
+
 #' Select historical tournament years for training
 #'
 #' @param team_data A team feature table.
 #' @param game_results A tournament game-results table.
-#' @param bracket_year The active bracket year to exclude.
+#' @param bracket_year The first year to exclude, along with all later years.
 #' @param history_window Number of completed historical tournaments to retain.
 #'
 #' @return A character vector of historical training years.
 #' @keywords internal
 select_historical_years <- function(team_data, game_results, bracket_year, history_window = 8L) {
-    team_years <- unique(as.character(team_data$Year))
-    result_years <- unique(as.character(game_results$Year))
-
-    eligible <- intersect(team_years, result_years)
-    eligible <- eligible[eligible != bracket_year]
-    eligible <- eligible[eligible != "2020"]
-    eligible <- sort(eligible)
+    eligible <- setdiff(prior_tournament_years(team_data, game_results, bracket_year), "2020")
 
     if (length(eligible) == 0) {
         stop_with_message("No completed historical tournament years are available for model training")
@@ -305,11 +309,9 @@ select_historical_years <- function(team_data, game_results, bracket_year, histo
 #' @return A one-row tibble describing the configured and effective window.
 #' @keywords internal
 summarize_history_window <- function(team_data, game_results, bracket_year, history_window = 8L, selected_years = NULL) {
-    team_years <- unique(as.character(team_data$Year))
-    result_years <- unique(as.character(game_results$Year))
-    available_years <- intersect(team_years, result_years)
+    available_years <- prior_tournament_years(team_data, game_results, bracket_year)
     skipped_years <- intersect(available_years, "2020")
-    available_historical_years <- sort(setdiff(available_years, c(as.character(bracket_year), skipped_years)))
+    available_historical_years <- setdiff(available_years, skipped_years)
     selected_years <- selected_years %||% utils::tail(available_historical_years, resolve_history_window(history_window))
 
     tibble::tibble(
