@@ -181,7 +181,8 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
                 title={sameChampionNote(entry)}
                 onClick={() => setActiveId(entry.id)}
               >
-                {isBenchmark(entry) ? "Official" : "Entry"} {entry.id}: {entry.solution.champion}
+                {isBenchmark(entry) ? "Official" : builder.frozen_entries ? "Personal" : "Entry"}{" "}
+                {entry.id}: {entry.solution.champion}
               </button>
               {view !== "entry" &&
                 entries.length > 1 &&
@@ -210,6 +211,7 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
             count={personalCount}
             generating={generating}
             score={countScore}
+            personalLabel={builder.frozen_entries ? "personal" : undefined}
             onSet={setCount}
             onCancel={cancelGeneration}
           />
@@ -347,7 +349,12 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
       ) : view === "model" ? (
         <ModelViews builder={builder} model={model} teams={teams} />
       ) : (
-        <ResultsView builder={builder} model={model} entries={entries} activeId={active.id} />
+        <ResultsView
+          builder={builder}
+          model={model}
+          entries={entries.map((entry) => ({ ...entry, official: isBenchmark(entry) }))}
+          activeId={active.id}
+        />
       )}
     </div>
   );

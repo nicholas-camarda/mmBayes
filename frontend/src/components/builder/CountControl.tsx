@@ -6,18 +6,22 @@ export function CountControl({
   count,
   generating,
   score,
+  personalLabel,
   onSet,
   onCancel,
 }: {
   count: number;
   generating: Progress | null;
+  /** Names the user's own brackets when official deliveries share the tabs. */
+  personalLabel?: string;
   score: { kind: "exact" | "independent"; value: number; v1?: number } | null;
   onSet: (requested: number) => Promise<CountResult>;
   onCancel: () => void;
 }) {
   // null follows the count shown, so removing an entry or loading a save updates the field.
   const [typed, setDraft] = useState<string | null>(null);
-  const draft = typed ?? String(count);
+  // No count is offered until the user has chosen one: a delivery starts with none of their own.
+  const draft = typed ?? (count > 0 ? String(count) : "");
   const [result, setResult] = useState<CountResult | null>(null);
   const inputId = useId();
   const messageId = useId();
@@ -38,13 +42,18 @@ export function CountControl({
         id={inputId}
         type="text"
         inputMode="numeric"
+        placeholder="1"
         value={draft}
         aria-describedby={messageId}
         aria-invalid={result?.ok === false}
         onChange={(event) => setDraft(event.target.value)}
       />
       <button type="submit" disabled={!!generating}>
-        {generating ? "Choosing…" : `Show ${draft.trim() || "…"}`}
+        {generating
+          ? "Choosing…"
+          : draft.trim()
+            ? `Show ${draft.trim()} ${draft.trim() === "1" ? "bracket" : "brackets"}`
+            : "Show brackets"}
       </button>
       {generating && (
         <button type="button" onClick={onCancel}>
@@ -63,7 +72,7 @@ export function CountControl({
       {score && !generating && (
         <span className="bb-count-note">
           {score.kind === "exact"
-            ? `Expected score of this bracket: ${score.value.toFixed(1)} pts.`
+            ? `${personalLabel ? `Your ${personalLabel} bracket's expected score` : "Expected score of this bracket"}: ${score.value.toFixed(1)} pts.`
             : `Independent estimate of the best score among these: ${score.value.toFixed(1)} pts` +
               (score.v1 !== undefined ? ` (one per champion: ${score.v1.toFixed(1)}).` : ".")}
         </span>

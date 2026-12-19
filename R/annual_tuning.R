@@ -203,7 +203,7 @@ write_annual_tuning <- function(evidence, config, forecast = NULL) {
                 original_picks$region[different], original_picks$round[different], original_picks$matchup_number[different],
                 original_picks$winner[different], candidate_picks$winner[order[different]])
             summary <- if (together) {
-                sprintf("- Entry %d. Delivered champion %s (%.1f expected points). The v1.0 reference, pure expected points for entry %d alone, would pick %s (%.1f) and differ in %d of 63 picks. This is a reference, not a test of the delivered rule.",
+                sprintf("- Entry %d. Delivered champion %s (%.1f expected points). The zero-margin alternative with distinct champions (the v1.0 rule without its near-tie allowance, so entry %d is the best bracket whose champion differs from the earlier ones) would pick %s (%.1f) and differ in %d of 63 picks. It is neither the delivered optimizer nor the original v1.0 rule, and this is a reference, not a test of the delivered rule.",
                     index, original$champion, original$expected_score, index, candidate$champion, candidate$expected_score,
                     sum(different))
             } else {

@@ -45,6 +45,8 @@ export interface Entry {
 
 export type { Progress };
 
+const noun = (count: number) => `${count} bracket${count === 1 ? "" : "s"}`;
+
 export type CountResult = { ok: boolean; message: string };
 
 export interface EntryView extends Entry {
@@ -436,7 +438,7 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
       };
     }
     if (kept.length === personal.length && requested === personal.length) {
-      return { ok: true, message: `Already showing ${requested} brackets.` };
+      return { ok: true, message: `Already showing ${noun(requested)}.` };
     }
     const keptIds = kept.map((entry) => entry.id).join(",");
     const controller = new AbortController();
@@ -479,13 +481,20 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
     const next = [...keep, ...fresh].sort((a, b) => a.id - b.id);
     nextId.current = Math.max(nextId.current, ...next.map((entry) => entry.id + 1));
     setEntries(() => next);
-    setActiveId((current) => (next.some((entry) => entry.id === current) ? current : next[0].id));
+    // Land on the user's own work: keep the selected personal bracket, else the first one.
+    setActiveId((current) => {
+      const selected = next.find((entry) => entry.id === current);
+      if (selected && !isBenchmark(selected)) return current;
+      return (next.find((entry) => !isBenchmark(entry)) ?? next[0]).id;
+    });
     setNotice(null);
     return {
       ok: true,
       message: kept.length
-        ? `Showing ${requested} brackets: ${kept.length} with your picks or a submission kept, ${fresh.length} chosen around them.`
-        : `Showing ${requested} brackets chosen together for the best score.`,
+        ? `Showing ${noun(requested)}: ${kept.length} with your picks or a submission kept, ${fresh.length} chosen around them.`
+        : requested === 1
+          ? "Showing 1 bracket with the highest expected score."
+          : `Showing ${requested} brackets chosen together for the best score.`,
     };
   };
 

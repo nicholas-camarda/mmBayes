@@ -495,16 +495,37 @@ describe("choosing the number of brackets", () => {
     render(<BracketApp payload={release} />);
     const delivered = keyOfActive();
     expect(delivered.every((label) => label.startsWith("Official"))).toBe(true);
+    // A delivery starts with none of the user's own brackets, and offers no zero.
+    expect(screen.getByLabelText("Brackets to enter")).toHaveValue("");
+    expect(screen.queryByRole("button", { name: /Show 0/ })).toBeNull();
     await ask("5");
     expect(await screen.findByText(/Showing 5 brackets chosen together/)).toBeInTheDocument();
     expect(screen.getAllByRole("tab")).toHaveLength(7);
     expect(keyOfActive().slice(0, 2)).toEqual(delivered);
     // The user's own count can be one: the two official entries are not personal slots.
     await ask("1");
-    expect(await screen.findByText(/Showing 1 brackets chosen together/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Showing 1 bracket with the highest expected score/),
+    ).toBeInTheDocument();
     expect(screen.getAllByRole("tab")).toHaveLength(3);
     expect(keyOfActive().slice(0, 2)).toEqual(delivered);
     expect(screen.getByLabelText("Brackets to enter")).toHaveValue("1");
+    expect(screen.getByRole("button", { name: "Show 1 bracket" })).toBeInTheDocument();
+    // Generation lands on the user's own bracket, so exports and edits act on it, not an official.
+    expect(screen.getByRole("tab", { selected: true }).textContent).toMatch(/^Personal \d+:/);
+    const personalScore = kpi("expected pts");
+    const line = screen.getByText(/Your personal bracket's expected score/).textContent!;
+    expect(line).toContain(Number(personalScore).toFixed(1));
+    // Selecting an official bracket shows its own score; the personal line is labeled as personal.
+    fireEvent.click(screen.getAllByRole("tab")[1]);
+    expect(kpi("expected pts")).not.toBe(personalScore);
+    expect(screen.getByText(/Your personal bracket's expected score/).textContent).toBe(line);
+    // A later count keeps the selected personal bracket selected.
+    fireEvent.click(screen.getAllByRole("tab")[2]);
+    await ask("3");
+    await screen.findByText(/Showing 3 brackets/);
+    expect(screen.getByRole("tab", { selected: true }).textContent).toMatch(/^Personal \d+:/);
+    expect(screen.getAllByRole("tab")).toHaveLength(5);
   });
 
   it("keeps a generated bracket's other picks when one is changed, and after reload", async () => {
@@ -676,7 +697,9 @@ describe("count semantics and scores", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove entry 2" }));
     expect(screen.getAllByRole("tab")).toHaveLength(1);
     await ask("1");
-    expect(await screen.findByText(/Showing 1 brackets chosen together/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Showing 1 bracket with the highest expected score/),
+    ).toBeInTheDocument();
     expect(Number(kpi("expected pts"))).toBeCloseTo(solve(m, {})!.score, 1);
     expect(screen.getByText(/Expected score of this bracket/)).toBeInTheDocument();
   });
@@ -695,7 +718,7 @@ describe("count semantics and scores", () => {
     render(<BracketApp payload={withSets} />);
     expect(estimate()).toBeNull();
     await ask("1");
-    await screen.findByText(/Showing 1 brackets/);
+    await screen.findByText(/Showing 1 bracket with the highest/);
     const exact = screen.getByText(/Expected score of this bracket/).textContent;
     cleanup();
     render(<BracketApp payload={withSets} />);
@@ -711,4 +734,47 @@ describe("count semantics and scores", () => {
     await screen.findByText(/Showing 12 brackets/, {}, { timeout: 60_000 });
     expect(screen.getByRole("button", { name: "Record submitted picks" })).toBeEnabled();
   }, 120_000);
+
+  it("separates official archived scores from personal work in the results", async () => {
+    const frozen_entries = {
+      entry_deadline: "2027-03-19T16:00:00Z",
+      favorites: [],
+      entries: withSets.builder.entries.map((e) => {
+        const picks = solve(m, {}, e.champion)!.picks;
+        return {
+          id: e.id,
+          picks: m.games
+            .filter((g) => g.round !== "First Four")
+            .map((g) => ({
+              region: g.region,
+              round: g.round!,
+              matchup_number: g.index,
+              winner: picks[g.id],
+            })),
+          tiebreaker: 148,
+          winner_score: 79,
+          runner_up_score: 69,
+        };
+      }),
+    };
+    const played = solve(m, {})!.picks;
+    const release = {
+      ...withSets,
+      builder: {
+        ...withSets.builder,
+        frozen_entries,
+        results: m.games.map((g) => {
+          const [teamA, teamB] = matchup(g, played);
+          return { round: g.round!, teamA, teamB, winner: played[g.id] };
+        }),
+      },
+    } as BracketPayload;
+    render(<BracketApp payload={release} />);
+    await ask("1");
+    await screen.findByText(/Showing 1 bracket/);
+    fireEvent.click(screen.getByRole("button", { name: "Results" }));
+    const table = screen.getByRole("table");
+    expect(within(table).getAllByRole("row", { name: /^Official \d+ Archived/ })).toHaveLength(2);
+    expect(within(table).getByRole("row", { name: /^Personal \d+ Draft/ })).toBeInTheDocument();
+  });
 });
