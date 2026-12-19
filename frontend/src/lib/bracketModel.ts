@@ -351,3 +351,61 @@ export function favoriteBracket(model: BracketModel) {
   );
   return { picks: favorite, score };
 }
+
+/** Whether `picks` names an eligible winner, arriving from a child game, for every game. */
+export function isLegalPicks(model: BracketModel, picks: Picks): boolean {
+  if (!picks || typeof picks !== "object" || Array.isArray(picks)) return false;
+  for (const game of model.games) {
+    const [a, b] = matchup(game, picks);
+    const winner = picks[game.id];
+    if (!winner || (winner !== a && winner !== b)) return false;
+    if (game.round === "First Four") {
+      const confirmed = model.playInWinner(a);
+      if (confirmed && confirmed !== winner) return false;
+    }
+  }
+  return true;
+}
+
+/** Expected points of a complete bracket, by the same sum the solver maximizes. */
+export function expectedPoints(model: BracketModel, picks: Picks): number {
+  let total = 0;
+  for (const game of model.games) {
+    const round = game.round!;
+    total += (model.points[round] ?? 0) * winChance(model, picks[game.id], round);
+  }
+  return total;
+}
+
+/** Identifies a bracket by its picks after the Opening Round. */
+export function picksKey(model: BracketModel, picks: Picks): string {
+  return model.games
+    .filter((game) => game.round !== "First Four")
+    .map((game) => picks[game.id])
+    .join("|");
+}
+
+/**
+ * Picks from a prepared entry: winners aligned with the scored game ids. Each
+ * Opening Round game takes the team its next game picks, or the confirmed winner.
+ * Returns null when the picks do not form a legal bracket for this field.
+ */
+export function picksFromSet(
+  model: BracketModel,
+  gameIds: string[],
+  winners: string[],
+): Picks | null {
+  if (gameIds.length !== winners.length) return null;
+  const picks: Picks = {};
+  gameIds.forEach((id, i) => (picks[id] = winners[i]));
+  for (const game of model.games) {
+    if (game.round !== "First Four") continue;
+    const next = game.parent ? picks[game.parent.id] : undefined;
+    picks[game.id] =
+      model.playInWinner(game.teams[0]) ??
+      (next !== undefined && game.teams.includes(next) ? next : game.teams[0]);
+  }
+  return isLegalPicks(model, picks) && Object.keys(picks).length === model.games.length
+    ? picks
+    : null;
+}

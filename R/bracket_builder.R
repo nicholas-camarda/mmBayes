@@ -206,7 +206,7 @@ build_bracket_builder <- function(candidates, current_teams, model_results, tota
         lapply(standard_bracket_order(), function(seed) I(region_teams$Team[region_teams$Seed == seed]))
     })
     play_in <- data$current_play_in_results
-    list(
+    builder <- list(
         year = as.integer(year),
         round_points = as.list(pool_settings$round_points),
         champion_margin_points = pool_settings$champion_margin_points,
@@ -231,4 +231,9 @@ build_bracket_builder <- function(candidates, current_teams, model_results, tota
         entries = lapply(candidates, function(candidate) list(id = as.integer(candidate$candidate_id), champion = candidate$champion, expected_score = candidate$expected_score)),
         model_views = build_model_views(model_results, current_teams, data$historical_matchups, data$historical_actual_results, draws)
     )
+    # Only present when the entries were chosen together (#100); older payloads omit it.
+    if (!is.null(attr(candidates, "entry_sets"))) {
+        builder$entry_sets <- attr(candidates, "entry_sets")
+    }
+    builder
 }

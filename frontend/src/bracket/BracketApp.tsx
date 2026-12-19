@@ -9,6 +9,7 @@ import { ResultsView } from "../components/builder/ResultsView";
 import { hasResults } from "../lib/results";
 import { startingBracket, useEntries } from "../components/builder/useEntries";
 import { signed } from "../components/builder/format";
+import { CountControl } from "../components/builder/CountControl";
 import "../styles/builder.css";
 
 export function BracketApp({ payload }: { payload: BracketPayload }) {
@@ -24,12 +25,27 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
     undo,
     reset,
     addEntry,
+    setCount,
+    cancelGeneration,
+    generating,
+    expectedBest,
     removeEntry,
     saveState,
     recordSubmission,
     notice,
   } = useEntries(builder, model);
   const [selected, setSelected] = useState<string | null>(null);
+  /** Brackets can share a champion; say how a later one differs from the first. */
+  const sameChampionNote = (entry: (typeof entries)[number]) => {
+    const first = entries.find((other) => other.solution.champion === entry.solution.champion);
+    if (!first || first.id === entry.id) return undefined;
+    const differing = model.games.filter(
+      (game) =>
+        game.round !== "First Four" &&
+        first.solution.picks[game.id] !== entry.solution.picks[game.id],
+    ).length;
+    return `Same champion as entry ${first.id}; ${differing} game${differing === 1 ? "" : "s"} picked differently.`;
+  };
   const showResults = useMemo(() => hasResults(builder), [builder]);
   const [view, setView] = useState<"bracket" | "entry" | "model" | "results">(
     builder.season_scores && showResults ? "results" : "bracket",
@@ -37,8 +53,8 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
   const [panelOpen, setPanelOpen] = useState(false);
 
   const startPicks = useMemo(
-    () => startingBracket(builder, model, active.id, active.startChampion).picks,
-    [builder, model, active.id, active.startChampion],
+    () => startingBracket(builder, model, active).picks,
+    [builder, model, active],
   );
   const [finalA, finalB] = matchup(model.root, active.solution.picks);
   const recommended = builder.entries.find((record) => record.id === active.id);
@@ -160,6 +176,7 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
                 type="button"
                 role="tab"
                 aria-selected={entry.id === active.id}
+                title={sameChampionNote(entry)}
                 onClick={() => setActiveId(entry.id)}
               >
                 Entry {entry.id}: {entry.solution.champion}
@@ -179,12 +196,21 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
                 )}
             </span>
           ))}
-          {view !== "entry" && (
+          {view !== "entry" && !builder.entry_sets && (
             <button type="button" className="bb-add" onClick={addEntry}>
               + Add entry
             </button>
           )}
         </div>
+        {view !== "entry" && builder.entry_sets && (
+          <CountControl
+            count={entries.length}
+            generating={generating}
+            expectedBest={expectedBest}
+            onSet={setCount}
+            onCancel={cancelGeneration}
+          />
+        )}
         {view !== "entry" && (
           <>
             <div className="bb-kpis bb-headkpis">

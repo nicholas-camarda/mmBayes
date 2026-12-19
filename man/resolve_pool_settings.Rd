@@ -10,7 +10,9 @@ resolve_pool_settings(config)
 \item{config}{A project configuration list.}
 }
 \value{
-A list with \code{entries} (integer), \code{champion_margin_points} and
+A list with \code{entries} (integer), \code{selection} (\code{expected_score} for the
+v1.0 rule or \code{best_of_set}, #100), \code{simulations} (tournaments shared with the
+dashboard when \code{best_of_set}), \code{champion_margin_points} and
 \code{round_points} (named numeric in \code{\link[=round_levels]{round_levels()}} order).
 }
 \description{

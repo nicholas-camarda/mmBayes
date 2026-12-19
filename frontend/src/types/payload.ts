@@ -121,6 +121,28 @@ export interface BuilderPayload {
     entries: (BracketScore & { id: number; tiebreaker: number; points_vs_favorites: number })[];
   };
   entries: { id: number; champion: string; expected_score: number }[];
+  /**
+   * Simulated tournaments the entries were chosen on (#100). The app chooses any
+   * number of brackets from them itself; `entries` is the count the forecast
+   * was built with.
+   */
+  entry_sets?: {
+    default_count: number;
+    /** The 63 scored game ids; picks and simulated winners align with them. */
+    games: string[];
+    /** Team names; `simulations` refers to them by position from 1. */
+    teams: string[];
+    simulations: {
+      n: number;
+      /** Base64, one byte per game per tournament, tournament by tournament. */
+      winners: string;
+    };
+    /** Mean best score of the default entries on independent tournaments. */
+    expected_best: number;
+    /** The same for one entry per champion (v1.0). */
+    v1_expected_best: number;
+    entries: { champion: string; expected_score: number; picks: string[] }[];
+  };
   model_views: {
     curve: { gap: number; p: number; lo: number; hi: number }[];
     calibration: { bin: number; gap: number; win_rate: number; games: number }[];

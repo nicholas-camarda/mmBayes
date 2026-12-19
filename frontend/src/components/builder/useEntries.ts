@@ -1,9 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { BuilderPayload } from "../../types/payload";
 import {
+  EntryCountError,
+  forecastSignature,
+  generateEntries,
+  type Progress,
+} from "../../lib/entrySets";
+import {
+  expectedPoints,
+  isLegalPicks,
   lockPick,
   matchup,
   nextEntryChampion,
+  picksFromSet,
+  picksKey,
   solve,
   type BracketModel,
   type Locks,
@@ -22,12 +32,20 @@ export interface Entry {
   id: number;
   /** Champion the entry was created with; the user can change it like any pick. */
   startChampion: string;
+  /** Complete starting bracket from a prepared set; absent for entries from the champion rule. */
+  startPicks?: Picks;
+  /** Forecast the starting bracket was generated from; a different forecast replaces it. */
+  forecast?: string;
   locks: Locks;
   history: Locks[];
   submittedPicks?: Picks;
   submittedTiebreaker?: number;
   submittedFinalScore?: FinalScore;
 }
+
+export type { Progress };
+
+export type CountResult = { ok: boolean; message: string };
 
 export interface EntryView extends Entry {
   solution: Solution;
@@ -44,9 +62,18 @@ function storageKey(builder: BuilderPayload) {
 export function startingBracket(
   builder: BuilderPayload,
   model: BracketModel,
-  id: number,
-  champion: string,
+  entry: Pick<Entry, "id" | "startChampion" | "startPicks">,
 ) {
+  if (entry.startPicks) {
+    const picks = entry.startPicks;
+    return {
+      picks,
+      score: expectedPoints(model, picks),
+      champion: picks[model.root.id],
+      championValues: {} as Record<string, number>,
+    };
+  }
+  const { id, startChampion: champion } = entry;
   const start = solve(model, { [model.root.id]: champion })!;
   const recommended = builder.entries.find(
     (record) => record.id === id && record.champion === champion,
@@ -61,7 +88,41 @@ export function startingBracket(
   return { ...start, picks, score: recommended.expected_score };
 }
 
+/** A generated bracket as a starting entry. */
+function generatedEntry(
+  builder: BuilderPayload,
+  model: BracketModel,
+  id: number,
+  startPicks: Picks,
+): Entry {
+  const champion = startPicks[model.root.id];
+  return {
+    id,
+    startChampion: champion,
+    startPicks,
+    forecast: forecastSignature(builder.entry_sets),
+    locks: { [model.root.id]: champion },
+    history: [],
+  };
+}
+
+/** The entries the forecast was built with, from the picks the generator wrote. */
+function defaultEntries(builder: BuilderPayload, model: BracketModel): Entry[] | null {
+  const sets = builder.entry_sets;
+  if (!sets) return null;
+  const entries: Entry[] = [];
+  for (const prepared of sets.entries) {
+    const picks = picksFromSet(model, sets.games, prepared.picks);
+    if (!picks) return null;
+    entries.push(generatedEntry(builder, model, entries.length + 1, picks));
+  }
+  return entries;
+}
+
 function startingEntries(builder: BuilderPayload, model: BracketModel): Entry[] {
+  // A frozen delivery keeps its own picks; only new entries come from the generator.
+  const generated = builder.frozen_entries ? null : defaultEntries(builder, model);
+  if (generated) return generated;
   return builder.entries.map((entry) => ({
     id: entry.id,
     startChampion: entry.champion,
@@ -83,15 +144,7 @@ function validSubmission(entry: Entry, model: BracketModel, frozen: boolean) {
     total < 0
   )
     return false;
-  for (const game of model.games) {
-    const [a, b] = matchup(game, picks);
-    const winner = picks[game.id];
-    if (!winner || (winner !== a && winner !== b)) return false;
-    if (game.round === "First Four") {
-      const confirmed = model.playInWinner(a);
-      if (confirmed && confirmed !== winner) return false;
-    }
-  }
+  if (!isLegalPicks(model, picks)) return false;
   if (score === undefined) return !frozen;
   const [a, b] = matchup(model.root, picks);
   const champion = picks[model.root.id];
@@ -142,6 +195,11 @@ function loadSaved(builder: BuilderPayload, model: BracketModel) {
           e.id < 1 ||
           !validSubmission(e, model, !!builder.frozen_entries) ||
           typeof e.startChampion !== "string" ||
+          (e.startPicks !== undefined &&
+            (!e.startPicks ||
+              typeof e.startPicks !== "object" ||
+              Array.isArray(e.startPicks) ||
+              Object.values(e.startPicks).some((team) => typeof team !== "string"))) ||
           !e.locks ||
           Array.isArray(e.locks) ||
           typeof e.locks !== "object" ||
@@ -170,11 +228,23 @@ function loadSaved(builder: BuilderPayload, model: BracketModel) {
         changed.add(team);
       }
     }
-    const start = solve(model, {}, entry.startChampion);
-    if (!start) changed.add(entry.startChampion);
+    // A prepared starting bracket is kept only while it is still a possible bracket.
+    const startPicks =
+      entry.startPicks &&
+      entry.forecast === forecastSignature(builder.entry_sets) &&
+      isLegalPicks(model, entry.startPicks)
+        ? entry.startPicks
+        : undefined;
+    if (entry.startPicks && !startPicks) changed.add(entry.startChampion);
+    const start = startPicks ? null : solve(model, {}, entry.startChampion);
+    if (!startPicks && !start) changed.add(entry.startChampion);
     return {
       ...entry,
-      startChampion: start?.champion ?? solve(model, locks)!.champion,
+      startPicks,
+      forecast: startPicks ? entry.forecast : undefined,
+      startChampion: startPicks
+        ? startPicks[model.root.id]
+        : (start?.champion ?? solve(model, locks)!.champion),
       locks,
       history: [],
     };
@@ -251,7 +321,7 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
   const views: EntryView[] = useMemo(
     () =>
       entries.map((entry) => {
-        const start = startingBracket(builder, model, entry.id, entry.startChampion);
+        const start = startingBracket(builder, model, entry);
         const ownPicks = Object.keys(entry.locks).filter(
           (id) => entry.locks[id] !== start.picks[id],
         ).length;
@@ -267,7 +337,9 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
 
   const pick = (gameId: string, team: string) => {
     if (active.solution.picks[gameId] === team) return;
-    const result = lockPick(model, active.locks, gameId, team);
+    // A prepared bracket keeps its other picks when one changes.
+    const base = active.startPicks && !active.ownPicks ? { ...active.startPicks } : active.locks;
+    const result = lockPick(model, base, gameId, team);
     setNotice(
       result.dropped.length
         ? `Changed ${result.dropped.length === 1 ? "an earlier pick" : `${result.dropped.length} earlier picks`} that no longer fit: ${result.dropped
@@ -307,7 +379,10 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
   const addEntry = () => {
     const taken = views.map((entry) => entry.solution.champion);
     const champion = nextEntryChampion(model, taken);
-    if (!champion) return;
+    if (!champion) {
+      setNotice("Every possible champion already has an entry, so no new entry was added.");
+      return;
+    }
     const id = nextId.current++;
     setEntries((current) => [
       ...current,
@@ -316,6 +391,114 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
     setActiveId(id);
     setNotice(null);
   };
+
+  const frozenIds = new Set(builder.frozen_entries?.entries.map((entry) => entry.id));
+  /** Entries holding the user's picks, a submission or a frozen delivery are never replaced. */
+  const isProtected = (entry: EntryView) =>
+    entry.ownPicks > 0 || !!entry.submittedPicks || frozenIds.has(entry.id);
+
+  const latest = useRef({ entries, views });
+  useEffect(() => {
+    latest.current = { entries, views };
+  });
+  const abort = useRef<AbortController | null>(null);
+  const [generating, setGenerating] = useState<Progress | null>(null);
+  const [generated, setGenerated] = useState(() => {
+    const sets = builder.entry_sets;
+    const defaults = defaultEntries(builder, model);
+    return sets && defaults
+      ? {
+          keys: new Set(defaults.map((entry) => picksKey(model, entry.startPicks!))),
+          value: sets.expected_best,
+          v1: sets.v1_expected_best as number | undefined,
+        }
+      : null;
+  });
+
+  const cancelGeneration = () => abort.current?.abort();
+
+  /** Choose the requested number of brackets together, keeping every entry that holds the user's work. */
+  const setCount = async (requested: number): Promise<CountResult> => {
+    const sets = builder.entry_sets;
+    if (!sets) return { ok: false, message: "This forecast offers one bracket at a time." };
+    if (!Number.isSafeInteger(requested) || requested < 1) {
+      return { ok: false, message: "Enter a whole number of brackets, 1 or more." };
+    }
+    const kept = views.filter(isProtected);
+    if (kept.length > requested) {
+      return {
+        ok: false,
+        message: `${kept.length} brackets hold your picks or a submission, so ${requested} would not fit. Remove some first, or choose at least ${kept.length}.`,
+      };
+    }
+    if (requested === views.length) {
+      return { ok: true, message: `Already showing ${requested} brackets.` };
+    }
+    const keptIds = kept.map((entry) => entry.id).join(",");
+    const controller = new AbortController();
+    abort.current = controller;
+    setGenerating({ moves: 0, budget: 1 });
+    let result;
+    try {
+      result = await generateEntries(model, sets, requested, {
+        fixed: kept.map((entry) => entry.solution.picks),
+        signal: controller.signal,
+        onProgress: setGenerating,
+      });
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        return { ok: false, message: "Canceled. Your entries are unchanged." };
+      }
+      if (error instanceof EntryCountError) return { ok: false, message: error.message };
+      return { ok: false, message: "Could not generate the brackets. Your entries are unchanged." };
+    } finally {
+      abort.current = null;
+      setGenerating(null);
+    }
+    const now = latest.current;
+    const protectedNow = now.views.filter(isProtected);
+    if (protectedNow.map((entry) => entry.id).join(",") !== keptIds) {
+      return {
+        ok: false,
+        message:
+          "Your entries changed while brackets were being chosen. Nothing was replaced; try again.",
+      };
+    }
+    const used = new Set(protectedNow.map((entry) => entry.id));
+    const ids: number[] = [];
+    for (let id = 1; ids.length < result.picks.length; id++) if (!used.has(id)) ids.push(id);
+    const fresh = result.picks.map((picks, i) => generatedEntry(builder, model, ids[i], picks));
+    const keep = now.entries.filter((entry) => used.has(entry.id));
+    const next = [...keep, ...fresh].sort((a, b) => a.id - b.id);
+    nextId.current = Math.max(nextId.current, ...next.map((entry) => entry.id + 1));
+    setEntries(() => next);
+    setActiveId((current) => (next.some((entry) => entry.id === current) ? current : next[0].id));
+    setNotice(null);
+    setGenerated({
+      keys: new Set(fresh.map((entry) => picksKey(model, entry.startPicks!))),
+      value: result.value,
+      v1: undefined,
+    });
+    return {
+      ok: true,
+      message: kept.length
+        ? `Showing ${requested} brackets: ${kept.length} with your picks or a submission kept, ${fresh.length} chosen around them.`
+        : `Showing ${requested} brackets chosen together for the best score.`,
+    };
+  };
+
+  /** Mean best score when every bracket shown is an untouched generated one. */
+  const expectedBest =
+    generated &&
+    views.length === generated.keys.size &&
+    views.every(
+      (entry) =>
+        !entry.ownPicks &&
+        !entry.submittedPicks &&
+        generated.keys.has(picksKey(model, entry.solution.picks)),
+    )
+      ? generated
+      : null;
 
   const recordSubmission = (tiebreaker?: number, finalScore?: FinalScore) => {
     if (active.submittedPicks) return;
@@ -344,6 +527,10 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
     undo,
     reset,
     addEntry,
+    setCount,
+    cancelGeneration,
+    generating,
+    expectedBest,
     removeEntry,
     saveState,
     recordSubmission,

@@ -52,15 +52,13 @@ run_tournament_simulation <- function(config = NULL) {
         "Deterministic simulation complete: champion={simulation_results$final_four$champion$Team[[1]]}; final_four={deterministic_final_four}"
     )
     pool_settings <- resolve_pool_settings(config)
-    logger::log_info("Choosing {pool_settings$entries} pool entries by expected score")
-    candidate_results <- generate_pool_entries(
+    logger::log_info("Choosing {pool_settings$entries} pool entries ({pool_settings$selection})")
+    candidate_results <- generate_configured_entries(
         all_teams = data$current_teams,
         model_results = model_results,
         draws = draws_budget,
         actual_play_in_results = data$current_play_in_results,
-        n_entries = pool_settings$entries,
-        round_weights = pool_settings$round_points,
-        champion_margin = pool_settings$champion_margin_points
+        pool_settings = pool_settings
     )
     for (entry in candidate_results) {
         logger::log_info("Entry {entry$candidate_id}: champion={entry$champion}; final_four={entry$final_four}; expected_score={round(entry$expected_score, 1)}; cost_vs_best={round(entry$cost_vs_best, 1)}")
