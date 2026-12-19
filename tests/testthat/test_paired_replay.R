@@ -135,45 +135,58 @@ test_that("only the archived 2021 non-game can be missing and pre-lock evidence 
     expect_error(check(inconsistent), "winner")
 })
 
-test_that("later input changes and the eventual champion cannot affect forecast choices", {
+test_that("2021 forecasts all 63 slots without future information and scores only 62", {
     config <- default_project_config()
     plan <- paired_replay_plan(config)
     plan$draws <- 4L
     plan$search <- list(selection_sims = 120L, evaluation_sims = 80L, n_champions = 2L, max_moves = 2L)
-    teams <- normalize_team_features(make_fixture_team_features(2017L, 2016L))
-    games <- normalize_game_results(make_fixture_game_results(teams, 2016:2017))
-    # Only the 2016 field is played. Reuse the fixture for each training year
+    teams <- normalize_team_features(make_fixture_team_features(2022L, 2021L))
+    games <- normalize_game_results(make_fixture_game_results(teams, 2021:2022))
+    # Only the 2021 field is played. Reuse the fixture for each training year
     # so the fit receives real matchup rows without fitting Stan.
-    history <- function(rows) purrr::map_dfr(2008:2015, function(y) {
-        dplyr::mutate(rows[rows$Year == "2016", ], Year = as.character(y))
+    history <- function(rows) purrr::map_dfr(2008:2019, function(y) {
+        dplyr::mutate(rows[rows$Year == "2021", ], Year = as.character(y))
     })
     teams <- dplyr::bind_rows(teams, history(teams))
     games <- dplyr::bind_rows(games, history(games))
+    games <- dplyr::filter(games, !(Year == "2021" & round == "Round of 64" & region == "West" & game_index == 7L))
     trained <- list()
     local_fake_model()
     testthat::local_mocked_bindings(fit_tournament_model = function(historical_matchups, ...) {
         trained[[length(trained) + 1L]] <<- historical_matchups
         list(engine = "fake")
     })
-    initial <- paired_replay_season("2016", teams, games, config, plan)
-    expect_setequal(trained[[1]]$Year, as.character(2008:2015))
-    teams$Barthag[teams$Year == "2017"] <- 0.0001
-    games$winner[games$Year == "2017"] <- "Future"
-    final <- which(games$Year == "2016" & games$round == "Championship")
+    initial <- paired_replay_season("2021", teams, games, config, plan)
+    expect_setequal(trained[[1]]$Year, as.character(2008:2019))
+    expect_equal(nrow(initial$ledger), 63L)
+    expect_equal(initial$scores$games, 62L)
+    expect_equal(sum(initial$ledger$played), 62L)
+    absent <- initial$ledger[!initial$ledger$played, ]
+    expect_equal(c(absent$region, absent$round, absent$game_index), c("West", "Round of 64", "7"))
+    expect_equal(absent$points, 0)
+    for (pick in c("baseline_1", "baseline_2", "joint_1", "joint_2", "favorites")) {
+        expect_false(anyNA(initial$ledger[[pick]]))
+        right <- initial$ledger$played & initial$ledger[[pick]] == initial$ledger$winner
+        expect_equal(initial$scores[[pick]], sum(initial$ledger$points[right]))
+    }
+    teams$Barthag[teams$Year == "2022"] <- 0.0001
+    teams$barthag_logit[teams$Year == "2022"] <- -9
+    games$winner[games$Year == "2022"] <- "Future"
+    final <- which(games$Year == "2021" & games$round == "Championship")
     games$winner[final] <- setdiff(c(games$teamA[final], games$teamB[final]), games$winner[final])
     scores <- games$teamA_score[final]
     games$teamA_score[final] <- games$teamB_score[final]
     games$teamB_score[final] <- scores
-    changed <- paired_replay_season("2016", teams, games, config, plan)
+    changed <- paired_replay_season("2021", teams, games, config, plan)
     expect_identical(trained[[1]], trained[[2]])
     expect_identical(initial$search, changed$search)
     expect_identical(initial$pmf, changed$pmf)
     picks <- setdiff(names(initial$ledger), "winner")
     expect_identical(initial$ledger[picks], changed$ledger[picks])
-    expect_equal(sum(initial$ledger$winner != changed$ledger$winner), 1)
+    expect_equal(sum(initial$ledger$winner != changed$ledger$winner, na.rm = TRUE), 1)
     expected <- grep("^expected_|^mc_se", names(initial$scores))
     expect_identical(initial$scores[expected], changed$scores[expected])
-    expect_error(paired_replay_season("2016", teams, games[games$Year != "2012", ], config, plan),
+    expect_error(paired_replay_season("2021", teams, games[games$Year != "2012", ], config, plan),
         "all and only completed earlier")
 })
 
@@ -211,4 +224,19 @@ test_that("an interruption cannot publish partial evidence or replace a complete
     expect_equal(sum(grepl("^\\| 2026 ", report)), 1L)
     expect_true(any(grepl("2026 design example", report)))
     expect_true(any(grepl("The live strategy stays at v1.0", report, fixed = TRUE)))
+})
+
+test_that("missing inputs cannot borrow a median from later tournaments", {
+    raw <- make_fixture_team_features(2022L, 2021L)
+    expect_identical(paired_replay_teams(raw, 2021:2022), normalize_team_features(raw))
+    missing <- raw
+    missing$barthag_logit[1] <- NA_real_
+    expect_error(paired_replay_teams(missing, 2021:2022), "before imputation")
+    missing$barthag_logit[missing$Year == "2022"] <- -9
+    expect_error(paired_replay_teams(missing, 2021:2022), "before imputation")
+    raw$Barthag[raw$Year == "2022"] <- NA_real_
+    expect_error(paired_replay_teams(raw, 2021:2022), "before imputation")
+    expect_equal(nrow(paired_replay_teams(raw, 2021L)), 68L)
+    raw$Seed[1] <- NA_integer_
+    expect_error(paired_replay_teams(raw, 2021L), "Invalid seed")
 })

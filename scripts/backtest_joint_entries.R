@@ -15,9 +15,8 @@ if (is.na(commit) || !release_source_is_clean(project_root)) {
 config <- normalize_project_paths(load_project_config())
 plan <- paired_replay_plan(config)
 years <- as.character(setdiff(2008:as.integer(plan$example), 2020L))
-teams <- normalize_team_features(read_table_file(config$data$team_features_path))
+teams <- paired_replay_teams(read_table_file(config$data$team_features_path), years)
 results <- normalize_game_results(read_table_file(config$data$game_results_path))
-teams <- teams[teams$Year %in% years, ]
 results <- results[results$Year %in% years, ]
 validate_team_features(teams)
 validate_game_results(results)

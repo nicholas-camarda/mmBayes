@@ -19,6 +19,21 @@ paired_replay_plan <- function(config) {
             evaluation_posterior_seed = bracket_posterior_seed + 1L, n_champions = 4L, max_moves = 400L))
 }
 
+#' Reject missing model inputs before the general loader can impute across years
+#' @param raw Unnormalized feature workbook.
+#' @param years Seasons in the frozen history and replay.
+#' @return Normalized features for the included years.
+#' @keywords internal
+paired_replay_teams <- function(raw, years) {
+    field <- raw[raw$Year %in% years, ]
+    validate_input_data(field, metrics_to_use = "Barthag")
+    if (any(!is.finite(field$Barthag)) ||
+        ("barthag_logit" %in% names(field) && any(!is.finite(field$barthag_logit)))) {
+        stop_with_message("Replay requires complete team ratings before imputation")
+    }
+    normalize_team_features(field)
+}
+
 #' Validate a completed field and isolate only games known before scoring began
 #' @param year,teams,actual One season, its announced field and final results.
 #' @param cutoff Archived evidence for the entry deadline.
