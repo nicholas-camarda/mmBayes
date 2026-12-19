@@ -83,4 +83,3 @@ baseline_pair <- function(tree, games) {
     chosen <- choose_pool_entries(tree, seeds, n_entries = 2L, champion_margin = 0)
     chosen$picks
 }
-
