@@ -17,6 +17,8 @@ interface Entry {
   submittedPicks?: Picks;
   /** One of the two archived official entries; scored above from the delivery. */
   official?: boolean;
+  /** The user has changed this entry's picks from its starting bracket. */
+  edited?: boolean;
 }
 
 interface Props {
@@ -89,7 +91,11 @@ export function ResultsView({ builder, model, entries, activeId }: Props) {
                   {entry.official ? "Official" : builder.frozen_entries ? "Personal" : "Entry"}{" "}
                   {entry.id}{" "}
                   <span className="bb-note">
-                    {entry.official ? "Archived" : entry.submittedPicks ? "Submitted" : "Draft"}
+                    {entry.submittedPicks
+                      ? "Submitted"
+                      : entry.official && !entry.edited
+                        ? "Archived"
+                        : "Draft"}
                   </span>
                 </th>
                 <td>

@@ -777,4 +777,63 @@ describe("count semantics and scores", () => {
     expect(within(table).getAllByRole("row", { name: /^Official \d+ Archived/ })).toHaveLength(2);
     expect(within(table).getByRole("row", { name: /^Personal \d+ Draft/ })).toBeInTheDocument();
   });
+
+  it("never labels an edited or submitted official draft as the archive", async () => {
+    const frozen_entries = {
+      entry_deadline: "2027-03-19T16:00:00Z",
+      favorites: [],
+      entries: withSets.builder.entries.map((e) => {
+        const picks = solve(m, {}, e.champion)!.picks;
+        return {
+          id: e.id,
+          picks: m.games
+            .filter((g) => g.round !== "First Four")
+            .map((g) => ({
+              region: g.region,
+              round: g.round!,
+              matchup_number: g.index,
+              winner: picks[g.id],
+            })),
+          tiebreaker: 148,
+          winner_score: 79,
+          runner_up_score: 69,
+        };
+      }),
+    };
+    const played = solve(m, {})!.picks;
+    const release = {
+      ...withSets,
+      builder: {
+        ...withSets.builder,
+        frozen_entries,
+        results: m.games.map((g) => {
+          const [teamA, teamB] = matchup(g, played);
+          return { round: g.round!, teamA, teamB, winner: played[g.id] };
+        }),
+      },
+    } as BracketPayload;
+    const { container } = render(<BracketApp payload={release} />);
+    fireEvent.click(screen.getAllByRole("tab")[1]);
+    fireEvent.click(container.querySelector('[data-game="National|Championship|1"]')!);
+    const panel = screen.getByRole("complementary", { name: "Decision panel" });
+    fireEvent.click(
+      within(panel)
+        .getAllByRole("button", { name: /^Pick / })
+        .find((button) => !button.hasAttribute("disabled"))!,
+    );
+    expect(screen.getAllByRole("tab")[1].textContent).toMatch(/^Official 2 \(edited\):/);
+    fireEvent.click(screen.getByRole("button", { name: "Results" }));
+    const table = screen.getByRole("table");
+    expect(within(table).getByRole("row", { name: /^Official 1 Archived/ })).toBeInTheDocument();
+    const edited = within(table).getByRole("row", { name: /^Official 2/ });
+    expect(edited).toHaveTextContent("Draft");
+    expect(edited).not.toHaveTextContent("Archived");
+    fireEvent.click(screen.getByRole("button", { name: "Bracket" }));
+    fireEvent.click(screen.getByRole("button", { name: "Record submitted picks" }));
+    expect(screen.getAllByRole("tab")[1].textContent).toMatch(/^Official 2 \(submitted\):/);
+    fireEvent.click(screen.getByRole("button", { name: "Results" }));
+    expect(
+      within(screen.getByRole("table")).getByRole("row", { name: /^Official 2/ }),
+    ).toHaveTextContent("Submitted");
+  });
 });

@@ -182,7 +182,13 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
                 onClick={() => setActiveId(entry.id)}
               >
                 {isBenchmark(entry) ? "Official" : builder.frozen_entries ? "Personal" : "Entry"}{" "}
-                {entry.id}: {entry.solution.champion}
+                {entry.id}
+                {isBenchmark(entry) && (entry.submittedPicks || entry.ownPicks > 0)
+                  ? entry.submittedPicks
+                    ? " (submitted)"
+                    : " (edited)"
+                  : ""}
+                : {entry.solution.champion}
               </button>
               {view !== "entry" &&
                 entries.length > 1 &&
@@ -352,7 +358,11 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
         <ResultsView
           builder={builder}
           model={model}
-          entries={entries.map((entry) => ({ ...entry, official: isBenchmark(entry) }))}
+          entries={entries.map((entry) => ({
+            ...entry,
+            official: isBenchmark(entry),
+            edited: entry.ownPicks > 0,
+          }))}
           activeId={active.id}
         />
       )}
