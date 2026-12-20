@@ -1,0 +1,229 @@
+# Paired pool-size simulation for #96. Synthetic shares and tournaments only.
+# Uses credit_setup(), hand_shares and one_row() from test_pool_credit.R's
+# definitions, repeated here so this file runs on its own.
+study_weights <- c("First Four" = 0, R1 = 1, R2 = 3)
+study_setup <- function(strength = stats::setNames(rep(0, 4), paste0("T", 1:4)), env = parent.frame()) {
+    testthat::local_mocked_bindings(pairwise_win_draws = strength_draws(strength), .env = env)
+    games <- flatten_bracket_games(annotated_tiny_tree(as.list(names(strength)), study_weights), study_weights)
+    list(games = games, enumerated = enumerate_outcomes(games, strength))
+}
+# Coherent shares for (T1-T2, T3-T4, final), and a field that always picks chalk.
+study_shares <- list(c(0.7, 0.3), c(0.6, 0.4), c(0.5, 0.1, 0.3, 0.1))
+chalk_shares <- list(c(1, 0), c(1, 0), c(1, 0, 0, 0))
+
+test_that("overlap counts matching champions and matching scored picks separately", {
+    games <- study_setup()$games
+    first <- rbind(c(1L, 3L, 1L), c(2L, 4L, 4L))
+    second <- rbind(c(1L, 4L, 1L), c(2L, 4L, 2L))
+    overlap <- entry_overlap(games, first, second)
+    expect_equal(overlap$champion, 1 / 2)
+    expect_equal(overlap$picks, 4 / 6)
+    expect_error(entry_overlap(games, first, second[1, , drop = FALSE]), "one row per person")
+})
+
+test_that("actual champion agreement follows the reuse chance and differs from it", {
+    setup <- study_setup()
+    games <- setup$games
+    outcomes <- setup$enumerated$outcomes[rep(1:8, 250), ]
+    # The champion uses one draw, so agreement is r + (1 - r) * sum(share^2).
+    independent <- sum(study_shares[[3]]^2)
+    for (reuse in c(0, 0.5, 0.8, 1)) {
+        drawn <- simulate_opponent_scores(games, outcomes, list(public = study_shares), opponents = 20L,
+            reuse = reuse, seed = 11)
+        expected <- reuse + (1 - reuse) * independent
+        n <- drawn$overlap$people
+        expect_lt(abs(drawn$overlap$champion - expected), 5 * sqrt(expected * (1 - expected) / n) + 1e-12)
+        # Both brackets of every person keep every share.
+        expect_true(all(abs(drawn$rates$rate - drawn$rates$share) < 5 * sqrt(0.25 / drawn$rates$brackets)),
+            info = paste("reuse", reuse))
+    }
+    # Independent draws still agree on many picks: per game sum(share^2), averaged.
+    drawn <- simulate_opponent_scores(games, outcomes, list(public = study_shares), opponents = 20L, reuse = 0, seed = 12)
+    expect_lt(abs(drawn$overlap$picks - mean(c(0.58, 0.52, 0.36))), 0.01)
+    expect_equal(simulate_opponent_scores(games, outcomes, list(public = study_shares), opponents = 5L,
+        reuse = 1, seed = 13)$overlap$picks, 1)
+})
+
+test_that("herding keeps shares on average but makes a pool lean together", {
+    setup <- study_setup()
+    games <- setup$games
+    outcomes <- setup$enumerated$outcomes[rep(1:8, 250), ]
+    herded <- simulate_opponent_scores(games, outcomes, list(public = study_shares), opponents = 20L,
+        reuse = 0.5, herd = 0.5, seed = 21)
+    # Brackets in one pool are correlated, so bound by the number of pools, not brackets.
+    expect_true(all(abs(herded$rates$rate - herded$rates$share) < 5 * sqrt(0.25 / nrow(outcomes))))
+    # Full herding: every bracket in a pool is the same, so all scores in a row match.
+    full <- simulate_opponent_scores(games, outcomes, list(public = study_shares), opponents = 10L,
+        reuse = 0, herd = 1, seed = 22)
+    expect_true(all(full$scores == full$scores[, 1]))
+    plain <- simulate_opponent_scores(games, outcomes, list(public = study_shares), opponents = 10L, reuse = 0, seed = 22)
+    expect_false(all(plain$scores == plain$scores[, 1]))
+    # More herding spreads the pool's top less, so the opponents' best score falls on average.
+    expect_lt(mean(pool_field_summary(full$scores, full$owners)$top), mean(pool_field_summary(plain$scores, plain$owners)$top))
+})
+
+test_that("forced different champions never repeat a champion and refuse an impossible field", {
+    setup <- study_setup()
+    games <- setup$games
+    outcomes <- setup$enumerated$outcomes
+    forced <- simulate_opponent_scores(games, outcomes, list(public = study_shares), opponents = 50L,
+        reuse = 0.5, distinct_champions = TRUE, seed = 31)
+    expect_equal(forced$overlap$champion, 0)
+    expect_error(simulate_opponent_scores(games, outcomes, list(chalk = chalk_shares), opponents = 2L,
+        reuse = 0.5, distinct_champions = TRUE, seed = 32), "different champion")
+})
+
+test_that("each competitor type keeps its own shares and the mix is checked", {
+    setup <- study_setup()
+    games <- setup$games
+    outcomes <- setup$enumerated$outcomes[rep(1:8, 250), ]
+    types <- list(public = study_shares, statistical = games$win_prob)
+    mixed <- simulate_opponent_scores(games, outcomes, types, mix = c(public = 0.7, statistical = 0.3),
+        opponents = 20L, reuse = 0.5, seed = 41)
+    expect_setequal(unique(mixed$rates$type), names(types))
+    expect_true(all(abs(mixed$rates$rate - mixed$rates$share) < 5 * sqrt(0.25 / mixed$rates$brackets)))
+    share_public <- unique(mixed$rates$brackets[mixed$rates$type == "public"]) / (2 * 20 * nrow(outcomes))
+    expect_lt(abs(share_public - 0.7), 0.02)
+    expect_error(check_person_types(games, types), "mix is needed")
+    expect_error(check_person_types(games, types, c(public = 0.7, statistical = 0.2)), "summing to one")
+    expect_error(check_person_types(games, types, c(public = 0.7, other = 0.3)), "one nonnegative probability")
+    expect_error(check_person_types(games, list(study_shares)), "unique names")
+    expect_error(simulate_opponent_scores(games, outcomes, list(public = study_shares), opponents = 2L,
+        reuse = 0.5, herd = 2, seed = 1), "between 0 and 1")
+})
+
+test_that("nested pools reuse the first opponents and a field of identical brackets gives the hand answer", {
+    setup <- study_setup()
+    games <- setup$games
+    outcomes <- setup$enumerated$outcomes
+    chalk <- simulate_opponent_scores(games, outcomes, list(chalk = chalk_shares), opponents = 4L, reuse = 0.5, seed = 51)
+    fields <- nested_pool_fields(chalk, c(three = 3L, five = 5L))
+    expect_equal(fields$three$scores, chalk$scores[, 1:4])
+    expect_equal(fields$five$scores, chalk$scores)
+    expect_error(nested_pool_fields(chalk, c(9L)), "at most the simulated number")
+    public <- simulate_opponent_scores(games, outcomes[rep(1:8, 20), ], list(public = study_shares), opponents = 4L,
+        reuse = 0.5, seed = 52)
+    nested <- nested_pool_fields(public, c(three = 3L, five = 5L))
+    expect_equal(nested$three$scores, public$scores[, 1:4])
+    expect_equal(nested$three[c("top", "count")], pool_field_summary(public$scores[, 1:4], public$owners[1:4]))
+    expect_equal(nested$five[c("top", "count")], pool_field_summary(public$scores, public$owners))
+    # The unchecked search credit matches the checked rule, including our two tied at the top.
+    field <- list(top = c(7, 7, 7, 7), count = c(3, 3, 3, 3))
+    expect_equal(pair_credit(c(7, 7, 8, 6), c(7, 6, 1, 6), field), c(2 / 5, 1 / 4, 1, 0))
+    expect_equal(pair_credit(c(7, 7, 8, 6), c(7, 6, 1, 6), field), summary_credit(cbind(c(7, 7, 8, 6), c(7, 6, 1, 6)), field))
+    # Our chalk bracket always ties the four or eight chalk opponents' brackets.
+    # Pair (chalk, T3 champion) in the eight equally likely outcomes: B alone on
+    # top in two (credit 1), A and B tied with the field in four (2/6 or 2/10)
+    # and A alone tied with the field in two (1/5 or 1/9).
+    pair <- list(c(1L, 3L, 1L), c(1L, 3L, 3L))
+    result <- compare_pool_strategies(games, outcomes, fields, list(base = pair), "base")
+    expect_equal(result$credit, c((2 + 4 * 2 / 6 + 2 / 5) / 8, (2 + 4 * 2 / 10 + 2 / 9) / 8))
+    expect_equal(result$even_share, c(1 / 3, 1 / 5))
+    # Our better bracket ties the chalk field (half credit for rank) except when B beats it.
+    expect_equal(result$percentile, c(5 / 8, 5 / 8))
+    expect_equal(result$best_score, rep(mean(pmax(pool_entry_scores(games, outcomes, pair)[, 1],
+        pool_entry_scores(games, outcomes, pair)[, 2])), 2))
+    expect_equal(result$difference, c(0, 0))
+    expect_equal(result$difference_lower, c(0, 0))
+})
+
+test_that("the credit search finds the exhaustive best pair in a small enumerated pool", {
+    setup <- study_setup(stats::setNames(c(1.5, 0, 1.0, 0), paste0("T", 1:4)))
+    games <- setup$games
+    enumerated <- setup$enumerated
+    brackets <- lapply(seq_len(nrow(enumerated$outcomes)), function(i) enumerated$outcomes[i, ])
+    chalk <- simulate_opponent_scores(games, enumerated$outcomes, list(chalk = chalk_shares), opponents = 2L,
+        reuse = 0.5, seed = 61)
+    field <- nested_pool_fields(chalk, c(three = 3L))$three
+    exhaustive <- max(vapply(utils::combn(8L, 2L, simplify = FALSE), function(ij) {
+        mean_best(summary_credit(pool_entry_scores(games, enumerated$outcomes, brackets[ij]), field), enumerated$prob)
+    }, numeric(1)))
+    starts <- list(favorites = public_favorite_pair(games, study_shares), chalk_pair = brackets[1:2])
+    found <- search_credit_pair(games, enumerated$outcomes, field, starts, weights = enumerated$prob)
+    expect_equal(found$value, exhaustive)
+    expect_true(all(found$starts$final_value >= found$starts$initial_value))
+    expect_true(all(found$starts$converged))
+    expect_false(identical(entry_key(games, found$pair[[1]]), entry_key(games, found$pair[[2]])))
+    expect_error(search_credit_pair(games, enumerated$outcomes, field, list(brackets[c(1, 1)])), "must differ")
+})
+
+test_that("public favorites follow the largest shares and differ in champion", {
+    games <- study_setup()$games
+    # T1 (0.5) and T3 (0.3) lead; with T1 champion the other side's T3 has q = 0.5 = T4's,
+    # so the lower id (T3) wins the tie. With T3 champion, T1 and T2 also tie (0.2 each), so T1.
+    expect_equal(public_favorite_pair(games, study_shares), list(c(1L, 3L, 1L), c(1L, 3L, 3L)))
+    # The other side follows what is left after the champion, not its raw share:
+    # with T1 champion, T3 keeps 0.60 - 0.35 = 0.25 and T4 keeps 0.40 - 0.05 = 0.35.
+    lopsided <- list(c(0.7, 0.3), c(0.6, 0.4), c(0.5, 0.1, 0.35, 0.05))
+    expect_equal(public_favorite_pair(games, lopsided), list(c(1L, 4L, 1L), c(1L, 3L, 3L)))
+})
+
+test_that("the promising rule needs the main interval above zero and no negative stress mean", {
+    results <- tibble::tibble(
+        scenario = rep(c("main", "reuse_0", "herd"), each = 3),
+        pool = rep(c("small", "medium", "large"), 3), people = rep(c(10, 50, 500), 3), strategy = "proposed",
+        difference = c(0.02, 0.02, 0.01, 0.01, -0.001, 0.02, 0.01, 0.01, 0.00),
+        difference_lower = c(0.001, 0.005, -0.001, 0, 0, 0, 0, 0, 0))
+    verdict <- promising_strategies(results)
+    expect_equal(verdict$promising[match(c("small", "medium", "large"), verdict$pool)], c(TRUE, FALSE, FALSE))
+    expect_error(promising_strategies(dplyr::filter(results, scenario != "main")), "main scenario")
+})
+
+test_that("the paired study runs at 10, 50 and 500 people on shared, independent evaluation draws", {
+    strength <- withr::with_seed(5, stats::setNames(stats::rnorm(16), paste0("T", 1:16)))
+    testthat::local_mocked_bindings(pairwise_win_draws = strength_draws(strength))
+    weights <- c("First Four" = 0, R1 = 1, R2 = 2, R3 = 4, R4 = 8)
+    tree <- annotated_tiny_tree(as.list(names(strength)), weights)
+    games <- flatten_bracket_games(tree, weights)
+    simulate <- function(n, seed) simulate_tournament_outcomes(games, list(), list(engine = "fake"), 1L, n, seed)
+    selection <- simulate(300L, 1L)
+    evaluation <- simulate(300L, 2L)
+    # Public shares from a flatter view of the same teams, so the public over-backs underdogs.
+    public_strength <- strength / 2
+    testthat::local_mocked_bindings(pairwise_win_draws = strength_draws(public_strength))
+    public <- flatten_bracket_games(annotated_tiny_tree(as.list(names(strength)), weights), weights)$win_prob
+    testthat::local_mocked_bindings(pairwise_win_draws = strength_draws(strength))
+    seeds <- tibble::tibble(Team = games$teams, Seed = seq_along(games$teams))
+    v1 <- lapply(choose_pool_entries(tree, seeds, n_entries = 2L, champion_margin = 0)$picks,
+        function(picks) picks_to_vector(games, picks))
+    app <- choose_entry_set(tree, choose_pool_entries(tree, seeds, n_entries = 2L, champion_margin = 0)$picks,
+        list(), list(engine = "fake"), draws = 1L, round_weights = weights, selection_sims = 300L,
+        evaluation_sims = 300L)$vectors
+    strategies <- list(v1 = v1, current_app = app, public_favorites = public_favorite_pair(games, public))
+    scenarios <- c(pool_reuse_scenarios(), list(herd = list(reuse = 0.5, herd = 0.3),
+        mix = list(reuse = 0.5, mix = c(public = 0.5, statistical = 0.5))))
+    study <- run_pool_study(games, selection, evaluation, types = list(public = public, statistical = games$win_prob),
+        mix = c(public = 1, statistical = 0), strategies = strategies, baseline = "current_app",
+        scenarios = scenarios, selection_seed = 101, evaluation_seed = 202, max_moves = 30L)
+    results <- study$results
+    expect_equal(nrow(results), length(scenarios) * 3L * 4L)
+    expect_setequal(results$people, c(10, 50, 500))
+    expect_equal(results$difference[results$strategy == "current_app"], rep(0, length(scenarios) * 3L))
+    expect_true(all(results$credit >= 0 & results$credit <= 1))
+    expect_equal(results$even_share, 1 / results$people)
+    # Actual agreement is reported per scenario and tracks the reuse chance.
+    overlap <- stats::setNames(study$overlap$champion, study$overlap$scenario)
+    expect_true(overlap[["reuse_0"]] < overlap[["main"]] && overlap[["main"]] < overlap[["reuse_0.8"]])
+    expect_equal(overlap[["reuse_1"]], 1)
+    expect_equal(overlap[["different_champions"]], 0)
+    expect_equal(study$overlap$picks[study$overlap$scenario == "reuse_1"], 1)
+    # The proposed pair beats or matches every start on its own selection field.
+    expect_true(all(study$search$final_value >= study$search$initial_value))
+    expect_setequal(names(study$proposed), c("small", "medium", "large"))
+    main_rates <- dplyr::filter(study$rates, scenario == "main", type == "public")
+    expect_true(all(abs(main_rates$rate - main_rates$share) < 5 * sqrt(0.25 / main_rates$brackets)))
+    # The main rows come from the evaluation tournaments and evaluation field.
+    again <- simulate_opponent_scores(games, evaluation, list(public = public, statistical = games$win_prob),
+        c(public = 1, statistical = 0), opponents = 499L, reuse = 0.5, seed = 202)
+    expected <- compare_pool_strategies(games, evaluation,
+        nested_pool_fields(again, pool_credit_plan()$people), c(strategies, list(proposed = study$proposed)), "current_app")
+    expect_equal(results$credit[results$scenario == "main"], expected$credit)
+    verdict <- promising_strategies(results)
+    expect_equal(nrow(verdict), 3L * 4L)
+    expect_false(any(verdict$promising[verdict$strategy == "current_app"]))
+    # Selection and evaluation must not share tournaments or seeds.
+    expect_error(run_pool_study(games, selection, selection, list(public = public), strategies = strategies,
+        baseline = "current_app", selection_seed = 1, evaluation_seed = 2), "different tournaments")
+    expect_error(run_pool_study(games, selection, evaluation, list(public = public), strategies = strategies,
+        baseline = "current_app", selection_seed = 1, evaluation_seed = 1), "different tournaments")
+})
