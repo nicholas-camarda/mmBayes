@@ -127,14 +127,26 @@ align_public_field <- function(data, year, games) {
     rounds <- c("Round of 64", "Round of 32", "Sweet 16", "Elite 8", "Final Four", "Championship")
     cols <- c("R64_pct", "R32_pct", "S16_pct", "E8_pct", "F4_pct", "NCG_pct")
     teams <- public_team_names(rows$team)
+    opening <- which(games$round == "First Four")
+    finalists <- games$eligible[[length(games$round)]]
+    for (i in opening) {
+        winner <- games$resolved[[i]]
+        entrants <- c(games$left_team[i], games$right_team[i])
+        stopifnot(winner > 0, winner %in% entrants, identical(as.integer(games$eligible[[i]]), as.integer(winner)),
+                  identical(as.integer(intersect(entrants, finalists)), as.integer(winner)))
+    }
     stopifnot(year %in% c(2016:2019, 2021:2026), length(teams) == 64L,
-              !anyDuplicated(teams), setequal(teams, games$teams), length(games$teams) == 64L,
-              length(games$round) == 63L, all(games$round %in% rounds),
+              !anyDuplicated(teams), setequal(teams, games$teams[finalists]),
+              length(finalists) == 64L, !anyDuplicated(games$teams),
+              length(games$teams) == 64L + length(opening),
+              length(games$round) == 63L + length(opening),
+              all(tabulate(match(games$round, rounds), nbins = 6) == 2^(5:0)),
               length(unique(rows$quality)) == 1L, all(nzchar(rows$quality, keepNA = FALSE)))
     p <- as.matrix(rows[cols]) / 100
     index <- match(games$teams, teams)
     shares <- lapply(seq_along(games$round), function(i) {
-        p[index[games$eligible[[i]]], match(games$round[i], rounds)]
+        if (i %in% opening) return(1)
+        unname(p[index[games$eligible[[i]]], match(games$round[i], rounds)])
     })
     original <- unlist(shares)
     if (year < 2024) shares <- reconcile_public_shares(games, shares, 0.0005)

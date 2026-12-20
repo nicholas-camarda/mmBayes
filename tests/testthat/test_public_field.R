@@ -71,3 +71,28 @@ test_that("snapshot creation rejects disagreement and preserves prior snapshots"
     expect_error(build_public_snapshot(path))
     expect_true(all(readRDS(snapshot)$data$R64_pct == 50))
 })
+
+test_that("resolved play-ins contribute certainty without admitting eliminated teams", {
+    teams <- paste0("Team", 1:65)
+    rows <- data.frame(team = teams[1:64], quality = "fixture", season = 2025,
+                       R64_pct = 50, R32_pct = 25, S16_pct = 12.5,
+                       E8_pct = 6.25, F4_pct = 3.125, NCG_pct = 1.5625)
+    rounds <- c("Round of 64", "Round of 32", "Sweet 16", "Elite 8", "Final Four", "Championship")
+    games <- list(round = c("First Four", rep(rounds, 2^(5:0))), teams = teams,
+                  left = c(0, 1, rep(0, 31), seq(2, 62, 2)), right = c(rep(0, 33), seq(3, 63, 2)),
+                  resolved = c(1L, integer(63)), left_team = c(65L, integer(63)),
+                  right_team = c(1L, integer(63)))
+    games$eligible <- c(list(1L), unlist(lapply(1:6, function(i) {
+        unname(split(1:64, ceiling((1:64) / 2^i)))
+    }), recursive = FALSE))
+    field <- align_public_field(rows, 2025, games)
+    expect_equal(field$shares[[1]], 1)
+    expect_equal(field$shares[[2]], c(.5, .5))
+    rows$season <- 2019
+    expect_equal(align_public_field(rows, 2019, games)$shares[[1]], 1)
+    rows$season <- 2025
+    games$resolved[1] <- 0L
+    expect_error(align_public_field(rows, 2025, games))
+    games$resolved[1] <- 65L
+    expect_error(align_public_field(rows, 2025, games))
+})
