@@ -34,6 +34,14 @@ test_that("the reader aligns shuffled rows and rejects incomplete fields", {
     expect_equal(field$shares[[1]], c(.6, .4))
     expect_equal(field$quality, "fixture")
     expect_equal(field$shares[[63]], rep(1/64, 64))
+    rows$team[64] <- "Gardner-Webb"
+    games$teams[1] <- "Gardner Webb"
+    expect_equal(align_public_field(rows, 2019, games)$shares, field$shares)
+    games$teams[1] <- "Gardner-Webb"
+    expect_equal(align_public_field(rows, 2019, games)$shares, field$shares)
+    games$teams[1] <- "Gardner"
+    expect_error(align_public_field(rows, 2019, games))
+    games$teams[1] <- "Gardner-Webb"
     expect_error(align_public_field(rows[-1, ], 2019, games))
     rows$team[1] <- rows$team[2]
     expect_error(align_public_field(rows, 2019, games))

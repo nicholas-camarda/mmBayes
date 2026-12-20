@@ -127,6 +127,8 @@ align_public_field <- function(data, year, games) {
     rounds <- c("Round of 64", "Round of 32", "Sweet 16", "Elite 8", "Final Four", "Championship")
     cols <- c("R64_pct", "R32_pct", "S16_pct", "E8_pct", "F4_pct", "NCG_pct")
     teams <- public_team_names(rows$team)
+    # The 2019 feature sheet uses a space where ESPN and the results use a hyphen.
+    games$teams[games$teams == "Gardner Webb"] <- "Gardner-Webb"
     opening <- which(games$round == "First Four")
     finalists <- games$eligible[[length(games$round)]]
     for (i in opening) {
