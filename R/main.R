@@ -128,6 +128,14 @@ run_tournament_simulation <- function(config = NULL) {
 #' @return The completed simulation results.
 #' @keywords internal
 build_tournament_release <- function(config, project_root, entry_deadline = NULL) {
+    # Scheduled jobs copy the prebuilt dashboard. Older bundles ignore entry_sets.
+    if (identical(resolve_pool_settings(config)$selection, "best_of_set")) {
+        dist <- file.path(project_root, "frontend", "dist")
+        stamp <- file.path(dist, ".entry-sets.sha256")
+        if (!file.exists(stamp) || !identical(readLines(stamp), release_checksums(dist, "assets/index.js"))) {
+            stop_with_message("Rebuild the bracket dashboard in this checkout: cd frontend && npm ci && npm run build")
+        }
+    }
     source_clean <- release_source_is_clean(project_root)
     dashboard_build_metadata <- build_dashboard_build_metadata(project_root)
     results <- run_tournament_simulation(config)

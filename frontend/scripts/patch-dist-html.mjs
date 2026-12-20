@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -34,3 +35,7 @@ for (const file of ["index.html", "technical.html"]) {
   const path = join("dist", file);
   writeFileSync(path, patchHtml(readFileSync(path, "utf8")));
 }
+
+// Only completed builds support the entry-set delivery contract.
+const bracket = readFileSync(join("dist", "assets", "index.js"));
+writeFileSync(join("dist", ".entry-sets.sha256"), createHash("sha256").update(bracket).digest("hex") + "\n");

@@ -135,13 +135,14 @@ test_that("the dashboard payload reproduces the tournaments the entries were cho
     # A pick that matches the simulated winner of its game scores that game.
     expect_true(all(vapply(payload$entries, function(entry) length(entry$picks) == 63L, logical(1))))
     expect_length(unique(vapply(payload$entries, function(entry) paste(entry$picks, collapse = "|"), character(1))), 3L)
-    default <- generate_configured_entries(teams, list(engine = "fake"), draws = 20L)
-    expect_null(attr(default, "entry_sets"))
-    expect_false(any(vapply(default, function(candidate) identical(candidate$type, "best_of_set"), logical(1))))
+    legacy <- generate_configured_entries(teams, list(engine = "fake"), draws = 20L,
+        pool_settings = resolve_pool_settings(list(pool = list(selection = "expected_score"))))
+    expect_null(attr(legacy, "entry_sets"))
+    expect_false(any(vapply(legacy, function(candidate) identical(candidate$type, "best_of_set"), logical(1))))
 })
 
 test_that("pool settings validate the selection rule and simulation count", {
-    expect_identical(resolve_pool_settings(list())$selection, "expected_score")
+    expect_identical(resolve_pool_settings(list())$selection, "best_of_set")
     expect_identical(resolve_pool_settings(list(pool = list(selection = "best_of_set", simulations = 500)))$simulations, 500L)
     expect_error(resolve_pool_settings(list(pool = list(selection = "other"))), "expected_score or best_of_set")
     expect_error(resolve_pool_settings(list(pool = list(simulations = 5))), "at least 100")
@@ -208,4 +209,35 @@ test_that("every entry point chooses entries through the configured selection ru
         expect_match(source, "generate_configured_entries(", fixed = TRUE, info = file)
         expect_no_match(source, "generate_pool_entries(", fixed = TRUE, info = file)
     }
+})
+
+test_that("the shipped configuration generates a joint official pair", {
+    local_fake_model()
+    settings <- resolve_pool_settings(load_project_config(test_path("..", "..", "config.yml")))
+    settings$simulations <- 200L
+    pair <- generate_configured_entries(current_fixture_teams(), list(engine = "fake"),
+        draws = 20L, pool_settings = settings, evaluation_sims = 200L)
+    expect_identical(vapply(pair, function(x) x$type, character(1)), rep("best_of_set", 2))
+    expect_length(attr(pair, "entry_sets")$entries, 2L)
+})
+
+test_that("joint delivery rejects stale bundles before starting the forecast", {
+    root <- withr::local_tempdir()
+    dist <- file.path(root, "frontend", "dist")
+    dir.create(file.path(dist, "assets"), recursive = TRUE)
+    bundle <- file.path(dist, "assets", "index.js")
+    writeLines("old dashboard", bundle)
+    local_mocked_bindings(
+        release_source_is_clean = function(...) TRUE,
+        build_dashboard_build_metadata = function(...) list(),
+        run_tournament_simulation = function(...) stop("forecast started")
+    )
+    release <- function(rule) build_tournament_release(list(pool = list(selection = rule)), root)
+    expect_error(release("best_of_set"), "npm run build")
+    expect_error(release("expected_score"), "forecast started")
+    writeLines("current dashboard", bundle)
+    writeLines(digest::digest(file = bundle, algo = "sha256"), file.path(dist, ".entry-sets.sha256"))
+    expect_error(release("best_of_set"), "forecast started")
+    writeLines("old dashboard", bundle)
+    expect_error(release("best_of_set"), "npm run build")
 })

@@ -165,6 +165,7 @@ test_that("two full CLI runs preserve a clean checkout until the Pages sync", {
                    "assets/technical.js", "assets/technical.css")) {
         writeLines("fixture", file.path(frontend, path))
     }
+    writeLines(release_checksums(frontend, "assets/index.js"), file.path(frontend, ".entry-sets.sha256"))
     run <- function(script) {
         result <- system2(file.path(R.home("bin"), "Rscript"), file.path("scripts", script),
             stdout = TRUE, stderr = TRUE)

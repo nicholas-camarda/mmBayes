@@ -400,7 +400,7 @@ resolve_pool_settings <- function(config) {
     if (is.na(entries) || entries < 1L) {
         stop_with_message("pool.entries must be a positive integer")
     }
-    selection <- as.character(pool$selection %||% "expected_score")
+    selection <- as.character(pool$selection %||% "best_of_set")
     if (length(selection) != 1L || !selection %in% c("expected_score", "best_of_set")) {
         stop_with_message("pool.selection must be expected_score or best_of_set")
     }

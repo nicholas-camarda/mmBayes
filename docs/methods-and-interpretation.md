@@ -80,7 +80,7 @@ The choices below were made on the linked issues, with the evidence recorded the
 | Final Four | Archived semifinal pairings use the per-year table through 2026. The official NCAA advancement links supply later pairings | The fixed pairing was wrong in most years | [#23](https://github.com/nicholas-camarda/mmBayes/issues/23) |
 | Live results | Each live game takes its bracket slot from seeds, the year's pairing and the play-in slots, not finish order | Every 2024-2026 main-bracket game lands in its canonical slot | [#26](https://github.com/nicholas-camarda/mmBayes/issues/26) |
 | 2027 field | 76 teams and twelve Opening Round games from 2027, read from the official NCAA bracket | The official feed reproduces the archived 2026 field, and a 76-team fixture exercises the expanded format | [#15](https://github.com/nicholas-camarda/mmBayes/issues/15) |
-| Pool entries | Generate entries by expected score. A higher seed number breaks champion near-ties within one point. Each later entry takes a different champion. | The annual replay compares the current rule, pure expected points, and the favorite-in-every-game bracket. | [#13](https://github.com/nicholas-camarda/mmBayes/issues/13), [#71](https://github.com/nicholas-camarda/mmBayes/issues/71) |
+| Pool entries | Choose distinct brackets together to maximize the expected best score. | The annual replay compares v1.0, pure expected points, and the favorite-in-every-game bracket. | [#13](https://github.com/nicholas-camarda/mmBayes/issues/13), [#71](https://github.com/nicholas-camarda/mmBayes/issues/71) |
 | Dashboard | A bracket builder that opens filled with the model's picks and refills after any change, with model views and, once games are played, a results view; a separate diagnostics page holds the model comparison, calibration and backtest | Design chosen from three rendered options | [#14](https://github.com/nicholas-camarda/mmBayes/issues/14), [#18](https://github.com/nicholas-camarda/mmBayes/issues/18) |
 | Tiebreaker | Keep the total-points model | Held-out error 13.1 points per game against 13.3 for a four-term baseline | [#15](https://github.com/nicholas-camarda/mmBayes/issues/15) |
 | Betting lines | Not used: a first-game market adjustment added nothing measurable to Barthag | Held-out log loss change -0.0011 (SE 0.0032), better in 5 of 10 tournaments; the market alone matched Barthag on first-round games | [#25](https://github.com/nicholas-camarda/mmBayes/issues/25) |
@@ -718,7 +718,7 @@ The reference bracket picks team A if its posterior mean win probability is at l
 
 ## Pool Entries
 
-Entries are chosen to maximise expected pool score under the configured round points (`pool.round_points` in `config.yml`; 1-2-4-8-16-32 by default, 192 maximum).
+Entries are chosen to maximise the expected highest score in the set under the configured round points (`pool.round_points` in `config.yml`; 1-2-4-8-16-32 by default, 192 maximum).
 
 ### Round-by-round win probabilities
 
@@ -736,7 +736,7 @@ A pick scores the round's points if the picked team wins that game, so a bracket
 
 Worked example: suppose team A has a 0.55 chance to win its semifinal and a 0.20 chance to win the title, and team C has 0.70 and 0.35. Picking A and C in the semifinals and C as champion is worth $16 \times 0.55 + 16 \times 0.70 + 32 \times 0.35 = 31.2$ expected points from those three games. Picking A as champion instead is worth $31.2 - 32 \times (0.35 - 0.20) = 26.4$. The method can go wrong if the win probabilities are miscalibrated: expected score is only as good as the probabilities it adds up.
 
-### Choosing the entries
+### Historical v1.0 rule
 
 - **Entry 1** takes the champion with the highest expected score. Contenders within `pool.champion_margin_points` (default 1 point) of the best are treated as tied. The rule chooses the one with the higher seed number. The annual report evaluates this rule against strict expected points.
 - **Each later entry** takes the best bracket whose champion differs from every earlier entry, so one early upset does not end every entry. Its cost is reported as expected points below entry 1.
@@ -747,19 +747,19 @@ From 2016 through 2021, earlier tournaments decide whether the proposed rule adv
 
 The entry-ready release includes a plain-language tuning report, paired tournament rows, and calibration and provenance records. For example, an alternative that picks a different champion at a gain of 0.4 expected points may still lose points in an individual tournament. The report gives the range of paired historical differences and lists the pick changes on the announced field. Points use the project's normalized ESPN round weights, with one point for a first-round win.
 
-### Two entries chosen together (optional, under evaluation)
+### Historical two-entry experiment
 
-`R/joint_entries.R` provides an alternative to the rule above for two entries. It is not used by the pipeline or dashboards, and the default entries are unchanged. Instead of choosing each entry by its own expected points, it chooses both together to maximize the expected value of the higher of their two scores, $E[\max(S_A, S_B)]$, where both entries are scored on the same tournament. It uses the same bracket tree as the default, so eligible teams, known Opening Round winners, seeds, bracket paths, round points and the distinct-champion rule are identical, and the game model is unchanged.
+`R/joint_entries.R` provides an alternative to the rule above for two entries. This experiment used the v1.0 pair as its baseline. Instead of choosing each entry by its own expected points, it chooses both together to maximize the expected value of the higher of their two scores, $E[\max(S_A, S_B)]$, where both entries are scored on the same tournament. It uses the same bracket tree as v1.0, so eligible teams, known Opening Round winners, seeds, bracket paths, round points and the distinct-champion rule are identical, and the game model is unchanged.
 
 - **Shared simulated tournaments.** Each simulated tournament takes one posterior draw and plays every game with that draw's win probabilities. Scoring both entries on the same tournament matters: two entries that differ only in their champion add title points only in tournaments where the second champion wins, whereas scoring them on separate tournaments would overstate the gain.
-- **Search.** Steepest ascent over single-entry moves. A move advances one eligible team to win one game, which also sets its earlier games and replaces the displaced team in later games. Each step applies the best improving move of either entry while the other is fixed. Starts are the default pair and the best expected-points brackets for pairs of the four leading champions. The selected pair scores at least as well as the default pair on the selection tournaments. A converged start has no improving single move. If the move limit interrupts a search, there may still be an improving move. Exhaustive checks on small brackets do not establish global optimality for 63 games.
+- **Search.** Steepest ascent over single-entry moves. A move advances one eligible team to win one game, which also sets its earlier games and replaces the displaced team in later games. Each step applies the best improving move of either entry while the other is fixed. Starts are the v1.0 pair and the best expected-points brackets for pairs of the four leading champions. The selected pair scores at least as well as the v1.0 pair on the selection tournaments. A converged start has no improving single move. If the move limit interrupts a search, there may still be an improving move. Exhaustive checks on small brackets do not establish global optimality for 63 games.
 - **Budget and evaluation.** 20,000 selection tournaments, up to 400 moves per start, and 20,000 independent evaluation tournaments with a separate posterior sampling seed. When the fit has fewer than the requested draws, both sets use the full available posterior. Differences are reported with a paired Monte Carlo standard error, which describes uncertainty under the model only, not across seasons.
 
-`Rscript scripts/evaluate_joint_entries.R --bundle=PATH [--variant=CHAMPION:FINALIST]` runs the comparison on a saved forecast bundle. It first checks that the default entries reproduce the saved ones, then writes a report, the per-start search record and per-tournament better scores to `output/joint_entries/<year>/` under the runtime output root. On the 2026 entry-ready forecast, the joint pair kept Duke and Michigan as champions, shared 56 of 63 scored picks rather than 62, and raised the expected better score from 102.4 to 106.8 points while each entry lost about 2 to 4 expected points. 2026 informed the design, so it serves as a separate example. The live strategy stays at v1.0 pending an explicit decision.
+`Rscript scripts/evaluate_joint_entries.R --bundle=PATH [--variant=CHAMPION:FINALIST]` runs the comparison on a saved forecast bundle. It first checks that the v1.0 entries reproduce the saved ones, then writes a report, the per-start search record and per-tournament better scores to `output/joint_entries/<year>/` under the runtime output root. On the 2026 entry-ready forecast, the joint pair kept Duke and Michigan as champions, shared 56 of 63 scored picks rather than 62, and raised the expected better score from 102.4 to 106.8 points while each entry lost about 2 to 4 expected points. 2026 informed the design, so it serves as a separate example.
 
-### Any number of entries chosen together (optional, awaiting the rollout decision)
+### Any number of entries chosen together (default)
 
-`R/entry_sets.R` and `frontend/src/lib/entrySets.ts` generalize the two-entry strategy (#100). The user's requested count `K` can be any positive whole number, including more than the number of possible champions. It is off by default: `pool.selection: expected_score` keeps the v1.0 rule and no dashboard payload field, and `best_of_set` enables it. The decision to enable it is the owner's.
+`R/entry_sets.R` and `frontend/src/lib/entrySets.ts` generalize the two-entry strategy (#100). The user's requested count `K` can be any positive whole number, including more than the number of possible champions. The default `pool.selection: best_of_set` applies to both the two official entries and the separate personal set. Explicit `expected_score` selects v1.0 and omits the entry-set payload.
 
 - **Objective.** For `K = 1`, the bracket with the highest expected points, found exactly by the dynamic program. This drops the champion-margin and popularity tie-break that v1.0 applies to its entries (it can give up to the margin in expected points). For `K ≥ 2`, the set that maximizes the mean over simulated tournaments of the best score among the `K` entries, with every entry scored on the same tournaments.
 - **Distinct picks.** Entries must differ in their scored picks (all 63 games after the Opening Round). Champions may repeat; the two-entry rule that champions differ no longer applies. A request for more brackets than exist is an error, never a shorter list.
@@ -829,7 +829,7 @@ where $p$ is one team's chance of winning the game. Worked example: a Final Four
 
 ### Entries
 
-Each entry is a separate bracket with its own picks, saved in the browser. **Add entry** creates the best bracket whose champion no current entry uses, with the same near-tie rule as the pipeline (a higher seed number wins among champions within 1 expected point). **Download picks** writes the entry as a CSV with the combined championship forecast and, when available, the individual scores for the predicted winner and runner-up.
+Each entry is a separate bracket with its own picks, saved in the browser. **Brackets to enter** sets the number of personal brackets. The two official brackets stay separate. Older dashboards with **Add entry** use the v1.0 champion rule. **Download picks** writes the entry as a CSV with the combined championship forecast and, when available, the individual scores for the predicted winner and runner-up.
 
 ## Model Views
 

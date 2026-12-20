@@ -29,7 +29,7 @@ browser logic lives in `frontend/src/lib/bracketModel.ts` and is tested against
 the pipeline's own entries and scores. Entries and picks are saved in the
 browser's local storage per bracket year. Frozen entries and their results use the year and entry deadline together, keeping preview edits separate. This tab stages each pending change in session storage so a reload can finish the save. A Web Lock serializes writes, and stale tabs show a download warning. The entry-ready payload also records the two frozen entries and their two championship scores. The season results job reads those entries and writes its updated payload to `results/app/` beside the original `deliverables/app/`.
 
-When `pool.selection` is `best_of_set` (#100, off by default), `builder.entry_sets` also carries the simulated tournaments the entries were chosen on and the default entries' picks. `frontend/src/lib/entrySets.ts` runs the same search in the browser, so the number typed in the "Brackets to enter" field generates that many brackets with distinct picks (champions may repeat), with no configuration change or R run. Generation is asynchronous and cancelable, and nothing is replaced until it finishes. The count is the user's own: entries the user has edited or recorded as submitted are kept as they are and the new brackets are chosen around them, while the two frozen official entries are archived and scored separately and never count toward it. Edits are held while brackets are being chosen. Each generated entry is saved with its complete starting picks (`startPicks`) so editing, reloading and exporting keep the picks that distinguish it from another entry with the same champion. Payloads without `entry_sets` keep the one-entry-at-a-time champion rule.
+When `pool.selection` is `best_of_set` (the default, #100), `builder.entry_sets` also carries the simulated tournaments the entries were chosen on and the default entries' picks. `frontend/src/lib/entrySets.ts` runs the same search in the browser, so the number typed in the "Brackets to enter" field generates that many brackets with distinct picks (champions may repeat), with no configuration change or R run. Generation is asynchronous and cancelable, and nothing is replaced until it finishes. The count is the user's own: entries the user has edited or recorded as submitted are kept as they are and the new brackets are chosen around them, while the two frozen official entries are archived and scored separately and never count toward it. Edits are held while brackets are being chosen. Each generated entry is saved with its complete starting picks (`startPicks`) so editing, reloading and exporting keep the picks that distinguish it from another entry with the same champion. Payloads without `entry_sets` keep the one-entry-at-a-time champion rule.
 
 Each page builds its own stylesheet (`assets/index.css`, `assets/technical.css`),
 because both builds write to the same `dist/` folder.
@@ -54,7 +54,7 @@ exist.
 - `output/app/` in the repository when a repo output directory is supplied
 
 Dashboard publication requires a built frontend. If `frontend/dist/` is missing,
-publication fails with an actionable error.
+publication fails with an actionable error. For joint selection, the full pipeline checks the SHA-256 of `assets/index.js` against `frontend/dist/.entry-sets.sha256` written at the end of the build. This rejects pre-rollout builds and replaced bundles. Rebuild after source changes.
 
 ## Release Contract
 
