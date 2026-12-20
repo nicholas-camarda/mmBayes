@@ -502,6 +502,13 @@ run_pool_study <- function(games, selection_outcomes, evaluation_outcomes, types
         stop_with_message("Selection and evaluation need different tournaments and seeds")
     }
     if (!"main" %in% names(scenarios)) stop_with_message("Scenarios need a main scenario")
+    for (scenario in scenarios) {
+        # A misspelled setting would otherwise be ignored silently.
+        if (!is.list(scenario) || is.null(scenario$reuse) ||
+            !all(names(scenario) %in% c("reuse", "herd", "distinct_champions", "mix"))) {
+            stop_with_message("Each scenario needs reuse and only reuse, herd, distinct_champions or mix")
+        }
+    }
     names(people) <- names(people) %||% as.character(people)
     opponents <- max(people) - 1L
     field_for <- function(outcomes, scenario, seed) {

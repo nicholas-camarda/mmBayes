@@ -238,6 +238,14 @@ test_that("the paired study runs at 10, 50 and 500 people on shared, independent
         baseline = "current_app", selection_seed = 1, evaluation_seed = 2), "different tournaments")
     expect_error(run_pool_study(games, selection, evaluation, list(public = public), strategies = strategies,
         baseline = "current_app", selection_seed = 1, evaluation_seed = 1), "different tournaments")
+    # A misspelled setting is refused rather than ignored.
+    typo <- list(main = list(reuse = 0.5), herd_0.3 = list(reuse = 0.5, hred = 0.3))
+    expect_error(run_pool_study(games, selection, evaluation, list(public = public), strategies = strategies,
+        baseline = "current_app", scenarios = typo, selection_seed = 1, evaluation_seed = 2,
+        people = c(small = 3L)), "only reuse, herd")
+    expect_error(run_pool_study(games, selection, evaluation, list(public = public), strategies = strategies,
+        baseline = "current_app", scenarios = list(main = list(herd = 0.3)), selection_seed = 1,
+        evaluation_seed = 2, people = c(small = 3L)), "needs reuse")
 })
 
 test_that("the promising rule makes no claim without every required stress setting", {
