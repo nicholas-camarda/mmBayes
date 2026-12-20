@@ -253,6 +253,5 @@ draw_person_entries <- function(games, shares, people, reuse, seed) {
         fresh <- matrix(stats::runif(people * n_games), people, n_games)
         shared <- matrix(stats::runif(people * n_games) < reuse, people, n_games)
     })
-    list(first = draw_public_brackets(games, shares, first),
-        second = draw_public_brackets(games, shares, ifelse(shared, first, fresh)))
+    entry_pair_from_uniforms(games, shares, first, fresh, shared)
 }

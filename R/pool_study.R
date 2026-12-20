@@ -29,6 +29,102 @@
 #' chosen on selection tournaments and fields and scored on separate evaluation
 #' tournaments and fields drawn with different seeds.
 
+#' A seed for one random stream, checked
+#' @param seed A single whole number within the integer range; `1`, `1L` and
+#'   `1.0` are the same seed.
+#' @return The seed as an integer.
+#' @keywords internal
+check_stream_seed <- function(seed) {
+    if (!is.numeric(seed) || length(seed) != 1L || !is.finite(seed) || seed != round(seed) ||
+        abs(seed) > .Machine$integer.max) {
+        stop_with_message("Each seed must be one whole number within the integer range")
+    }
+    as.integer(seed)
+}
+
+#' Fingerprint of an R object, attributes included
+#' @param x Any object.
+#' @return An MD5 string of its uncompressed serialization.
+#' @keywords internal
+object_fingerprint <- function(x) {
+    file <- tempfile()
+    on.exit(unlink(file))
+    saveRDS(x, file, compress = FALSE)
+    unname(tools::md5sum(file))
+}
+
+#' Simulate tournaments for the pool study and record their stream
+#'
+#' Wraps [simulate_tournament_outcomes()] and attaches a `pool_stream`
+#' attribute with the outcome seed, the posterior subsample seed, the row count
+#' and a fingerprint of the matrix. Editing, extending or subsetting the matrix
+#' afterwards removes or invalidates the record (see [outcome_stream()]).
+#' @inheritParams simulate_tournament_outcomes
+#' @return The tournaments x games winner matrix with its stream record.
+#' @keywords internal
+simulate_study_outcomes <- function(games, teams_by_name, model_results, draws, n_sims, seed,
+                                    posterior_seed = bracket_posterior_seed) {
+    seed <- check_stream_seed(seed)
+    posterior_seed <- check_stream_seed(posterior_seed)
+    outcomes <- simulate_tournament_outcomes(games, teams_by_name, model_results, draws, n_sims, seed,
+        posterior_seed = posterior_seed)
+    attr(outcomes, "pool_stream") <- list(seed = seed, posterior_seed = posterior_seed, rows = nrow(outcomes),
+        fingerprint = object_fingerprint(unclass(outcomes)))
+    outcomes
+}
+
+#' The verified stream record of a study outcome matrix
+#' @param outcomes A matrix, ideally from [simulate_study_outcomes()].
+#' @return The stream record, or `NULL` when it is missing or no longer matches
+#'   the matrix.
+#' @keywords internal
+outcome_stream <- function(outcomes) {
+    stream <- attr(outcomes, "pool_stream")
+    if (is.null(stream)) return(NULL)
+    bare <- outcomes
+    attr(bare, "pool_stream") <- NULL
+    if (!identical(stream$rows, nrow(outcomes)) || !identical(stream$fingerprint, object_fingerprint(unclass(bare)))) {
+        return(NULL)
+    }
+    stream
+}
+
+#' Two-sided empirical Bernstein interval for a mean
+#'
+#' Maurer and Pontil (2009), Theorem 4: for n >= 2 independent, identically
+#' distributed values in [0, 1], with probability at least 1 - delta the mean
+#' exceeds the sample mean minus sqrt(2 V ln(2 / delta) / n) +
+#' 7 ln(2 / delta) / (3 (n - 1)), where V is the sample variance (denominator
+#' n - 1). Rescaling values in [a, b] by the width w = b - a multiplies the
+#' radius by w, so for paired credit differences in [-1, 1] the radius is
+#' sqrt(2 V ln(2 / delta) / n) + 14 ln(2 / delta) / (3 (n - 1)). Each tail
+#' holds with probability at least 1 - delta; the endpoints are clipped to the
+#' range.
+#'
+#' @param x Values in `range`, from independent draws with a fixed n.
+#' @param delta Error probability for each tail.
+#' @param range Known bounds of the values.
+#' @return A named vector: `lower`, `upper` and `radius`.
+#' @keywords internal
+empirical_bernstein_interval <- function(x, delta, range = c(-1, 1)) {
+    n <- length(x)
+    if (n < 2L || anyNA(x) || any(x < range[[1]] | x > range[[2]])) {
+        stop_with_message("The bound needs at least two values inside the known range")
+    }
+    if (!is.numeric(delta) || length(delta) != 1L || !(delta > 0 && delta < 1)) {
+        stop_with_message("The error probability must be between 0 and 1")
+    }
+    log_term <- log(2 / delta)
+    width <- range[[2]] - range[[1]]
+    radius <- sqrt(2 * stats::var(x) * log_term / n) + 7 * width * log_term / (3 * (n - 1))
+    c(lower = max(range[[1]], mean(x) - radius), upper = min(range[[2]], mean(x) + radius), radius = radius)
+}
+
+#' Per-tail error for the agreed decision: 5% split over three sizes and two tails
+#' @return 0.05 / 6.
+#' @keywords internal
+pool_decision_delta <- function() 0.05 / 6
+
 #' Opponent shares for the agreed person types, checked
 #' @param games Games from [flatten_bracket_games()].
 #' @param types Named list of share sets (see [check_pick_shares()]).
@@ -120,11 +216,15 @@ entry_pair_from_uniforms <- function(games, shares, first, fresh, shared, distin
 #'   each person's two brackets in adjacent columns), `owners`, `overlap`
 #'   (from [entry_overlap()] over all simulated people) and `rates` (simulated
 #'   team-by-round rates across both brackets of every person, by type, next to
-#'   the share).
+#'   the share), `settings` (the values this call used, including the
+#'   checked mix and type shares and the seed) and `realized` (the share of
+#'   draws actually reused within a person and taken from the pool's common
+#'   draw, and the number of draws per bracket position).
 #' @keywords internal
 simulate_opponent_scores <- function(games, outcomes, types, mix = NULL, opponents, reuse, herd = 0,
                                      distinct_champions = FALSE, seed) {
     checked <- check_person_types(games, types, mix)
+    seed <- check_stream_seed(seed)
     for (value in c(reuse, herd)) {
         if (!is.numeric(value) || length(value) != 1L || is.na(value) || value < 0 || value > 1) {
             stop_with_message("Draw-sharing probabilities must be between 0 and 1")
@@ -143,6 +243,8 @@ simulate_opponent_scores <- function(games, outcomes, types, mix = NULL, opponen
     scored <- games$round != "First Four"
     root <- n_games
     scores <- matrix(0L, n, 2L * opponents)
+    pooled_cells <- 0
+    shared_cells <- 0
     uniform <- function(rows) matrix(stats::runif(rows * n_games), rows, n_games)
     withr::with_seed(seed, {
         common <- uniform(n)
@@ -151,10 +253,13 @@ simulate_opponent_scores <- function(games, outcomes, types, mix = NULL, opponen
             first <- uniform(n)
             pooled <- matrix(stats::runif(n * n_games) < herd, n, n_games)
             first[pooled] <- common[pooled]
+            pooled_cells <- pooled_cells + sum(pooled)
             fresh <- uniform(n)
             pooled <- matrix(stats::runif(n * n_games) < herd, n, n_games)
             fresh[pooled] <- common[pooled]
+            pooled_cells <- pooled_cells + sum(pooled)
             shared <- matrix(stats::runif(n * n_games) < reuse, n, n_games)
+            shared_cells <- shared_cells + sum(shared)
             pair <- list(first = matrix(0L, n, n_games), second = matrix(0L, n, n_games))
             for (t in seq_along(type_names)) {
                 rows <- which(type == type_names[[t]])
@@ -187,7 +292,11 @@ simulate_opponent_scores <- function(games, outcomes, types, mix = NULL, opponen
     list(scores = scores, owners = rep(paste0("p", seq_len(opponents)), each = 2L),
         overlap = tibble::tibble(people = total, champion = agree_champion / total,
             picks = agree_picks / (total * sum(scored))),
-        rates = rates)
+        rates = rates,
+        settings = list(reuse = reuse, herd = herd, distinct_champions = isTRUE(distinct_champions),
+            mix = checked$mix, types = checked$types, seed = seed),
+        realized = c(reuse = shared_cells / (total * n_games), herd = pooled_cells / (2 * total * n_games),
+            draws = total * n_games))
 }
 
 #' Opponent summaries for each nested pool size
@@ -336,8 +445,10 @@ public_favorite_pair <- function(games, shares) {
 #' @return A tibble per pool size and strategy: people, mean credit and its
 #'   Monte Carlo standard error, the even share 1 / people, mean better score,
 #'   mean percentile of the better bracket among opponents' brackets (ties count
-#'   half), and the paired difference in credit against the baseline with its
-#'   95% simulation interval.
+#'   half), the paired difference in credit against the baseline with its
+#'   normal-approximation 95% interval (descriptive), and `bound_lower` and
+#'   `bound_upper`, the empirical Bernstein interval used for the decision
+#'   ([empirical_bernstein_interval()] with [pool_decision_delta()] per tail).
 #' @keywords internal
 compare_pool_strategies <- function(games, outcomes, fields, strategies, baseline) {
     if (!baseline %in% names(strategies)) stop_with_message("The baseline strategy is missing")
@@ -355,6 +466,10 @@ compare_pool_strategies <- function(games, outcomes, fields, strategies, baselin
         })
         reference <- per[[baseline]]$credit
         n <- length(reference)
+        bound <- function(d) {
+            if (n < 2L) return(c(lower = NA_real_, upper = NA_real_))
+            empirical_bernstein_interval(d, pool_decision_delta())
+        }
         tibble::tibble(
             pool = size, people = people, strategy = names(strategies), tournaments = n,
             credit = unname(vapply(per, function(x) mean(x$credit), numeric(1))),
@@ -363,7 +478,9 @@ compare_pool_strategies <- function(games, outcomes, fields, strategies, baselin
             best_score = unname(vapply(per, function(x) mean(x$best), numeric(1))),
             percentile = unname(vapply(per, function(x) mean(x$percentile), numeric(1))),
             difference = unname(vapply(per, function(x) mean(x$credit - reference), numeric(1))),
-            difference_se = unname(vapply(per, function(x) stats::sd(x$credit - reference) / sqrt(n), numeric(1)))
+            difference_se = unname(vapply(per, function(x) stats::sd(x$credit - reference) / sqrt(n), numeric(1))),
+            bound_lower = unname(vapply(per, function(x) bound(x$credit - reference)[["lower"]], numeric(1))),
+            bound_upper = unname(vapply(per, function(x) bound(x$credit - reference)[["upper"]], numeric(1)))
         ) %>%
             dplyr::mutate(difference_lower = difference - 1.96 * difference_se,
                 difference_upper = difference + 1.96 * difference_se)
@@ -371,26 +488,23 @@ compare_pool_strategies <- function(games, outcomes, fields, strategies, baselin
     do.call(rbind, rows)
 }
 
-#' Apply the agreed rule for calling a gain promising
+#' The agreed decision rule on a results table, without provenance checks
 #'
-#' At each pool size a strategy is promising only when the whole 95% paired
-#' interval against the baseline is above zero in the main scenario and the
-#' mean difference is nonnegative in every stress scenario. A claim needs the
-#' main row and every required stress row, each with values. Otherwise
-#' `promising` is `NA` (no claim either way) and `missing` names the absent
-#' settings, so exploratory subsets still summarize. Stress rows beyond the
-#' required ones also count.
+#' At each pool size the rule holds when the decision interval's lower end
+#' (`bound_lower`) is above zero in the main scenario and the mean difference is
+#' nonnegative in every stress scenario. The rule needs the main row and every
+#' required stress row, each with values; otherwise `rule` is `NA` and `missing`
+#' names the absent settings. Stress rows beyond the required ones also count.
+#' A setting repeated for one pool size and strategy is refused.
 #'
-#' @param results Rows from [run_pool_study()] with a `scenario` column.
+#' @param results Rows with `pool`, `people`, `strategy`, `scenario`,
+#'   `difference` and `bound_lower`.
 #' @param main Name of the main scenario.
-#' @param required Stress scenarios that must be present for a claim. The
-#'   default is every approved stress in [approved_pool_scenarios()].
+#' @param required Stress scenarios that must be present.
 #' @return A tibble per pool size and strategy with `main_lower`,
-#'   `worst_stress_difference`, `missing` (comma-separated, empty when
-#'   complete) and `promising` (`TRUE`, `FALSE` or `NA`).
+#'   `worst_stress_difference`, `missing` and `rule`.
 #' @keywords internal
-promising_strategies <- function(results, main = "main",
-                                 required = setdiff(names(approved_pool_scenarios()), "main")) {
+pool_rule_summary <- function(results, main = "main", required = setdiff(names(approved_pool_scenarios()), "main")) {
     required <- setdiff(required, main)
     if (!length(required)) stop_with_message("A claim needs at least one stress scenario")
     if (anyDuplicated(results[c("pool", "strategy", "scenario")])) {
@@ -399,12 +513,108 @@ promising_strategies <- function(results, main = "main",
     results %>%
         dplyr::group_by(pool, people, strategy) %>%
         dplyr::summarise(
-            main_lower = if (any(scenario == main)) difference_lower[scenario == main] else NA_real_,
+            main_lower = if (any(scenario == main)) bound_lower[scenario == main] else NA_real_,
             worst_stress_difference = if (any(scenario != main)) min(difference[scenario != main]) else NA_real_,
             missing = paste(c(setdiff(c(main, required), scenario),
-                scenario[is.na(difference) | (scenario == main & is.na(difference_lower))]), collapse = ","),
+                scenario[is.na(difference) | (scenario == main & is.na(bound_lower))]), collapse = ","),
             .groups = "drop") %>%
-        dplyr::mutate(promising = dplyr::if_else(missing == "", main_lower > 0 & worst_stress_difference >= 0, NA))
+        dplyr::mutate(rule = dplyr::if_else(missing == "", main_lower > 0 & worst_stress_difference >= 0, NA))
+}
+
+#' The resolved values of a scenario, for comparing what ran with what was approved
+#' @param scenario A scenario list, or the `settings` returned by
+#'   [simulate_opponent_scores()].
+#' @param type_names Person type names, in order.
+#' @return A list of `reuse`, `herd`, `distinct_champions` and `mix`.
+#' @keywords internal
+resolved_scenario <- function(scenario, type_names) {
+    mix <- scenario$mix %||% stats::setNames(as.numeric(type_names == type_names[[1]]), type_names)
+    list(reuse = as.numeric(scenario$reuse), herd = as.numeric(scenario$herd %||% 0),
+        distinct_champions = isTRUE(scenario$distinct_champions),
+        mix = stats::setNames(as.numeric(mix[type_names]), type_names))
+}
+
+#' Reasons a study run cannot receive a verdict
+#'
+#' @param study Result of [run_pool_study()].
+#' @param baseline Strategy the decision compares against.
+#' @return Character reasons; empty when the run qualifies.
+#' @keywords internal
+pool_verdict_blockers <- function(study, baseline = "current_app") {
+    if (!inherits(study, "pool_study")) return("not a run_pool_study result; exploratory only")
+    run <- study$provenance
+    results <- study$results
+    reasons <- character()
+    if (!identical(object_fingerprint(results), run$results_fingerprint)) {
+        reasons <- c(reasons, "results changed after the run")
+    }
+    if (any(results$run_id != run$run_id)) reasons <- c(reasons, "rows from another run")
+    if (!identical(run$baseline, baseline) || any(results$baseline != baseline)) {
+        reasons <- c(reasons, sprintf("baseline is not %s", baseline))
+    }
+    if (!identical(unname(run$people), unname(pool_credit_plan()$people))) {
+        reasons <- c(reasons, "pool sizes differ from 10, 50 and 500 people")
+    }
+    if (!isTRUE(run$types_approved)) reasons <- c(reasons, "person types differ from the approved generators")
+    approved <- approved_pool_scenarios()
+    type_names <- names(run$types)
+    if (!identical(sort(names(run$settings)), sort(names(approved)))) {
+        reasons <- c(reasons, "scenarios differ from the approved set")
+    } else {
+        wrong <- names(approved)[!vapply(names(approved), function(name) {
+            identical(resolved_scenario(run$settings[[name]], type_names), resolved_scenario(approved[[name]], type_names))
+        }, logical(1))]
+        if (length(wrong)) reasons <- c(reasons, paste("settings differ from the approved values:", paste(wrong, collapse = ",")))
+        off <- names(approved)[!vapply(names(approved), function(name) {
+            realized <- run$realized[[name]]
+            target <- c(reuse = run$settings[[name]]$reuse, herd = run$settings[[name]]$herd)
+            n <- c(reuse = realized[["draws"]], herd = 2 * realized[["draws"]])
+            all(abs(realized[c("reuse", "herd")] - target) <= 5 * sqrt(target * (1 - target) / n) + 1e-12)
+        }, logical(1))]
+        if (length(off)) reasons <- c(reasons, paste("realized sharing differs from the setting:", paste(off, collapse = ",")))
+    }
+    streams <- run$outcome_streams
+    if (is.null(streams$selection) || is.null(streams$evaluation)) {
+        reasons <- c(reasons, "tournaments lack a generation record from simulate_study_outcomes()")
+    } else if (identical(streams$selection$posterior_seed, streams$evaluation$posterior_seed)) {
+        reasons <- c(reasons, "selection and evaluation share a posterior subsample seed")
+    }
+    reasons
+}
+
+#' Apply the agreed decision to a study run
+#'
+#' Only the proposed pair against the current app pair gets a verdict; other
+#' strategies are descriptive. At each of the three pool sizes the proposed
+#' pair is promising when the empirical Bernstein lower bound on the mean paired
+#' difference in first-place credit is above zero in the main scenario (5%
+#' error split over three sizes and both tails, so 0.05 / 6 per tail) and the
+#' mean difference is nonnegative in all eight approved stress scenarios. The
+#' verdict needs a complete, unaltered run of the approved settings and types
+#' with recorded, separate tournament streams ([pool_verdict_blockers()]);
+#' otherwise `promising` is `NA` and `blocked` says why. Any results table
+#' still gets the summary, so exploratory subsets can be read without a claim.
+#' The coverage is for the three sizes of one run, not across seasons or other
+#' comparisons.
+#'
+#' @param study Result of [run_pool_study()], or any results table (exploratory).
+#' @param decided Strategy that can receive a verdict.
+#' @param baseline Strategy it is compared against.
+#' @return A tibble per pool size and strategy from [pool_rule_summary()] with
+#'   `blocked` and `promising` (`TRUE`, `FALSE` or `NA`).
+#' @keywords internal
+promising_strategies <- function(study, decided = "proposed", baseline = "current_app") {
+    results <- if (inherits(study, "pool_study")) study$results else study
+    blocked <- paste(pool_verdict_blockers(study, baseline), collapse = "; ")
+    summary <- pool_rule_summary(results)
+    if (blocked == "" && !setequal(summary$pool[summary$strategy == decided], names(pool_credit_plan()$people))) {
+        blocked <- "a pool size is missing for the decided strategy"
+    }
+    summary %>%
+        dplyr::mutate(
+            blocked = dplyr::case_when(strategy != decided ~ "descriptive only", missing != "" ~ "incomplete settings",
+                TRUE ~ blocked),
+            promising = dplyr::if_else(blocked == "", rule, NA))
 }
 
 #' Team-by-round shares when every game is a fair coin
@@ -480,42 +690,57 @@ approved_pool_scenarios <- function() {
 #' evaluation fields.
 #'
 #' @param games Games from [flatten_bracket_games()].
-#' @param selection_outcomes,evaluation_outcomes Independent tournament
-#'   matrices; identical matrices are refused.
+#' @param selection_outcomes,evaluation_outcomes Tournament matrices, from
+#'   [simulate_study_outcomes()] with different seeds for a verdict. Distinct
+#'   matrices alone do not establish independence, so matrices without a valid
+#'   generation record can run but get no verdict.
 #' @param types,mix Person types and the assumed mix (main scenario).
 #' @param strategies Named list of fixed pairs, including `baseline`.
 #' @param baseline Strategy compared against (the current app pair).
 #' @param people Pool sizes in people, including us.
 #' @param scenarios Named list of scenario settings: `reuse`, and optionally
 #'   `herd`, `distinct_champions` and `mix`. Must include `main`.
-#' @param selection_seed,evaluation_seed Different seeds for the two fields.
+#' @param selection_seed,evaluation_seed Seeds for the two opponent fields.
+#'   They must differ from each other and from the recorded outcome seeds as
+#'   whole numbers (1, 1L and 1.0 are the same seed).
 #' @param max_moves Credit-search move budget per start.
 #' @return A list with `results` (a [compare_pool_strategies()] tibble with a
 #'   `scenario` column), `proposed` (pairs by pool size), `search` diagnostics,
 #'   `overlap` (actual agreement by scenario) and `rates` (simulated
-#'   team-by-round rates against shares by scenario).
+#'   team-by-round rates against shares by scenario), with class `pool_study`
+#'   and `provenance`: the run id, baseline, pool sizes, seeds, outcome stream
+#'   records, the types and whether they match [pool_person_types()], the
+#'   settings and realized sharing each simulation actually used, and a
+#'   fingerprint of `results`.
 #' @keywords internal
 run_pool_study <- function(games, selection_outcomes, evaluation_outcomes, types, mix = NULL, strategies,
                            baseline, people = pool_credit_plan()$people, scenarios = approved_pool_scenarios(),
                            selection_seed, evaluation_seed, max_moves = 200L) {
-    if (identical(selection_outcomes, evaluation_outcomes) || identical(selection_seed, evaluation_seed)) {
-        stop_with_message("Selection and evaluation need different tournaments and seeds")
+    streams <- list(selection = outcome_stream(selection_outcomes), evaluation = outcome_stream(evaluation_outcomes))
+    seeds <- c(selection_field = check_stream_seed(selection_seed), evaluation_field = check_stream_seed(evaluation_seed),
+        selection_outcomes = streams$selection$seed, evaluation_outcomes = streams$evaluation$seed)
+    if (anyDuplicated(seeds)) {
+        stop_with_message("Selection and evaluation need different seeds for every random stream")
     }
-    if (!"main" %in% names(scenarios)) stop_with_message("Scenarios need a main scenario")
+    if (!"main" %in% names(scenarios) || anyDuplicated(names(scenarios)) || any(names(scenarios) == "")) {
+        stop_with_message("Scenarios need unique names, including main")
+    }
     for (scenario in scenarios) {
-        # A misspelled setting would otherwise be ignored silently.
-        if (!is.list(scenario) || is.null(scenario$reuse) ||
+        # A misspelled or repeated setting would otherwise be ignored silently.
+        if (!is.list(scenario) || is.null(scenario$reuse) || anyDuplicated(names(scenario)) ||
             !all(names(scenario) %in% c("reuse", "herd", "distinct_champions", "mix"))) {
-            stop_with_message("Each scenario needs reuse and only reuse, herd, distinct_champions or mix")
+            stop_with_message("Each scenario needs reuse and only reuse, herd, distinct_champions or mix, once each")
         }
     }
+    if (!baseline %in% names(strategies)) stop_with_message("The baseline strategy is missing")
     names(people) <- names(people) %||% as.character(people)
     opponents <- max(people) - 1L
     field_for <- function(outcomes, scenario, seed) {
         opponent <- simulate_opponent_scores(games, outcomes, types, scenario$mix %||% mix, opponents,
             reuse = scenario$reuse, herd = scenario$herd %||% 0,
             distinct_champions = isTRUE(scenario$distinct_champions), seed = seed)
-        list(fields = nested_pool_fields(opponent, people), overlap = opponent$overlap, rates = opponent$rates)
+        list(fields = nested_pool_fields(opponent, people), overlap = opponent$overlap, rates = opponent$rates,
+            settings = opponent$settings, realized = opponent$realized)
     }
     selection <- field_for(selection_outcomes, scenarios$main, selection_seed)
     searches <- lapply(selection$fields, function(field) {
@@ -523,17 +748,30 @@ run_pool_study <- function(games, selection_outcomes, evaluation_outcomes, types
     })
     proposed <- lapply(searches, `[[`, "pair")
     all_strategies <- c(strategies, list(proposed = proposed))
-    evaluated <- lapply(names(scenarios), function(name) {
+    evaluated <- stats::setNames(lapply(names(scenarios), function(name) {
         drawn <- field_for(evaluation_outcomes, scenarios[[name]], evaluation_seed)
         list(results = dplyr::mutate(compare_pool_strategies(games, evaluation_outcomes, drawn$fields,
                 all_strategies, baseline), scenario = name, .before = 1L),
             overlap = dplyr::mutate(drawn$overlap, scenario = name, .before = 1L),
-            rates = dplyr::mutate(drawn$rates, scenario = name, .before = 1L))
-    })
-    list(results = do.call(rbind, lapply(evaluated, `[[`, "results")), proposed = proposed,
+            rates = dplyr::mutate(drawn$rates, scenario = name, .before = 1L),
+            settings = drawn$settings, realized = drawn$realized)
+    }), names(scenarios))
+    approved_types <- "public" %in% names(types) &&
+        isTRUE(tryCatch(identical(names(types), names(pool_person_types(games, types$public))) &&
+            isTRUE(all.equal(unname(types), unname(pool_person_types(games, types$public)), tolerance = 1e-12)),
+            error = function(e) FALSE))
+    run_id <- object_fingerprint(list(Sys.time(), Sys.getpid(), seeds, names(scenarios)))
+    results <- dplyr::mutate(do.call(rbind, lapply(evaluated, `[[`, "results")), run_id = run_id,
+        baseline = baseline)
+    structure(list(results = results, proposed = proposed,
         search = do.call(rbind, lapply(names(searches), function(size) {
             dplyr::mutate(searches[[size]]$starts, pool = size, .before = 1L)
         })),
         overlap = do.call(rbind, lapply(evaluated, `[[`, "overlap")),
-        rates = do.call(rbind, lapply(evaluated, `[[`, "rates")))
+        rates = do.call(rbind, lapply(evaluated, `[[`, "rates")),
+        provenance = list(run_id = run_id, baseline = baseline, people = people, seeds = seeds,
+            outcome_streams = streams, types = types, types_approved = approved_types,
+            settings = lapply(evaluated, `[[`, "settings"), realized = lapply(evaluated, `[[`, "realized"),
+            results_fingerprint = object_fingerprint(results))),
+        class = c("pool_study", "list"))
 }

@@ -125,6 +125,9 @@ test_that("nested pools reuse the first opponents and a field of identical brack
         pool_entry_scores(games, outcomes, pair)[, 2])), 2))
     expect_equal(result$difference, c(0, 0))
     expect_equal(result$difference_lower, c(0, 0))
+    # Eight identical differences of zero: the decision interval spans the whole range.
+    expect_equal(result$bound_lower, c(-1, -1))
+    expect_equal(result$bound_upper, c(1, 1))
 })
 
 test_that("the credit search finds the exhaustive best pair in a small enumerated pool", {
@@ -163,11 +166,11 @@ test_that("the promising rule needs the main interval above zero and no negative
         scenario = rep(c("main", "reuse_0", "herd"), each = 3),
         pool = rep(c("small", "medium", "large"), 3), people = rep(c(10, 50, 500), 3), strategy = "proposed",
         difference = c(0.02, 0.02, 0.01, 0.01, -0.001, 0.02, 0.01, 0.01, 0.00),
-        difference_lower = c(0.001, 0.005, -0.001, 0, 0, 0, 0, 0, 0))
-    verdict <- promising_strategies(results, required = c("reuse_0", "herd"))
-    expect_equal(verdict$promising[match(c("small", "medium", "large"), verdict$pool)], c(TRUE, FALSE, FALSE))
-    expect_identical(unique(promising_strategies(dplyr::filter(results, scenario != "main"), required = c("reuse_0", "herd"))$promising), NA)
-    expect_error(promising_strategies(results, required = character()), "at least one stress")
+        bound_lower = c(0.001, 0.005, -0.001, 0, 0, 0, 0, 0, 0))
+    verdict <- pool_rule_summary(results, required = c("reuse_0", "herd"))
+    expect_equal(verdict$rule[match(c("small", "medium", "large"), verdict$pool)], c(TRUE, FALSE, FALSE))
+    expect_identical(unique(pool_rule_summary(dplyr::filter(results, scenario != "main"), required = c("reuse_0", "herd"))$rule), NA)
+    expect_error(pool_rule_summary(results, required = character()), "at least one stress")
 })
 
 test_that("the paired study runs at 10, 50 and 500 people on shared, independent evaluation draws", {
@@ -176,7 +179,9 @@ test_that("the paired study runs at 10, 50 and 500 people on shared, independent
     weights <- c("First Four" = 0, R1 = 1, R2 = 2, R3 = 4, R4 = 8)
     tree <- annotated_tiny_tree(as.list(names(strength)), weights)
     games <- flatten_bracket_games(tree, weights)
-    simulate <- function(n, seed) simulate_tournament_outcomes(games, list(), list(engine = "fake"), 1L, n, seed)
+    simulate <- function(n, seed, posterior_seed = bracket_posterior_seed + seed) {
+        simulate_study_outcomes(games, list(), list(engine = "fake"), 1L, n, seed, posterior_seed)
+    }
     selection <- simulate(300L, 1L)
     evaluation <- simulate(300L, 2L)
     # Public shares from a flatter view of the same teams, so the public over-backs underdogs.
@@ -228,47 +233,108 @@ test_that("the paired study runs at 10, 50 and 500 people on shared, independent
         herded <- dplyr::filter(study$rates, scenario == name, type == "public")
         expect_true(all(abs(herded$rate - herded$share) < 5 * sqrt(0.25 / nrow(evaluation))), info = name)
     }
-    verdict <- promising_strategies(results)
+    # Only the proposed pair against the current app pair gets a verdict.
+    verdict <- promising_strategies(study)
     expect_equal(nrow(verdict), 3L * 4L)
     expect_true(all(verdict$missing == ""))
-    expect_false(any(is.na(verdict$promising)))
-    expect_false(any(verdict$promising[verdict$strategy == "current_app"]))
-    # Selection and evaluation must not share tournaments or seeds.
+    expect_true(all(verdict$blocked[verdict$strategy == "proposed"] == ""))
+    expect_false(any(is.na(verdict$promising[verdict$strategy == "proposed"])))
+    expect_true(all(is.na(verdict$promising[verdict$strategy != "proposed"])))
+    expect_true(all(verdict$blocked[verdict$strategy != "proposed"] == "descriptive only"))
+    expect_equal(verdict$promising[verdict$strategy == "proposed"], verdict$rule[verdict$strategy == "proposed"])
+    # Selection and evaluation must not share any random stream; 1, 1L and 1.0 are one seed.
     expect_error(run_pool_study(games, selection, selection, list(public = public), strategies = strategies,
-        baseline = "current_app", selection_seed = 1, evaluation_seed = 2), "different tournaments")
+        baseline = "current_app", selection_seed = 101, evaluation_seed = 202), "different seeds")
     expect_error(run_pool_study(games, selection, evaluation, list(public = public), strategies = strategies,
-        baseline = "current_app", selection_seed = 1, evaluation_seed = 1), "different tournaments")
+        baseline = "current_app", selection_seed = 101, evaluation_seed = 101L), "different seeds")
+    expect_error(run_pool_study(games, selection, evaluation, list(public = public), strategies = strategies,
+        baseline = "current_app", selection_seed = 2, evaluation_seed = 202), "different seeds")
+    expect_error(run_pool_study(games, selection, evaluation, list(public = public), strategies = strategies,
+        baseline = "current_app", selection_seed = 101.5, evaluation_seed = 202), "whole number")
+    expect_error(simulate(10L, 1.5), "whole number")
+    # Scenario names and keys must be unique.
+    expect_error(run_pool_study(games, selection, evaluation, types, strategies = strategies, baseline = "current_app",
+        scenarios = list(main = list(reuse = 0.5, reuse = 0.8)), selection_seed = 101, evaluation_seed = 202), "once each")
+    expect_error(run_pool_study(games, selection, evaluation, types, strategies = strategies, baseline = "current_app",
+        scenarios = list(main = list(reuse = 0.5), main = list(reuse = 0.5)), selection_seed = 101, evaluation_seed = 202),
+        "unique names")
+    # The required set cannot be overridden for a verdict.
+    expect_error(promising_strategies(study, required = "reuse_0"), "unused argument")
+    # Altered results, rows from another run, edited records or a plain table get no verdict.
+    blocked_by <- function(x) unique(promising_strategies(x)$blocked[promising_strategies(x)$strategy == "proposed"])
+    edited <- study
+    edited$results$difference[[1]] <- edited$results$difference[[1]] + 0.5
+    expect_match(blocked_by(edited), "results changed")
+    mixed <- study
+    mixed$results$run_id[[1]] <- "another"
+    expect_match(blocked_by(mixed), "another run")
+    faked <- study
+    faked$provenance$realized$herd_0.6[["herd"]] <- 0.3
+    expect_match(blocked_by(faked), "realized sharing differs from the setting: herd_0.6")
+    expect_match(blocked_by(study$results), "exploratory only")
+    expect_true(all(is.na(promising_strategies(study$results)$promising)))
+    # Edited or extended tournaments lose their generation record.
+    changed <- evaluation
+    changed[1, 1] <- changed[1, 1] + 1L
+    expect_null(outcome_stream(changed))
+    expect_null(outcome_stream(rbind(selection, evaluation)))
+    expect_null(outcome_stream(evaluation[1:10, ]))
+    expect_equal(outcome_stream(evaluation)[c("seed", "rows")], list(seed = 2L, rows = 300L))
+    # Reruns that differ from the approved run in one way each get no verdict.
+    rerun <- function(..., selection_outcomes = simulate(40L, 11L), evaluation_outcomes = simulate(40L, 12L),
+                      run_types = types, run_scenarios = scenarios, run_baseline = "current_app") {
+        run_pool_study(games, selection_outcomes, evaluation_outcomes, run_types, strategies = strategies,
+            baseline = run_baseline, scenarios = run_scenarios, selection_seed = 101, evaluation_seed = 202,
+            max_moves = 3L, ...)
+    }
+    control <- rerun()
+    expect_identical(blocked_by(control), "")
+    plain <- rerun(selection_outcomes = unclass(simulate(40L, 11L))[seq_len(40), ],
+        evaluation_outcomes = unclass(simulate(40L, 12L))[seq_len(40), ])
+    expect_match(blocked_by(plain), "generation record")
+    expect_match(blocked_by(rerun(evaluation_outcomes = simulate(40L, 12L, posterior_seed = bracket_posterior_seed + 11L))),
+        "posterior subsample")
+    misset <- scenarios
+    misset$herd_0.6$herd <- 0.3
+    expect_match(blocked_by(rerun(run_scenarios = misset)), "approved values: herd_0.6")
+    flat <- types
+    flat$upset_seeker <- flat$public
+    expect_match(blocked_by(rerun(run_types = flat)), "person types differ")
+    expect_match(blocked_by(rerun(run_baseline = "v1")), "baseline is not current_app")
+    expect_match(blocked_by(rerun(people = c(small = 10L, medium = 50L))), "pool sizes differ")
+    subset_run <- rerun(run_scenarios = scenarios[c("main", "reuse_0")])
+    expect_true(all(is.na(promising_strategies(subset_run)$promising)))
     # A misspelled setting is refused rather than ignored.
     typo <- list(main = list(reuse = 0.5), herd_0.3 = list(reuse = 0.5, hred = 0.3))
     expect_error(run_pool_study(games, selection, evaluation, list(public = public), strategies = strategies,
-        baseline = "current_app", scenarios = typo, selection_seed = 1, evaluation_seed = 2,
+        baseline = "current_app", scenarios = typo, selection_seed = 101, evaluation_seed = 202,
         people = c(small = 3L)), "only reuse, herd")
     expect_error(run_pool_study(games, selection, evaluation, list(public = public), strategies = strategies,
-        baseline = "current_app", scenarios = list(main = list(herd = 0.3)), selection_seed = 1,
-        evaluation_seed = 2, people = c(small = 3L)), "needs reuse")
+        baseline = "current_app", scenarios = list(main = list(herd = 0.3)), selection_seed = 101,
+        evaluation_seed = 202, people = c(small = 3L)), "needs reuse")
 })
 
 test_that("the promising rule makes no claim without every required stress setting", {
     complete <- tibble::tibble(scenario = names(approved_pool_scenarios()), pool = "small", people = 10,
-        strategy = "proposed", difference = 0.02, difference_lower = c(0.01, rep(0, 8)))
+        strategy = "proposed", difference = 0.02, bound_lower = c(0.01, rep(0, 8)))
     # Unchanged controls: complete rows decide the claim either way.
-    expect_true(promising_strategies(complete)$promising)
+    expect_true(pool_rule_summary(complete)$rule)
     negative <- complete
     negative$difference[[4]] <- -0.001
-    expect_false(promising_strategies(negative)$promising)
+    expect_false(pool_rule_summary(negative)$rule)
     # A positive main row alone, or with one required stress missing, makes no claim.
-    expect_identical(promising_strategies(complete[1, ])$promising, NA)
-    expect_identical(promising_strategies(complete[-3, ])$promising, NA)
-    expect_identical(promising_strategies(complete[-1, ])$promising, NA)
+    expect_identical(pool_rule_summary(complete[1, ])$rule, NA)
+    expect_identical(pool_rule_summary(complete[-3, ])$rule, NA)
+    expect_identical(pool_rule_summary(complete[-1, ])$rule, NA)
     missing_value <- complete
     missing_value$difference[[5]] <- NA
-    expect_identical(promising_strategies(missing_value)$promising, NA)
+    expect_identical(pool_rule_summary(missing_value)$rule, NA)
     # The same setting twice for one pool and strategy is refused.
-    expect_error(promising_strategies(rbind(complete, complete[2, ])), "more than once")
+    expect_error(pool_rule_summary(rbind(complete, complete[2, ])), "more than once")
     # One strategy's gap leaves another strategy's complete claim alone.
     two <- rbind(complete, dplyr::mutate(dplyr::filter(complete, scenario != "different_champions"), strategy = "v1"))
-    verdict <- promising_strategies(two)
-    expect_identical(verdict$promising[match(c("proposed", "v1"), verdict$strategy)], c(TRUE, NA))
+    verdict <- pool_rule_summary(two)
+    expect_identical(verdict$rule[match(c("proposed", "v1"), verdict$strategy)], c(TRUE, NA))
     expect_identical(verdict$missing[match(c("proposed", "v1"), verdict$strategy)], c("", "different_champions"))
 })
 
@@ -290,11 +356,11 @@ test_that("the approved scenarios change one setting each and require the full s
     # A claim needs every approved setting: dropping any one leaves no claim, and
     # the complete set still decides (unchanged control).
     complete <- tibble::tibble(scenario = names(scenarios), pool = "small", people = 10, strategy = "proposed",
-        difference = 0.02, difference_lower = 0.01)
-    expect_true(promising_strategies(complete)$promising)
+        difference = 0.02, bound_lower = 0.01)
+    expect_true(pool_rule_summary(complete)$rule)
     for (name in names(scenarios)) {
-        verdict <- promising_strategies(dplyr::filter(complete, scenario != name))
-        expect_identical(verdict$promising, NA, info = name)
+        verdict <- pool_rule_summary(dplyr::filter(complete, scenario != name))
+        expect_identical(verdict$rule, NA, info = name)
         expect_identical(verdict$missing, name, info = name)
     }
 })
@@ -334,4 +400,48 @@ test_that("a person's type holds for both of their brackets", {
     expect_equal(drawn$overlap$picks, 1)
     expect_equal(drawn$overlap$champion, 1)
     expect_lt(abs(drawn$rates$brackets[drawn$rates$type == "chalk"][[1]] / (2 * 10 * nrow(outcomes)) - 0.5), 0.05)
+})
+
+test_that("the empirical Bernstein decision interval matches the formula and blocks rare wins", {
+    delta <- 0.05 / 6
+    expect_equal(pool_decision_delta(), delta)
+    log_term <- log(2 / delta)
+    expected <- function(x) {
+        n <- length(x)
+        radius <- sqrt(2 * sum((x - mean(x))^2) / (n - 1) * log_term / n) + 14 * log_term / (3 * (n - 1))
+        c(lower = max(-1, mean(x) - radius), upper = min(1, mean(x) + radius), radius = radius)
+    }
+    # Four favorable results and 19,996 ties: the old normal interval was above
+    # zero, the decision interval is not.
+    rare <- c(rep(1, 4), rep(0, 19996))
+    expect_gt(mean(rare) - 1.96 * stats::sd(rare) / sqrt(length(rare)), 0)
+    rare_bound <- empirical_bernstein_interval(rare, delta)
+    expect_equal(rare_bound, expected(rare))
+    expect_lt(rare_bound[["lower"]], 0)
+    # All ties: no evidence either way.
+    ties <- empirical_bernstein_interval(rep(0, 20000), delta)
+    expect_equal(ties[["radius"]], 14 * log_term / (3 * 19999))
+    expect_lt(ties[["lower"]], 0)
+    expect_gt(ties[["upper"]], 0)
+    # Reversed differences mirror the interval.
+    gains <- rep(c(0.2, 0, -0.05), length.out = 20000)
+    expect_equal(empirical_bernstein_interval(-gains, delta)[c("lower", "upper")],
+        -empirical_bernstein_interval(gains, delta)[c("upper", "lower")], ignore_attr = TRUE)
+    # Fractional tie credits (for example 2/3 - 1/2 and 1/3 - 1/2) keep their values.
+    fractional <- rep(c(2 / 3 - 1 / 2, 1 / 3 - 1 / 2, 1 / 4, 0), length.out = 20000)
+    expect_equal(empirical_bernstein_interval(fractional, delta), expected(fractional))
+    # A clear gain passes; a small sample cannot, and the ends stay in [-1, 1].
+    clear <- rep(c(0.2, 0), 10000)
+    expect_gt(empirical_bernstein_interval(clear, delta)[["lower"]], 0)
+    expect_equal(empirical_bernstein_interval(c(1, 1), delta)[c("lower", "upper")], c(lower = -1, upper = 1))
+    expect_equal(empirical_bernstein_interval(clear[1:20], delta)[c("lower", "upper")], c(lower = -1, upper = 1))
+    expect_error(empirical_bernstein_interval(1, delta), "at least two")
+    expect_error(empirical_bernstein_interval(c(0.5, 1.5), delta), "inside the known range")
+    expect_error(empirical_bernstein_interval(c(0, 1), 0), "between 0 and 1")
+    # The rule uses the decision bound: rare wins fail, a clear gain passes,
+    # and a missing size blocks the verdict.
+    rows <- function(lower) tibble::tibble(scenario = names(approved_pool_scenarios()), pool = "small", people = 10,
+        strategy = "proposed", difference = 0.0002, bound_lower = c(lower, rep(NA, 8)))
+    expect_false(pool_rule_summary(rows(rare_bound[["lower"]]))$rule)
+    expect_true(pool_rule_summary(rows(empirical_bernstein_interval(clear, delta)[["lower"]]))$rule)
 })
