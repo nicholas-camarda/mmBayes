@@ -54,10 +54,75 @@ public_team_names <- function(x) {
     x
 }
 
-#' Read one resolved 64-team field for the research simulator.
+#' Assemble a versioned offline snapshot from the reviewed private exports.
 #' @keywords internal
-read_public_field <- function(directory, year, games) {
-    data <- read.csv(file.path(directory, "espn_pick_shares_combined_2012_2026.csv"))
+build_public_snapshot <- function(directory) {
+    combined <- "espn_pick_shares_combined_2012_2026.csv"
+    archive <- "espn_who_picked_whom_2012_2023.csv"
+    years <- c(2012:2019, 2021:2026)
+    files <- c(combined, archive, file.path("mrchmadness_raw",
+        paste0("pred.pop.men.", 2024:2026, ".RData")))
+    paths <- file.path(directory, files)
+    hashes <- function() vapply(paths, function(path) {
+        digest::digest(file = path, algo = "sha256")
+    }, character(1), USE.NAMES = FALSE)
+    before <- hashes()
+    data <- read.csv(paths[1], colClasses = c(capture_utc = "character"))
+    old <- read.csv(paths[2], colClasses = c(capture_utc = "character"))
+    cols <- c("R64_pct", "R32_pct", "S16_pct", "E8_pct", "F4_pct", "NCG_pct")
+    stopifnot(setequal(data$season, years), !anyNA(data$season),
+              all(table(data$season) == 64L), !anyDuplicated(data[c("season", "team")]),
+              all(vapply(data[cols], is.numeric, logical(1))),
+              all(vapply(data[c("team","quality","source","capture_utc","source_url")],
+                         function(x) all(nzchar(trimws(x), keepNA = FALSE)), logical(1))))
+    historical <- data[data$season <= 2023, ]
+    key <- function(x) paste(x$season, x$team)
+    stopifnot(nrow(old) == nrow(historical), setequal(key(old), key(historical)))
+    old <- old[match(key(historical), key(old)), ]
+    stopifnot(all(old[cols] == historical[cols]), all(old$capture_utc == historical$capture_utc),
+              all(old$archive_url == historical$source_url))
+    for (year in 2024:2026) {
+        idx <- which(data$season == year)
+        env <- new.env(parent = emptyenv())
+        object <- paste0("pred.pop.men.", year)
+        stopifnot(identical(load(paths[year - 2021], envir = env), object))
+        raw <- env[[object]]
+        stopifnot(nrow(raw) == 64L, setequal(raw$name, data$team[idx]))
+        full <- as.matrix(raw[match(data$team[idx], raw$name), paste0("round", 1:6)])
+        stopifnot(max(abs(as.matrix(data[idx, cols]) / 100 - full)) <= 0.000005 + 1e-12)
+        data[idx, cols] <- 100 * full
+    }
+    rates <- as.matrix(data[cols])
+    stopifnot(all(rates >= 0 & rates <= 100), all(rates[, -1] <= rates[, -6]),
+              identical(before, hashes()))
+    snapshot <- list(version = 1L, inputs = stats::setNames(before, files), data = data)
+    temp <- tempfile(tmpdir = directory)
+    on.exit(unlink(temp))
+    saveRDS(snapshot, temp, compress = FALSE)
+    stopifnot(identical(readRDS(temp), snapshot))
+    sha <- digest::digest(file = temp, algo = "sha256")
+    target <- file.path(directory, paste0("espn-v1-", sha, ".rds"))
+    if (!file.exists(target)) stopifnot(file.rename(temp, target))
+    stopifnot(identical(digest::digest(file = target, algo = "sha256"), sha))
+    target
+}
+
+#' Verify the selected snapshot before loading any season.
+#' @keywords internal
+read_public_field <- function(snapshot, year, games) {
+    sha <- digest::digest(file = snapshot, algo = "sha256")
+    if (basename(snapshot) != paste0("espn-v1-", sha, ".rds")) stop("Snapshot checksum mismatch")
+    bundle <- readRDS(snapshot)
+    stopifnot(identical(bundle$version, 1L))
+    field <- align_public_field(bundle$data, year, games)
+    field$snapshot_sha256 <- sha
+    field
+}
+
+#' Align a season to a resolved field in simulator order.
+#' @keywords internal
+align_public_field <- function(data, year, games) {
+    stopifnot(length(year) == 1L, is.numeric(year), is.finite(year))
     rows <- data[which(data$season == year), ]
     rounds <- c("Round of 64", "Round of 32", "Sweet 16", "Elite 8", "Final Four", "Championship")
     cols <- c("R64_pct", "R32_pct", "S16_pct", "E8_pct", "F4_pct", "NCG_pct")
@@ -67,17 +132,6 @@ read_public_field <- function(directory, year, games) {
               length(games$round) == 63L, all(games$round %in% rounds),
               length(unique(rows$quality)) == 1L, all(nzchar(rows$quality, keepNA = FALSE)))
     p <- as.matrix(rows[cols]) / 100
-    if (year >= 2024) {
-        env <- new.env(parent = emptyenv())
-        key <- paste0("pred.pop.men.", year)
-        stopifnot(identical(load(file.path(directory, "mrchmadness_raw", paste0(key, ".RData")),
-                                 envir = env), key))
-        raw <- env[[key]]
-        stopifnot(nrow(raw) == 64L, setequal(raw$name, rows$team))
-        full <- as.matrix(raw[match(rows$team, raw$name), paste0("round", 1:6)])
-        stopifnot(max(abs(p - full)) <= 0.000005 + 1e-12)
-        p <- full
-    }
     index <- match(games$teams, teams)
     shares <- lapply(seq_along(games$round), function(i) {
         p[index[games$eligible[[i]]], match(games$round[i], rounds)]
@@ -91,9 +145,9 @@ read_public_field <- function(directory, year, games) {
 
 #' Run the paired study with observed pick rates and retain source quality.
 #' @keywords internal
-run_public_pool_study <- function(directory, year, games, ...) {
-    field <- read_public_field(directory, year, games)
+run_public_pool_study <- function(snapshot, year, games, ...) {
+    field <- read_public_field(snapshot, year, games)
     result <- run_pool_study(games = games, types = pool_person_types(games, field$shares), ...)
-    result$public_input <- field[c("season", "quality", "max_change_pct")]
+    result$public_input <- field[c("season", "quality", "max_change_pct", "snapshot_sha256")]
     result
 }

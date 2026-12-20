@@ -25,14 +25,49 @@ test_that("the reader aligns shuffled rows and rejects incomplete fields", {
     rows <- data.frame(team = rev(teams), quality = "fixture", season = 2019,
                        R64_pct = rep(c(40, 60), 32), R32_pct = 25, S16_pct = 12.5,
                        E8_pct = 6.3, F4_pct = 3.1, NCG_pct = 1.6)
-    write.csv(rows, file, row.names = FALSE)
-    field <- read_public_field(path, 2019, games)
+    saveRDS(list(version = 1L, data = rows), file)
+    snapshot <- file.path(path, paste0("espn-v1-", digest::digest(file = file, algo = "sha256"), ".rds"))
+    expect_true(file.rename(file, snapshot))
+    field <- read_public_field(snapshot, 2019, games)
+    cat("changed", file = snapshot, append = TRUE)
+    expect_error(read_public_field(snapshot, 2019, games), "checksum")
     expect_equal(field$shares[[1]], c(.6, .4))
     expect_equal(field$quality, "fixture")
     expect_equal(field$shares[[63]], rep(1/64, 64))
-    write.csv(rows[-1, ], file, row.names = FALSE)
-    expect_error(read_public_field(path, 2019, games))
+    expect_error(align_public_field(rows[-1, ], 2019, games))
     rows$team[1] <- rows$team[2]
-    write.csv(rows, file, row.names = FALSE)
-    expect_error(read_public_field(path, 2019, games))
+    expect_error(align_public_field(rows, 2019, games))
+})
+
+test_that("snapshot creation rejects disagreement and preserves prior snapshots", {
+    path <- tempfile()
+    dir.create(path)
+    dir.create(file.path(path, "mrchmadness_raw"))
+    rows <- expand.grid(team = paste0("T", 1:64), season = c(2012:2019, 2021:2026),
+                        stringsAsFactors = FALSE)
+    rows$source <- rows$quality <- rows$capture_utc <- rows$source_url <- "fixture"
+    cols <- c("R64_pct", "R32_pct", "S16_pct", "E8_pct", "F4_pct", "NCG_pct")
+    for (i in 1:6) rows[[cols[i]]] <- round(100 / 2^i, 3)
+    old <- rows[rows$season <= 2023, ]
+    old$archive_url <- old$source_url
+    write.csv(old, file.path(path, "espn_who_picked_whom_2012_2023.csv"), row.names = FALSE)
+    combined <- file.path(path, "espn_pick_shares_combined_2012_2026.csv")
+    write.csv(rows, combined, row.names = FALSE)
+    raw <- data.frame(name = unique(rows$team))
+    for (i in 1:6) raw[[paste0("round", i)]] <- 1 / 2^i
+    for (year in 2024:2026) {
+        key <- paste0("pred.pop.men.", year)
+        assign(key, raw)
+        save(list = key, file = file.path(path, "mrchmadness_raw", paste0(key, ".RData")))
+    }
+    snapshot <- build_public_snapshot(path)
+    expect_identical(build_public_snapshot(path), snapshot)
+    rows$R64_pct[1] <- 49
+    write.csv(rows, combined, row.names = FALSE)
+    expect_error(build_public_snapshot(path))
+    rows$R64_pct[1] <- 50
+    rows$R64_pct[nrow(rows)] <- 49
+    write.csv(rows, combined, row.names = FALSE)
+    expect_error(build_public_snapshot(path))
+    expect_true(all(readRDS(snapshot)$data$R64_pct == 50))
 })
