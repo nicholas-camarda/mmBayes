@@ -389,7 +389,7 @@ build_entry_sets_payload <- function(chosen) {
 #' @param draws Number of posterior draws.
 #' @param actual_play_in_results Optional completed current-year play-in games.
 #' @param pool_settings Settings from [resolve_pool_settings()].
-#' @param ... Passed to [choose_entry_set()] (simulation counts and seeds).
+#' @param ... Passed to `choose_entry_set()` (simulation counts and seeds).
 #'
 #' @return Candidate bundles as from [generate_pool_entries()].
 #' @export

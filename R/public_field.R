@@ -67,8 +67,8 @@ build_public_snapshot <- function(directory) {
         digest::digest(file = path, algo = "sha256")
     }, character(1), USE.NAMES = FALSE)
     before <- hashes()
-    data <- read.csv(paths[1], colClasses = c(capture_utc = "character"))
-    old <- read.csv(paths[2], colClasses = c(capture_utc = "character"))
+    data <- utils::read.csv(paths[1], colClasses = c(capture_utc = "character"))
+    old <- utils::read.csv(paths[2], colClasses = c(capture_utc = "character"))
     cols <- c("R64_pct", "R32_pct", "S16_pct", "E8_pct", "F4_pct", "NCG_pct")
     stopifnot(setequal(data$season, years), !anyNA(data$season),
               all(table(data$season) == 64L), !anyDuplicated(data[c("season", "team")]),

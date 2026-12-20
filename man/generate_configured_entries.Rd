@@ -24,7 +24,7 @@ generate_configured_entries(
 
 \item{pool_settings}{Settings from \code{\link[=resolve_pool_settings]{resolve_pool_settings()}}.}
 
-\item{...}{Passed to \code{\link[=choose_entry_set]{choose_entry_set()}} (simulation counts and seeds).}
+\item{...}{Passed to \code{choose_entry_set()} (simulation counts and seeds).}
 }
 \value{
 Candidate bundles as from \code{\link[=generate_pool_entries]{generate_pool_entries()}}.
