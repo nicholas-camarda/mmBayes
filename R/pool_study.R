@@ -375,32 +375,100 @@ compare_pool_strategies <- function(games, outcomes, fields, strategies, baselin
 #'
 #' At each pool size a strategy is promising only when the whole 95% paired
 #' interval against the baseline is above zero in the main scenario and the
-#' mean difference is nonnegative in every stress scenario.
+#' mean difference is nonnegative in every stress scenario. A claim needs the
+#' main row and every required stress row, each with values. Otherwise
+#' `promising` is `NA` (no claim either way) and `missing` names the absent
+#' settings, so exploratory subsets still summarize. Stress rows beyond the
+#' required ones also count.
 #'
 #' @param results Rows from [run_pool_study()] with a `scenario` column.
 #' @param main Name of the main scenario.
-#' @return A tibble per pool size and strategy with `promising`.
+#' @param required Stress scenarios that must be present for a claim. The
+#'   default is every approved stress in [approved_pool_scenarios()].
+#' @return A tibble per pool size and strategy with `main_lower`,
+#'   `worst_stress_difference`, `missing` (comma-separated, empty when
+#'   complete) and `promising` (`TRUE`, `FALSE` or `NA`).
 #' @keywords internal
-promising_strategies <- function(results, main = "main") {
-    if (!main %in% results$scenario) stop_with_message("The main scenario is missing")
+promising_strategies <- function(results, main = "main",
+                                 required = setdiff(names(approved_pool_scenarios()), "main")) {
+    required <- setdiff(required, main)
+    if (!length(required)) stop_with_message("A claim needs at least one stress scenario")
+    if (anyDuplicated(results[c("pool", "strategy", "scenario")])) {
+        stop_with_message("A scenario appears more than once for a pool size and strategy")
+    }
     results %>%
         dplyr::group_by(pool, people, strategy) %>%
         dplyr::summarise(
-            main_lower = difference_lower[scenario == main],
+            main_lower = if (any(scenario == main)) difference_lower[scenario == main] else NA_real_,
             worst_stress_difference = if (any(scenario != main)) min(difference[scenario != main]) else NA_real_,
-            promising = main_lower > 0 && all(difference[scenario != main] >= 0),
-            .groups = "drop")
+            missing = paste(c(setdiff(c(main, required), scenario),
+                scenario[is.na(difference) | (scenario == main & is.na(difference_lower))]), collapse = ","),
+            .groups = "drop") %>%
+        dplyr::mutate(promising = dplyr::if_else(missing == "", main_lower > 0 & worst_stress_difference >= 0, NA))
 }
 
-#' Default scenarios: the owner's reuse value, its checks and forced champions
+#' Team-by-round shares when every game is a fair coin
 #'
-#' Herding and the competitor mix need agreed values and are added by the
-#' caller (see [run_pool_study()]).
-#' @return A named list of scenario settings.
+#' A team that must win d undecided games to reach and win a game is picked to
+#' win it with probability 0.5^d. Decided Opening Round games count as won.
+#' @param games Games from [flatten_bracket_games()].
+#' @return Shares aligned with `games$eligible`.
 #' @keywords internal
-pool_reuse_scenarios <- function() {
-    list(main = list(reuse = 0.5), reuse_0 = list(reuse = 0), reuse_0.8 = list(reuse = 0.8),
-        reuse_1 = list(reuse = 1), different_champions = list(reuse = 0.5, distinct_champions = TRUE))
+coin_flip_shares <- function(games) {
+    shares <- vector("list", length(games$round))
+    for (g in seq_along(shares)) {
+        if (games$resolved[[g]] > 0L) {
+            shares[[g]] <- 1
+            next
+        }
+        side <- function(child, team) {
+            if (child > 0L) shares[[child]] else rep(1, length(team))
+        }
+        shares[[g]] <- 0.5 * c(side(games$left[[g]], games$left_team[[g]]),
+            side(games$right[[g]], games$right_team[[g]]))
+    }
+    shares
+}
+
+#' The approved competitor types for #96
+#'
+#' `public` uses the public team-by-round shares. `model` uses the forecast's
+#' advancement probabilities (`games$win_prob`), computed before any simulated
+#' tournament. `upset_seeker` uses shares halfway between the public shares and
+#' [coin_flip_shares()]; an average of two coherent share sets is coherent.
+#' @param games Games from [flatten_bracket_games()].
+#' @param public Public shares (see [check_pick_shares()]).
+#' @return A named list of three share sets.
+#' @keywords internal
+pool_person_types <- function(games, public) {
+    check_pick_shares(games, public)
+    coin <- coin_flip_shares(games)
+    list(public = public, model = games$win_prob,
+        upset_seeker = lapply(seq_along(public), function(g) (public[[g]] + coin[[g]]) / 2))
+}
+
+#' The approved scenarios for #96
+#'
+#' Main: public shares and a 0.5 chance of sharing each draw between a person's
+#' two brackets. Stresses, each changing one thing from main: reuse 0, 0.8 and
+#' 1; forced different champions; a pool-wide common draw with probability 0.3
+#' and, separately, 0.6; and two person mixes without a common draw, half
+#' public and half model, and half public and half upset seekers. A person's
+#' type holds for both brackets. All settings are hypothetical.
+#' @return A named list of scenario settings for [run_pool_study()], with type
+#'   names from [pool_person_types()].
+#' @keywords internal
+approved_pool_scenarios <- function() {
+    mix <- function(public, model, upset_seeker) c(public = public, model = model, upset_seeker = upset_seeker)
+    list(main = list(reuse = 0.5, mix = mix(1, 0, 0)),
+        reuse_0 = list(reuse = 0, mix = mix(1, 0, 0)),
+        reuse_0.8 = list(reuse = 0.8, mix = mix(1, 0, 0)),
+        reuse_1 = list(reuse = 1, mix = mix(1, 0, 0)),
+        different_champions = list(reuse = 0.5, distinct_champions = TRUE, mix = mix(1, 0, 0)),
+        herd_0.3 = list(reuse = 0.5, herd = 0.3, mix = mix(1, 0, 0)),
+        herd_0.6 = list(reuse = 0.5, herd = 0.6, mix = mix(1, 0, 0)),
+        mix_model = list(reuse = 0.5, mix = mix(0.5, 0.5, 0)),
+        mix_upset = list(reuse = 0.5, mix = mix(0.5, 0, 0.5)))
 }
 
 #' Run the paired pool-size comparison
@@ -428,7 +496,7 @@ pool_reuse_scenarios <- function() {
 #'   team-by-round rates against shares by scenario).
 #' @keywords internal
 run_pool_study <- function(games, selection_outcomes, evaluation_outcomes, types, mix = NULL, strategies,
-                           baseline, people = pool_credit_plan()$people, scenarios = pool_reuse_scenarios(),
+                           baseline, people = pool_credit_plan()$people, scenarios = approved_pool_scenarios(),
                            selection_seed, evaluation_seed, max_moves = 200L) {
     if (identical(selection_outcomes, evaluation_outcomes) || identical(selection_seed, evaluation_seed)) {
         stop_with_message("Selection and evaluation need different tournaments and seeds")

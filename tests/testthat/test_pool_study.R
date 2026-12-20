@@ -164,9 +164,10 @@ test_that("the promising rule needs the main interval above zero and no negative
         pool = rep(c("small", "medium", "large"), 3), people = rep(c(10, 50, 500), 3), strategy = "proposed",
         difference = c(0.02, 0.02, 0.01, 0.01, -0.001, 0.02, 0.01, 0.01, 0.00),
         difference_lower = c(0.001, 0.005, -0.001, 0, 0, 0, 0, 0, 0))
-    verdict <- promising_strategies(results)
+    verdict <- promising_strategies(results, required = c("reuse_0", "herd"))
     expect_equal(verdict$promising[match(c("small", "medium", "large"), verdict$pool)], c(TRUE, FALSE, FALSE))
-    expect_error(promising_strategies(dplyr::filter(results, scenario != "main")), "main scenario")
+    expect_identical(unique(promising_strategies(dplyr::filter(results, scenario != "main"), required = c("reuse_0", "herd"))$promising), NA)
+    expect_error(promising_strategies(results, required = character()), "at least one stress")
 })
 
 test_that("the paired study runs at 10, 50 and 500 people on shared, independent evaluation draws", {
@@ -190,11 +191,10 @@ test_that("the paired study runs at 10, 50 and 500 people on shared, independent
         list(), list(engine = "fake"), draws = 1L, round_weights = weights, selection_sims = 300L,
         evaluation_sims = 300L)$vectors
     strategies <- list(v1 = v1, current_app = app, public_favorites = public_favorite_pair(games, public))
-    scenarios <- c(pool_reuse_scenarios(), list(herd = list(reuse = 0.5, herd = 0.3),
-        mix = list(reuse = 0.5, mix = c(public = 0.5, statistical = 0.5))))
-    study <- run_pool_study(games, selection, evaluation, types = list(public = public, statistical = games$win_prob),
-        mix = c(public = 1, statistical = 0), strategies = strategies, baseline = "current_app",
-        scenarios = scenarios, selection_seed = 101, evaluation_seed = 202, max_moves = 30L)
+    scenarios <- approved_pool_scenarios()
+    types <- pool_person_types(games, public)
+    study <- run_pool_study(games, selection, evaluation, types = types, strategies = strategies,
+        baseline = "current_app", selection_seed = 101, evaluation_seed = 202, max_moves = 30L)
     results <- study$results
     expect_equal(nrow(results), length(scenarios) * 3L * 4L)
     expect_setequal(results$people, c(10, 50, 500))
@@ -213,17 +213,117 @@ test_that("the paired study runs at 10, 50 and 500 people on shared, independent
     main_rates <- dplyr::filter(study$rates, scenario == "main", type == "public")
     expect_true(all(abs(main_rates$rate - main_rates$share) < 5 * sqrt(0.25 / main_rates$brackets)))
     # The main rows come from the evaluation tournaments and evaluation field.
-    again <- simulate_opponent_scores(games, evaluation, list(public = public, statistical = games$win_prob),
-        c(public = 1, statistical = 0), opponents = 499L, reuse = 0.5, seed = 202)
+    again <- simulate_opponent_scores(games, evaluation, types, scenarios$main$mix, opponents = 499L, reuse = 0.5,
+        seed = 202)
     expected <- compare_pool_strategies(games, evaluation,
         nested_pool_fields(again, pool_credit_plan()$people), c(strategies, list(proposed = study$proposed)), "current_app")
     expect_equal(results$credit[results$scenario == "main"], expected$credit)
+    # Each type in the mixes keeps its own shares; herding keeps them on average over pools.
+    for (name in c("mix_model", "mix_upset")) {
+        mixed <- dplyr::filter(study$rates, scenario == name, brackets > 0)
+        expect_setequal(unique(mixed$type), c("public", if (name == "mix_model") "model" else "upset_seeker"))
+        expect_true(all(abs(mixed$rate - mixed$share) < 5 * sqrt(0.25 / mixed$brackets)), info = name)
+    }
+    for (name in c("herd_0.3", "herd_0.6")) {
+        herded <- dplyr::filter(study$rates, scenario == name, type == "public")
+        expect_true(all(abs(herded$rate - herded$share) < 5 * sqrt(0.25 / nrow(evaluation))), info = name)
+    }
     verdict <- promising_strategies(results)
     expect_equal(nrow(verdict), 3L * 4L)
+    expect_true(all(verdict$missing == ""))
+    expect_false(any(is.na(verdict$promising)))
     expect_false(any(verdict$promising[verdict$strategy == "current_app"]))
     # Selection and evaluation must not share tournaments or seeds.
     expect_error(run_pool_study(games, selection, selection, list(public = public), strategies = strategies,
         baseline = "current_app", selection_seed = 1, evaluation_seed = 2), "different tournaments")
     expect_error(run_pool_study(games, selection, evaluation, list(public = public), strategies = strategies,
         baseline = "current_app", selection_seed = 1, evaluation_seed = 1), "different tournaments")
+})
+
+test_that("the promising rule makes no claim without every required stress setting", {
+    complete <- tibble::tibble(scenario = names(approved_pool_scenarios()), pool = "small", people = 10,
+        strategy = "proposed", difference = 0.02, difference_lower = c(0.01, rep(0, 8)))
+    # Unchanged controls: complete rows decide the claim either way.
+    expect_true(promising_strategies(complete)$promising)
+    negative <- complete
+    negative$difference[[4]] <- -0.001
+    expect_false(promising_strategies(negative)$promising)
+    # A positive main row alone, or with one required stress missing, makes no claim.
+    expect_identical(promising_strategies(complete[1, ])$promising, NA)
+    expect_identical(promising_strategies(complete[-3, ])$promising, NA)
+    expect_identical(promising_strategies(complete[-1, ])$promising, NA)
+    missing_value <- complete
+    missing_value$difference[[5]] <- NA
+    expect_identical(promising_strategies(missing_value)$promising, NA)
+    # The same setting twice for one pool and strategy is refused.
+    expect_error(promising_strategies(rbind(complete, complete[2, ])), "more than once")
+    # One strategy's gap leaves another strategy's complete claim alone.
+    two <- rbind(complete, dplyr::mutate(dplyr::filter(complete, scenario != "different_champions"), strategy = "v1"))
+    verdict <- promising_strategies(two)
+    expect_identical(verdict$promising[match(c("proposed", "v1"), verdict$strategy)], c(TRUE, NA))
+    expect_identical(verdict$missing[match(c("proposed", "v1"), verdict$strategy)], c("", "different_champions"))
+})
+
+test_that("the approved scenarios change one setting each and require the full set for a claim", {
+    scenarios <- approved_pool_scenarios()
+    expect_identical(names(scenarios), c("main", "reuse_0", "reuse_0.8", "reuse_1", "different_champions",
+        "herd_0.3", "herd_0.6", "mix_model", "mix_upset"))
+    main <- scenarios$main
+    expect_equal(main$reuse, 0.5)
+    expect_equal(main$mix, c(public = 1, model = 0, upset_seeker = 0))
+    changed <- vapply(scenarios[-1], function(x) {
+        paste(sort(setdiff(union(names(x), names(main)), names(which(vapply(names(x), function(k) identical(x[[k]], main[[k]]), logical(1)))))), collapse = ",")
+    }, character(1))
+    expect_equal(unname(changed), c("reuse", "reuse", "reuse", "distinct_champions", "herd", "herd", "mix", "mix"))
+    expect_equal(scenarios$herd_0.3$herd, 0.3)
+    expect_equal(scenarios$herd_0.6$herd, 0.6)
+    expect_equal(scenarios$mix_model$mix, c(public = 0.5, model = 0.5, upset_seeker = 0))
+    expect_equal(scenarios$mix_upset$mix, c(public = 0.5, model = 0, upset_seeker = 0.5))
+    # A claim needs every approved setting: dropping any one leaves no claim, and
+    # the complete set still decides (unchanged control).
+    complete <- tibble::tibble(scenario = names(scenarios), pool = "small", people = 10, strategy = "proposed",
+        difference = 0.02, difference_lower = 0.01)
+    expect_true(promising_strategies(complete)$promising)
+    for (name in names(scenarios)) {
+        verdict <- promising_strategies(dplyr::filter(complete, scenario != name))
+        expect_identical(verdict$promising, NA, info = name)
+        expect_identical(verdict$missing, name, info = name)
+    }
+})
+
+test_that("upset seekers sit halfway between public and coin-flip shares, which stay coherent", {
+    games <- study_setup()$games
+    expect_equal(coin_flip_shares(games), list(c(0.5, 0.5), c(0.5, 0.5), rep(0.25, 4)))
+    types <- pool_person_types(games, study_shares)
+    expect_equal(types$upset_seeker, list(c(0.6, 0.4), c(0.55, 0.45), c(0.375, 0.175, 0.275, 0.175)))
+    expect_identical(types$model, games$win_prob)
+    expect_identical(types$public, study_shares)
+    # Eight slots with one undecided Opening Round game: its two teams need one
+    # more win, so they reach each later round half as often as the others.
+    strength <- stats::setNames(rep(0, 9), paste0("T", 1:9))
+    testthat::local_mocked_bindings(pairwise_win_draws = strength_draws(strength))
+    slots <- c(list(c("T1", "T9")), as.list(paste0("T", 2:8)))
+    open <- flatten_bracket_games(annotated_small_tree(slots, strength), small_weights)
+    coin <- coin_flip_shares(open)
+    root <- length(open$round)
+    expect_equal(coin[[root]][match(match(c("T1", "T9", "T2"), open$teams), open$eligible[[root]])], c(1 / 16, 1 / 16, 1 / 8))
+    expect_silent(check_pick_shares(open, coin))
+    # A decided Opening Round game counts as won.
+    decided <- flatten_bracket_games(annotated_small_tree(slots, strength, play_in_winners = c(T1 = "T9")), small_weights)
+    shares <- coin_flip_shares(decided)
+    expect_equal(shares[[root]][match(match(c("T9", "T2"), decided$teams), decided$eligible[[root]])], c(1 / 8, 1 / 8))
+    expect_silent(check_pick_shares(decided, pool_person_types(decided, decided$win_prob)$upset_seeker))
+})
+
+test_that("a person's type holds for both of their brackets", {
+    games <- study_setup()$games
+    outcomes <- study_setup()$enumerated$outcomes[rep(1:8, 50), ]
+    # Two one-bracket types: if types were drawn per bracket, half of the people
+    # would hold one of each, and their picks would disagree.
+    types <- list(chalk = chalk_shares, upsets = list(c(0, 1), c(0, 1), c(0, 1, 0, 0)))
+    drawn <- simulate_opponent_scores(games, outcomes, types, c(chalk = 0.5, upsets = 0.5), opponents = 10L,
+        reuse = 0, seed = 71)
+    expect_equal(drawn$overlap$picks, 1)
+    expect_equal(drawn$overlap$champion, 1)
+    expect_lt(abs(drawn$rates$brackets[drawn$rates$type == "chalk"][[1]] / (2 * 10 * nrow(outcomes)) - 0.5), 0.05)
 })
