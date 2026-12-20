@@ -171,3 +171,76 @@ test_that("invalid pools and score tables are refused", {
     expect_error(summary_credit(one_row(9, 9, 9), list(top = 9, count = 1)), "one column per entry")
     expect_error(summary_credit(one_row(9, 9), list(top = c(9, 9), count = c(1, 1))), "same tournaments")
 })
+
+# Coherent hand-made shares for the four-team bracket: (T1-T2, T3-T4, final).
+hand_shares <- list(c(0.7, 0.3), c(0.6, 0.4), c(0.5, 0.1, 0.3, 0.1))
+
+test_that("public brackets have hand-worked probabilities and exact team-by-round shares", {
+    setup <- credit_setup()
+    games <- setup$games
+    brackets <- setup$enumerated$outcomes
+    # T1 champion (0.5), then T3 from the other side: (0.6 - 0.3) / (1 - 0.4) = 0.5.
+    expect_equal(public_bracket_probability(games, hand_shares, c(1L, 3L, 1L)), 0.25)
+    # T3 champion (0.3), then T2: (0.3 - 0.1) / (1 - 0.6) = 0.5.
+    expect_equal(public_bracket_probability(games, hand_shares, c(2L, 3L, 3L)), 0.15)
+    for (shares in list(hand_shares, games$win_prob)) {
+        p <- apply(brackets, 1, function(pick) public_bracket_probability(games, shares, pick))
+        expect_equal(sum(p), 1)
+        for (g in seq_along(shares)) {
+            rate <- vapply(games$eligible[[g]], function(team) sum(p[brackets[, g] == team]), numeric(1))
+            expect_equal(rate, shares[[g]], tolerance = 1e-12)
+        }
+    }
+    # An eight-team bracket with an Opening Round game, from the model's probabilities.
+    strength <- withr::with_seed(3, stats::setNames(stats::rnorm(9, sd = 1), paste0("T", 1:9)))
+    testthat::local_mocked_bindings(pairwise_win_draws = strength_draws(strength))
+    slots <- c(list(c("T1", "T9")), as.list(paste0("T", 2:8)))
+    big <- flatten_bracket_games(annotated_small_tree(slots, strength), small_weights)
+    all_brackets <- enumerate_outcomes(big, strength)$outcomes
+    p <- apply(all_brackets, 1, function(pick) public_bracket_probability(big, big$win_prob, pick))
+    expect_equal(sum(p), 1)
+    for (g in seq_along(big$round)) {
+        rate <- vapply(big$eligible[[g]], function(team) sum(p[all_brackets[, g] == team]), numeric(1))
+        expect_equal(unname(rate), big$win_prob[[g]], tolerance = 1e-12, info = paste("game", g))
+    }
+})
+
+test_that("a person's two correlated entries are legal and both keep the public shares", {
+    setup <- credit_setup()
+    games <- setup$games
+    people <- 40000L
+    for (reuse in c(0, 0.7)) {
+        entries <- draw_person_entries(games, hand_shares, people, reuse, seed = 7)
+        both <- rbind(entries$first, entries$second)
+        expect_true(all(apply(both, 1, function(pick) bracket_is_legal(games, pick))))
+        for (g in seq_along(hand_shares)) {
+            for (which in list(entries$first, entries$second, both)) {
+                rate <- vapply(games$eligible[[g]], function(team) mean(which[, g] == team), numeric(1))
+                # Within five binomial standard errors of each share.
+                expect_true(all(abs(rate - hand_shares[[g]]) < 5 * sqrt(0.25 / nrow(which))), info = paste(reuse, g))
+            }
+        }
+        same <- mean(entries$first[, 3] == entries$second[, 3])
+        independent <- sum(hand_shares[[3]]^2)
+        if (reuse == 0) expect_lt(abs(same - independent), 5 * sqrt(0.25 / people))
+        if (reuse > 0) expect_gt(same, independent + 0.2)
+    }
+    identical_entries <- draw_person_entries(games, hand_shares, 200L, 1, seed = 8)
+    expect_identical(identical_entries$first, identical_entries$second)
+    expect_identical(draw_person_entries(games, hand_shares, 50L, 0.5, seed = 9),
+        draw_person_entries(games, hand_shares, 50L, 0.5, seed = 9))
+})
+
+test_that("incoherent shares and bad draw settings are refused", {
+    setup <- credit_setup()
+    games <- setup$games
+    u <- matrix(0.5, 2, 3)
+    expect_error(draw_public_brackets(games, hand_shares[1:2], u), "one value per eligible team")
+    expect_error(draw_public_brackets(games, list(c(0.7, 0.2), c(0.6, 0.4), c(0.5, 0.1, 0.3, 0.1)), u), "sum to one")
+    expect_error(draw_public_brackets(games, list(c(1.1, -0.1), c(0.6, 0.4), c(0.5, 0.1, 0.3, 0.1)), u), "nonnegative")
+    # T2 picked as champion in 40% but to win its first game in only 30%.
+    expect_error(draw_public_brackets(games, list(c(0.7, 0.3), c(0.6, 0.4), c(0.3, 0.4, 0.2, 0.1)), u), "more often than its previous game")
+    expect_error(draw_public_brackets(games, hand_shares, matrix(0.5, 2, 2)), "one column per game")
+    expect_error(draw_public_brackets(games, hand_shares, matrix(1.5, 2, 3)), "one column per game")
+    expect_error(draw_person_entries(games, hand_shares, 5L, 1.2, seed = 1), "between 0 and 1")
+})

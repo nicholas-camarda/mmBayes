@@ -125,3 +125,134 @@ summary_credit <- function(ours, field, entries_per_person = 2L) {
     at_best <- rowSums(ours == best)
     ifelse(best > field$top, 1, ifelse(best == field$top, at_best / (at_best + field$count), 0))
 }
+
+#' Check public team-by-round pick shares against a bracket
+#'
+#' @param games Games from [flatten_bracket_games()].
+#' @param shares List aligned with `games$eligible`: for each game, the share of
+#'   brackets picking each eligible team to win it.
+#' @param tolerance Allowed rounding error.
+#' @return `shares`, invisibly. Each game's shares must be nonnegative and sum to
+#'   one, and no team can be picked to win a game more often than its previous
+#'   game.
+#' @keywords internal
+check_pick_shares <- function(games, shares, tolerance = 1e-9) {
+    if (length(shares) != length(games$eligible) ||
+        !all(lengths(shares) == lengths(games$eligible))) {
+        stop_with_message("Pick shares need one value per eligible team in every game")
+    }
+    for (g in seq_along(shares)) {
+        s <- shares[[g]]
+        if (anyNA(s) || any(s < 0) || abs(sum(s) - 1) > tolerance) {
+            stop_with_message("Each game's pick shares must be nonnegative and sum to one")
+        }
+        for (child in c(games$left[[g]], games$right[[g]])) {
+            if (child == 0L) next
+            inside <- match(games$eligible[[child]], games$eligible[[g]])
+            if (any(s[inside] > shares[[child]] + tolerance)) {
+                stop_with_message("A team cannot be picked to win a game more often than its previous game")
+            }
+        }
+    }
+    invisible(shares)
+}
+
+#' Pick probabilities for one side of a game whose winner came from the other side
+#'
+#' Drawing the champion first and then, in each game, the side the winner did
+#' not come from with these probabilities gives every team its share in every
+#' game: P(u wins child) = s(u, game) + (1 - sum over the child's teams of
+#' s(v, game)) q(u).
+#'
+#' @param games,shares As in [check_pick_shares()].
+#' @param g Game index.
+#' @param child Child game index of `g`.
+#' @return Probabilities over `games$eligible[[child]]`.
+#' @keywords internal
+other_side_probabilities <- function(games, shares, g, child) {
+    above <- shares[[g]][match(games$eligible[[child]], games$eligible[[g]])]
+    rest <- pmax(shares[[child]] - above, 0)
+    if (sum(rest) <= 0) return(shares[[child]])
+    rest / sum(rest)
+}
+
+#' Legal brackets drawn from public team-by-round pick shares
+#'
+#' @param games,shares As in [check_pick_shares()].
+#' @param uniforms Brackets x games matrix of uniform draws; entry `[i, g]`
+#'   decides game `g` of bracket `i` when that game is not already fixed by a
+#'   later pick.
+#' @return Brackets x games matrix of picked team ids. Every bracket is legal,
+#'   and over draws each team wins each game at its share.
+#' @keywords internal
+draw_public_brackets <- function(games, shares, uniforms) {
+    check_pick_shares(games, shares)
+    n_games <- length(games$round)
+    if (!is.matrix(uniforms) || ncol(uniforms) != n_games || anyNA(uniforms) ||
+        any(uniforms < 0 | uniforms > 1)) {
+        stop_with_message("Uniform draws need one column per game")
+    }
+    pick_from <- function(teams, p, u) teams[pmin(findInterval(u, cumsum(p), left.open = TRUE) + 1L, length(teams))]
+    picks <- matrix(0L, nrow(uniforms), n_games)
+    picks[, n_games] <- pick_from(games$eligible[[n_games]], shares[[n_games]], uniforms[, n_games])
+    for (g in rev(seq_len(n_games))) {
+        for (child in c(games$left[[g]], games$right[[g]])) {
+            if (child == 0L) next
+            inherited <- picks[, g] %in% games$eligible[[child]]
+            picks[inherited, child] <- picks[inherited, g]
+            fresh <- !inherited
+            if (any(fresh)) {
+                picks[fresh, child] <- pick_from(games$eligible[[child]],
+                    other_side_probabilities(games, shares, g, child), uniforms[fresh, child])
+            }
+        }
+    }
+    picks
+}
+
+#' Probability that [draw_public_brackets()] returns one bracket
+#' @param games,shares As in [check_pick_shares()].
+#' @param pick A legal pick vector.
+#' @return The exact probability.
+#' @keywords internal
+public_bracket_probability <- function(games, shares, pick) {
+    n_games <- length(pick)
+    prob <- shares[[n_games]][match(pick[[n_games]], games$eligible[[n_games]])]
+    for (g in seq_len(n_games)) {
+        for (child in c(games$left[[g]], games$right[[g]])) {
+            if (child == 0L || pick[[g]] %in% games$eligible[[child]]) next
+            q <- other_side_probabilities(games, shares, g, child)
+            prob <- prob * q[match(pick[[child]], games$eligible[[child]])]
+        }
+    }
+    prob
+}
+
+#' Two correlated public brackets for each simulated person
+#'
+#' Both entries use [draw_public_brackets()]. In each game the second entry
+#' reuses the first entry's uniform draw with probability `reuse`, otherwise it
+#' takes a fresh one. Each entry's draws are still uniform, so each entry on its
+#' own keeps every team's pick share; the two may share a champion. `reuse = 0`
+#' gives independent entries and `reuse = 1` identical ones.
+#'
+#' @param games,shares As in [check_pick_shares()].
+#' @param people Number of simulated people.
+#' @param reuse Probability that a game's draw is shared between a person's
+#'   two entries.
+#' @param seed Random seed.
+#' @return A list with `first` and `second`, each people x games pick matrices.
+#' @keywords internal
+draw_person_entries <- function(games, shares, people, reuse, seed) {
+    if (!is.numeric(reuse) || length(reuse) != 1L || is.na(reuse) || reuse < 0 || reuse > 1) {
+        stop_with_message("The shared-draw probability must be between 0 and 1")
+    }
+    n_games <- length(games$round)
+    withr::with_seed(seed, {
+        first <- matrix(stats::runif(people * n_games), people, n_games)
+        fresh <- matrix(stats::runif(people * n_games), people, n_games)
+        shared <- matrix(stats::runif(people * n_games) < reuse, people, n_games)
+    })
+    list(first = draw_public_brackets(games, shares, first),
+        second = draw_public_brackets(games, shares, ifelse(shared, first, fresh)))
+}
