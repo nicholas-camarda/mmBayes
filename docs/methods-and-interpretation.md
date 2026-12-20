@@ -779,6 +779,12 @@ Recommend the joint strategy only if the average gain is positive, remains at le
 
 The run writes `replay.md`, `seasons.csv`, `picks.csv` and `evidence.rds` under the runtime output directory in `paired_replay/<run_id>/`. A directory ending in `.partial` is unfinished.
 
+### First-place credit in simulated pools
+
+`R/pool_credit.R` scores simulated pools for the pool-size study ([#96](https://github.com/nicholas-camarda/mmBayes/issues/96)). The entry pipeline and dashboards do not use it. The pools have 10, 50 and 500 people including us, and every person enters exactly two brackets, so 20, 100 and 1,000 brackets. In each simulated tournament one unit of first-place credit is split equally among all brackets tied for the highest score, with no tiebreaker. Our credit is the number of our brackets at the top score divided by the number of brackets at that score. A strategy's value is its mean credit over simulated tournaments. Points use the project's round weights. ESPN's points are ten times larger, which changes no ranking or tie.
+
+*How to read it.* If our two brackets and one other bracket tie for first, our credit is 2/3. If our two tie alone, it is 1, and if one of ours is alone on top it is also 1, never 2. Identical brackets entered by different people are separate entries and each takes a share. Credits across all people sum to one in every tournament, so an even share is 1/10, 1/50 or 1/500. Our credit depends on the opponents only through their top score and the number of their brackets at it, so one summary of each simulated field serves every pair compared on that field. Opponent brackets are simulated; [#92](https://github.com/nicholas-camarda/mmBayes/issues/92) found no public pool records to check them against.
+
 ### Effective historical seasons
 
 The configured `history_window` is the number of most recent completed tournaments to train on, or `all` for every completed tournament strictly before the bracket year in the canonical workbooks (2020 had none). The runtime records `effective_historical_years`, `historical_years` and skipped years in the saved result bundle and the dashboard model overview.
