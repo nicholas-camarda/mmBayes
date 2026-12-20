@@ -96,6 +96,20 @@ test_that("resolved play-ins contribute certainty without admitting eliminated t
     field <- align_public_field(rows, 2025, games)
     expect_equal(field$shares[[1]], 1)
     expect_equal(field$shares[[2]], c(.5, .5))
+    expect_error(align_public_field(rbind(rows, transform(rows[1, ], team = teams[65])), 2025, games))
+    games$weight <- unname(default_round_weights()[games$round])
+    first <- draw_public_brackets(games, field$shares, matrix(.001, 2, 64))
+    second <- draw_public_brackets(games, field$shares, matrix(.999, 2, 64))
+    expect_true(all(first[, 1] == 1L & second[, 1] == 1L))
+    expect_false(any(c(first, second) == 65L))
+    expect_true(all(first[, -1] != second[, -1]))
+    expect_equal(entry_overlap(games, first, second)$picks, 0)
+    testthat::local_mocked_bindings(entry_pair_from_uniforms = function(...) list(first = first, second = second))
+    sim <- simulate_opponent_scores(games, first, list(public = field$shares),
+                                    opponents = 1L, reuse = 0, seed = 91L)
+    expect_equal(sim$overlap$picks, 0)
+    expect_equal(sim$scores, cbind(c(192L, 192L), c(0L, 0L)))
+    expect_equal(pool_entry_scores(games, first, list(first[1, ], second[1, ])), sim$scores)
     rows$season <- 2019
     expect_equal(align_public_field(rows, 2019, games)$shares[[1]], 1)
     rows$season <- 2025

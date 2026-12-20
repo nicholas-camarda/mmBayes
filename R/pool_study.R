@@ -69,6 +69,7 @@ simulate_study_outcomes <- function(games, teams_by_name, model_results, draws, 
     outcomes <- simulate_tournament_outcomes(games, teams_by_name, model_results, draws, n_sims, seed,
         posterior_seed = posterior_seed)
     attr(outcomes, "pool_stream") <- list(seed = seed, posterior_seed = posterior_seed, rows = nrow(outcomes),
+        field = object_fingerprint(games),
         fingerprint = object_fingerprint(unclass(outcomes)))
     outcomes
 }
@@ -545,6 +546,11 @@ pool_verdict_blockers <- function(study, baseline = "current_app") {
     run <- study$provenance
     results <- study$results
     reasons <- character()
+    if (!identical(study$public_input$snapshot_sha256, approved_public_snapshot()) ||
+        !identical(run$input_record, pool_input_record(study))) {
+        reasons <- c(reasons, "unverified public inputs or reference pair")
+    }
+    if (!identical(baseline, "current_app")) reasons <- c(reasons, "only current_app is a valid baseline")
     if (!identical(object_fingerprint(results), run$results_fingerprint)) {
         reasons <- c(reasons, "results changed after the run")
     }
@@ -552,7 +558,7 @@ pool_verdict_blockers <- function(study, baseline = "current_app") {
     if (!identical(run$baseline, baseline) || any(results$baseline != baseline)) {
         reasons <- c(reasons, sprintf("baseline is not %s", baseline))
     }
-    if (!identical(unname(run$people), unname(pool_credit_plan()$people))) {
+    if (!identical(run$people, pool_credit_plan()$people)) {
         reasons <- c(reasons, "pool sizes differ from 10, 50 and 500 people")
     }
     if (!isTRUE(run$types_approved)) reasons <- c(reasons, "person types differ from the approved generators")
@@ -606,6 +612,7 @@ pool_verdict_blockers <- function(study, baseline = "current_app") {
 promising_strategies <- function(study, decided = "proposed", baseline = "current_app") {
     results <- if (inherits(study, "pool_study")) study$results else study
     blocked <- paste(pool_verdict_blockers(study, baseline), collapse = "; ")
+    if (!identical(decided, "proposed")) blocked <- "only proposed can receive a verdict"
     summary <- pool_rule_summary(results)
     if (blocked == "" && !setequal(summary$pool[summary$strategy == decided], names(pool_credit_plan()$people))) {
         blocked <- "a pool size is missing for the decided strategy"

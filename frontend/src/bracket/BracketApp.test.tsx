@@ -22,6 +22,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -1022,4 +1023,53 @@ describe("count semantics and scores", () => {
     expect(others).toHaveLength(1);
     expect(picksKey(m, others[0].startPicks)).not.toBe(picksKey(m, submitted));
   });
+});
+
+it("keeps a conflicting draft after reload until the user chooses the saved copy", () => {
+  localStorage.clear();
+  const key = "mmbayes-entries-" + fixture.builder.year;
+  render(<BracketApp payload={fixture} />);
+  fireEvent.click(screen.getByRole("button", { name: "+ Add entry" }));
+  const newer = localStorage.getItem(key)!;
+  const draft = JSON.stringify({
+    previous: null,
+    next: JSON.stringify(JSON.parse(newer).slice(0, -1)),
+  });
+  cleanup();
+  sessionStorage.setItem(key, draft);
+  render(<BracketApp payload={fixture} />);
+  const button = screen.getByRole("button", { name: "Use saved brackets" });
+  vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  fireEvent.click(button);
+  expect(sessionStorage.getItem(key)).toBe(draft);
+  fireEvent.click(button);
+  expect(sessionStorage.getItem(key)).toBeNull();
+  expect(localStorage.getItem(key)).toBe(newer);
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "+ Add entry" }));
+  expect(JSON.parse(localStorage.getItem(key)!)).toHaveLength(JSON.parse(newer).length + 1);
+});
+
+it("recovers a staged edit after the shared write alone fails", async () => {
+  localStorage.clear();
+  const key = "mmbayes-entries-" + fixture.builder.year;
+  const original = Storage.prototype.setItem;
+  const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+    this: Storage,
+    k,
+    v,
+  ) {
+    if (this === localStorage) throw Error("quota");
+    original.call(this, k, v);
+  });
+  render(<BracketApp payload={fixture} />);
+  fireEvent.click(screen.getByRole("button", { name: "+ Add entry" }));
+  expect(await screen.findByRole("alert")).toBeVisible();
+  const saved = JSON.parse(sessionStorage.getItem(key)!).next;
+  expect(localStorage.getItem(key)).toBeNull();
+  spy.mockRestore();
+  cleanup();
+  render(<BracketApp payload={fixture} />);
+  expect(localStorage.getItem(key)).toBe(saved);
+  expect(sessionStorage.getItem(key)).toBeNull();
 });
