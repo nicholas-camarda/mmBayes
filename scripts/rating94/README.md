@@ -63,3 +63,14 @@ Rscript scripts/rating94/plot_coverage.R "$NEW_AUDIT_DIR"
 The R check requires the original season caches. Compare the same 18 seasons and verify day 132 against Selection Sunday. Infer a separate one-to-one mapping each year using dates with a unique final score pairing in the schedule. Require three supporting games, 75% agreement and three exact schedule results after mapping both teams. Keep competing votes in mapping.csv. Compare games on team IDs, winner and score within one day to accommodate calendar differences. For consecutive identical results, require exact dates. Reject reuse. A missing nearby match can reflect a date or identity error. Games outside the comparison have at least one participant absent from that season's detailed-results field. Archive membership is a proxy for official division status.
 
 Recompute possessions from attempts, offensive rebounds and turnovers using the same 0.475 free throw weight. Keep overtime and source disagreement flags in games.csv. The common 40 to 110 screen is applied only in the eligible count. The unmatched existing boxes are in unpaired.csv. The audit does not pool sources or alter the production workbook.
+
+## Fixed-rating archive comparison
+
+Run after the coverage and sensitivity steps with the same season caches. Supply the coverage folder name, verified fixed benchmark folder name and a new run name.
+
+```sh
+Rscript scripts/rating94/archive_replay.R audit07 sensitivity01 archive01
+Rscript scripts/rating94/archive_report.R archive01
+```
+
+The archive supplies both sides of each game, using winner-relative home signs and identical possession weights for the two teams. Fit the existing adjusted efficiencies on games within the original possession bounds. Use the same tournament field and train a separate logistic slope on earlier tournaments for each source. Verify the recomputed ESPN predictors against all stored draws before reusing the fixed search results. Compare the same played slots, scoring rules and optimizer seeds. Each seasonal score is the mean of 20 better-entry scores. The comparison is paired by season, with 2026 shown separately. Source differences include revised statistics, venue coding and game coverage. The comparison cannot isolate the contribution from added games alone.

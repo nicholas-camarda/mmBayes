@@ -91,3 +91,20 @@ test_that("raw checks separate duplicate rows from conflicting keys", {
     expect_equal(dim(draws),c(5L,1000L))
     expect_equal(mean(draws),mean(y),tolerance=.1)
 })
+
+test_that("archive ratings enforce cutoff, field identity and paired possession inputs", {
+    source(testthat::test_path("../../scripts/rating94/archive_model.R"),local=TRUE)
+    g <- data.frame(date=as.Date("2020-01-01")+0:5,w=c("a","b","c","a","d","c"),
+        l=c("b","c","d","c","b","a"),ws=71:76,ls=61:66,location=c(1,0,1,-1,0,1),
+        WFGA=60,LFGA=60,WOR=5,LOR=5,WTO=10,LTO=10,WFTA=10,LFTA=10,poss=69.75)
+    cut <- max(g$date)
+    ids <- letters[1:4]
+    # Reversing field order must reverse the output.
+    fit <- archive_rating(g,ids,cut)
+    expect_equal(archive_rating(g,rev(ids),cut),rev(fit))
+    expect_equal(archive_rating(g[6:1,],ids,cut),fit)
+    expect_error(archive_rating(g,ids,cut-1))
+    expect_error(archive_rating(g,c(ids,"x"),cut))
+    expect_error(archive_rating(rbind(g,g[1,]),ids,cut))
+    expect_error(archive_rating(transform(g,poss=70),ids,cut))
+})
