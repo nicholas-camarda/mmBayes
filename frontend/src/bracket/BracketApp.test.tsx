@@ -1105,3 +1105,26 @@ it.each([null, "[broken"])("keeps the staged copy when recovery finds %s", (valu
   expect(sessionStorage.getItem(key)).toBe(draft);
   expect(localStorage.getItem(key)).toBe(value);
 });
+
+it.each(["changed", "blocked"])("keeps picks when session storage is %s", (reason) => {
+  localStorage.clear();
+  const key = "mmbayes-entries-" + fixture.builder.year;
+  render(<BracketApp payload={fixture} />);
+  const saved = JSON.stringify([{ id: 77, startChampion: entries[0].champion, locks: {} }]);
+  localStorage.setItem(key, saved);
+  fireEvent.click(screen.getByRole("button", { name: "+ Add entry" }));
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  if (reason === "changed") sessionStorage.setItem(key, "another draft");
+  else
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+      throw new Error("storage disabled");
+    });
+  const draft = sessionStorage.getItem(key);
+  expect(draft).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Use saved brackets" }));
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    reason === "changed" ? "draft changed" : "cannot update storage",
+  );
+  expect(sessionStorage.getItem(key)).toBe(draft);
+  expect(localStorage.getItem(key)).toBe(saved);
+});

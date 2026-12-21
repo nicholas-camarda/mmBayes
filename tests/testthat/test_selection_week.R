@@ -134,6 +134,7 @@ test_that("Selection Week previews, retries, and delivers one verified release",
     # must verify using the delivering commit, even after the deadline.
     write_selection_checkpoint(staged, file.path(root, "selection-week", "2027", "status.json"))
     commit <- strrep("b", 40)
+    now <- deadline + 7 * 86400
     recovered <- tick()
     expect_identical(recovered$phase, "ready")
     expect_identical(recovered$source_commit, staged$source_commit)
@@ -195,12 +196,17 @@ test_that("a foreign commit cannot publish or impersonate an existing delivery",
         file.path(root, vault), clock() + 30, clock)
     expect_error(deliver(state, "wrong"), "receipt")
     expect_false(dir.exists(file.path(root, "wrong")))
-    receipt <- jsonlite::read_json(file.path(root, "release_run.json"), simplifyVector = TRUE)
-    receipt$source_commit <- state$source_commit
-    expect_error(publish_release_bundle(list(output = list(path = root)), "2027-03-18",
-        file.path(root, "swapped"), expected_receipt = receipt), "receipt changed")
     valid <- state
     valid$source_commit <- sha
+    publish <- publish_release_bundle
+    testthat::local_mocked_bindings(publish_release_bundle = function(...) {
+        record_completed_release(root, "tournament_sim", 2L, "first", state$source_commit, TRUE)
+        publish(...)
+    })
+    expect_error(deliver(valid, "swapped"), "receipt changed")
+    expect_false(dir.exists(file.path(root, "swapped")))
+    record_completed_release(root, "tournament_sim", 2L, "first", sha, TRUE)
+    testthat::local_mocked_bindings(publish_release_bundle = publish)
     ready <- deliver(valid, "right")
     expect_identical(ready$phase, "ready")
     expect_error(deliver(state, "right"), "does not match")

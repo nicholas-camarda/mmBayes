@@ -216,6 +216,11 @@ run_selection_week <- function(year, config, project_root, publish_root = defaul
         if (identical(state$phase, "ready")) {
             return(finish_selection_release(state, config, publish_root, NULL, clock))
         }
+        if (!is.null(state$release) &&
+            dir.exists(project_publish_release_root(state$release$date, publish_root))) {
+            state <- finish_selection_release(state, config, publish_root, NULL, clock)
+            return(save_status(state, "ready", "Verified entry-ready bracket is in the Project Vault"))
+        }
         if (today > selection_day + 5L) {
             return(save_status(state, "missed_deadline", "Selection Week ended without a verified release"))
         }
@@ -223,11 +228,6 @@ run_selection_week <- function(year, config, project_root, publish_root = defaul
             return(save_status(state, "scheduled", "Historical preparation starts one week before Selection Sunday"))
         }
 
-        if (!is.null(state$release) &&
-            dir.exists(project_publish_release_root(state$release$date, publish_root))) {
-            state <- finish_selection_release(state, config, publish_root, NULL, clock)
-            return(save_status(state, "ready", "Verified entry-ready bracket is in the Project Vault"))
-        }
         state$source_commit <- build_dashboard_build_metadata(project_root)$commit_full
         if (today < selection_day) {
             state <- prepare_selection_history(config, year, state)
