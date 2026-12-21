@@ -16,6 +16,8 @@ import {
 import { pct, roundPlace, signed } from "./format";
 
 interface Props {
+  showChanges?: boolean;
+  comparison?: React.ReactNode;
   model: BracketModel;
   teams: Record<string, BuilderTeam>;
   picks: Picks;
@@ -53,11 +55,12 @@ export function DecisionPanel(props: Props) {
           {props.notice}
         </div>
       )}
+      {!props.selected && props.comparison}
       {props.selected ? (
         <Evidence {...props} gameId={props.selected} />
-      ) : (
+      ) : !props.comparison || !props.showChanges ? (
         <DecisionList {...props} />
-      )}
+      ) : null}
     </aside>
   );
 }
