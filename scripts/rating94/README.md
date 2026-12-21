@@ -30,3 +30,22 @@ Use a zero-intercept logistic model with a normal slope prior of standard deviat
 ## Interpretation
 
 Average squared error over eligible teams within each round, then equally over six rounds. Lower is better. Check played-game log loss, observed advancement frequencies by probability band, and realized higher score under 1/2/4/8/16/32 scoring. A change of -0.001 in Brier score means average squared error fell by one thousandth. Report paired seasonal means and approximate 95% t intervals. Nine seasons give limited precision, rolling fits share training data, and multiple comparisons are exploratory. These intervals concern historical variation across tournaments. The example matchup intervals describe posterior uncertainty in a conditional win probability. No promotion or first-place inference is automated.
+
+## Sensitivity and promotion checks
+
+Use a fresh run name in place of sensitivity01 for another run. Install Rcpp and a C++ toolchain for the research scripts. The original run-9403 history is the 4,000-draw comparator for the last command. Use the corresponding original run name if reproducing with a different seed.
+
+```sh
+Rscript scripts/rating94/sensitivity.R sensitivity01
+Rscript scripts/rating94/select.R sensitivity01
+Rscript scripts/rating94/check_inputs.R sensitivity01
+Rscript scripts/rating94/summarize.R sensitivity01 run-9403
+```
+
+The team effects have prior precision equivalent to 1, 4 or 16 games at average possession count. Larger values shrink ratings more toward the field. Vary that weight in the joint model while keeping the original four comparisons at weight 4. Use 40,000 draws for integration and advancement. The slope grid extends to 5 for stronger shrinkage. Compare the expected slope with the original fit. At each rolling slope mode, record the effective sample size for each training season by dividing squared total likelihood weight by the sum of squared weights. Low values signal that a few strength draws dominate. This diagnostic alone cannot establish convergence.
+
+Each search resamples 4,000 whole tournament strength vectors and uses fresh outcome uniforms. Use paired seeds within each tournament across models. Check the integer move calculation against the original R search for the first seed in all 2016 arms and the 2021 joint arm. Average 20 searches before pairing seasons. The primary test requires a lower round-balanced Brier score with a paired 95% interval excluding zero and no evidence of worse game forecasts. Inspect game log loss and calibration before any promotion. The previously inspected seasons provide retrospective evidence. A future untouched season offers a stronger test.
+
+Check raw keys before deduplication and compare cached file hashes. The upstream field screen requires at least 15 games at cutoff. Unknown conference labels affect schedule summaries. Compare the observed spread of margins, home advantage, extreme margins and total score dispersion with 200 replicated schedules per year at the original prior weight. Replicate paired scores conditional on the observed possession counts, matchups and venues. These checks can reveal mismatches in the Gaussian assumptions but cannot verify the coverage of the latent matchup interval.
+
+The approach draws on [Lopez and Matthews on possession-based NCAA prediction](https://doi.org/10.1515/jqas-2014-0058), [Gneiting and Raftery on proper scoring rules](https://doi.org/10.1198/016214506000001437) and [Stan's predictive checks](https://mc-stan.org/docs/stan-users-guide/ppcs.html). The specific prior weights and promotion rule are project decisions.
