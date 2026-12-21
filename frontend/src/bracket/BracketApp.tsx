@@ -34,7 +34,8 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
     isBenchmark,
     removeEntry,
     saveState,
-    useSharedCopy,
+    restoreSharedCopy,
+    recoveryError,
     recordSubmission,
     notice,
   } = useEntries(builder, model);
@@ -301,10 +302,10 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
         )}
         {saveState === "failed" && (
           <div className="bb-notice bb-entry-notice" role="alert">
-            Changes not saved. Storage is unavailable or has changed. Download your picks from
-            Bracket before closing this tab.
-            {useSharedCopy && (
-              <button type="button" disabled={!!generating} onClick={useSharedCopy}>
+            {recoveryError ?? "Changes not saved. Storage is unavailable or has changed."} Download
+            your picks from Bracket before closing this tab.
+            {restoreSharedCopy && (
+              <button type="button" disabled={!!generating} onClick={restoreSharedCopy}>
                 Use saved brackets
               </button>
             )}

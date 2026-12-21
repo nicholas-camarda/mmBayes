@@ -289,6 +289,7 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
   const previous = useRef(saved.pending ? saved.pending.previous : saved.raw);
   const [pending, setPending] = useState(saved.pending);
   const [saveFailed, setSaveFailed] = useState(saved.raw === undefined);
+  const [recoveryError, setRecoveryError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const saveState = saveFailed ? "failed" : pending ? "pending" : "ok";
   const key = storageKey(builder);
@@ -296,6 +297,7 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
   const busy = useRef(false);
 
   function setEntries(change: (current: Entry[]) => Entry[]) {
+    setRecoveryError(null);
     const updated = change(entries);
     setCurrentEntries(updated);
     if (previous.current === undefined) return;
@@ -343,7 +345,7 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
     };
   }, [key, pending]);
 
-  function useSharedCopy() {
+  function restoreSharedCopy() {
     if (
       !pending ||
       busy.current ||
@@ -353,13 +355,25 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
     )
       return;
     const shared = loadSaved(builder, model, true);
-    if (shared.raw === undefined || shared.raw === null) return;
-    try {
-      if (window.sessionStorage.getItem(key) !== JSON.stringify(pending)) return;
-      window.sessionStorage.removeItem(key);
-    } catch {
+    if (shared.raw === undefined || shared.raw === null) {
+      setRecoveryError(
+        shared.raw === null
+          ? "The saved copy no longer exists. Your draft is still here."
+          : "The saved copy cannot be read. Your draft is still here.",
+      );
       return;
     }
+    try {
+      if (window.sessionStorage.getItem(key) !== JSON.stringify(pending)) {
+        setRecoveryError("The draft changed. Your picks are still here.");
+        return;
+      }
+      window.sessionStorage.removeItem(key);
+    } catch {
+      setRecoveryError("This tab cannot update storage. Your draft is still here.");
+      return;
+    }
+    setRecoveryError(null);
     previous.current = shared.raw;
     nextId.current = Math.max(...shared.entries.map((e) => e.id)) + 1;
     setPending(null);
@@ -620,7 +634,8 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
     isBenchmark,
     removeEntry,
     saveState,
-    useSharedCopy: conflict && pending ? useSharedCopy : null,
+    recoveryError,
+    restoreSharedCopy: conflict && pending ? restoreSharedCopy : null,
     recordSubmission,
     notice,
   };

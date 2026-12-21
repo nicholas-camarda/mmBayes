@@ -70,6 +70,7 @@ record_completed_release <- function(output_dir, prefix, entries, run_id, source
     record <- list(
         run_id = run_id,
         source_commit = source_commit,
+        package_version = as.character(getNamespaceVersion("mmBayes")),
         source_clean = source_clean,
         prefix = prefix,
         entries = entries,
@@ -91,13 +92,14 @@ record_completed_release <- function(output_dir, prefix, entries, run_id, source
 #' @param config Optional project configuration list.
 #' @param release_date A date or date-like value used to name the release.
 #' @param publish_root Base cloud publish root.
+#' @param expected_receipt Selection Week receipt already checked against its checkpoint.
 #' @param before_publish Optional check after staging and just before publication.
 #' @return The release folder, manifest and published deliverable paths.
 #' @keywords internal
 publish_release_bundle <- function(config = NULL,
                                    release_date = Sys.Date(),
                                    publish_root = default_publish_root(),
-                                   before_publish = NULL) {
+                                   before_publish = NULL, expected_receipt = NULL) {
     config <- normalize_project_paths(config %||% load_project_config())
     output_dir <- config$output$path
     release_root <- project_publish_release_root(release_date, publish_root = publish_root)
@@ -110,6 +112,13 @@ publish_release_bundle <- function(config = NULL,
     }
 
     record <- jsonlite::read_json(record_path, simplifyVector = TRUE)
+    if (!is.null(expected_receipt) && !identical(record, expected_receipt)) {
+        stop_with_message("The checked release receipt changed before staging")
+    }
+    if (!is.character(record$package_version) || length(record$package_version) != 1L ||
+        !grepl("^[0-9]+([.][0-9]+)+$", record$package_version)) {
+        stop_with_message("The release record needs the generating package version")
+    }
     if (!isTRUE(record$source_clean) ||
         !isTRUE(grepl("^[[:xdigit:]]{40}$", record$source_commit)) ||
         !isTRUE(grepl("^[[:alnum:]_-]+$", record$run_id))) {
@@ -145,6 +154,7 @@ publish_release_bundle <- function(config = NULL,
         "source: configured runtime output directory",
         sprintf("run_id: %s", record$run_id),
         sprintf("source_commit: %s", record$source_commit),
+        sprintf("package_version: %s", record$package_version),
         "deliverables_dir: deliverables",
         "sha256:",
         sprintf("  - %s  %s", record$files$sha256, paths)

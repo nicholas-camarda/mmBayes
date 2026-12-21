@@ -1,5 +1,14 @@
 import { afterEach, vi, beforeEach, describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { useEntries } from "../components/builder/useEntries";
+import {
+  act,
+  renderHook,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { BracketApp } from "./BracketApp";
 import bracketFixture from "../../../tests/fixtures/dashboard_payload_bracket.json";
 import setsFixture from "../../../tests/fixtures/entry_sets.json";
@@ -189,6 +198,10 @@ describe("entry safety", () => {
       }),
     };
     const final = { ...fixture, builder: { ...fixture.builder, frozen_entries } };
+    const hook = renderHook(() => useEntries(final.builder, model));
+    act(() => hook.result.current.removeEntry(entries[0].id));
+    expect(hook.result.current.entries.map((e) => e.id)).toEqual(entries.map((e) => e.id));
+    hook.unmount();
     const release = render(<BracketApp payload={final} />);
     expect(screen.getAllByRole("tab")).toHaveLength(2);
     fireEvent.click(screen.getByText("Enter on ESPN"));
@@ -1072,4 +1085,23 @@ it("recovers a staged edit after the shared write alone fails", async () => {
   render(<BracketApp payload={fixture} />);
   expect(localStorage.getItem(key)).toBe(saved);
   expect(sessionStorage.getItem(key)).toBeNull();
+});
+
+it.each([null, "[broken"])("keeps the staged copy when recovery finds %s", (value) => {
+  localStorage.clear();
+  const key = "mmbayes-entries-" + fixture.builder.year;
+  render(<BracketApp payload={fixture} />);
+  localStorage.setItem(key, "newer");
+  fireEvent.click(screen.getByRole("button", { name: "+ Add entry" }));
+  const draft = sessionStorage.getItem(key);
+  expect(draft).toBeTruthy();
+  if (value === null) localStorage.removeItem(key);
+  else localStorage.setItem(key, value);
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  fireEvent.click(screen.getByRole("button", { name: "Use saved brackets" }));
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    value === null ? "no longer exists" : "cannot be read",
+  );
+  expect(sessionStorage.getItem(key)).toBe(draft);
+  expect(localStorage.getItem(key)).toBe(value);
 });

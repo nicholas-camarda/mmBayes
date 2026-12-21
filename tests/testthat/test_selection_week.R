@@ -117,6 +117,14 @@ test_that("Selection Week previews, retries, and delivers one verified release",
     expect_true(file.exists(ready$annual_tuning))
     expect_length(list.files(file.path(publish, "releases")), 1L)
     expect_equal(counts["release"], c(release = 2))
+    frozen <- readLines(ready$bracket)
+    original_counts <- counts
+    writeLines("changed upstream", file.path(ready$release$output, "app", "index.html"))
+    results$current_teams <- fake_roster
+    expect_identical(tick()$release, ready$release)
+    expect_identical(counts, original_counts)
+    expect_identical(readLines(ready$bracket), frozen)
+    results$current_teams <- tibble::tibble()
     now <- deadline + 300
     expect_identical(tick()$bracket, ready$bracket)
     expect_equal(counts["release"], c(release = 2))
@@ -140,7 +148,7 @@ test_that("an entry lock during Vault staging leaves the destination untouched",
         writeLines("bracket fixture", path)
     }
     record_completed_release(output, "tournament_sim", 2L, "fixture", strrep("1", 40), TRUE)
-    state <- list(phase = "staged", release = list(
+    state <- list(phase = "staged", source_commit = strrep("1", 40), release = list(
         date = "2027-03-18", output = output, run_id = "fixture", paths = as.list(paths),
         hashes = as.list(release_checksums(output, paths))
     ))
@@ -155,4 +163,33 @@ test_that("an entry lock during Vault staging leaves the destination untouched",
         class = "selection_entry_locked")
     expect_false(dir.exists(project_publish_release_root("2027-03-18", vault)))
     expect_length(list.files(file.path(vault, "releases"), all.files = TRUE, no.. = TRUE), 0L)
+})
+
+
+test_that("a foreign commit cannot publish or impersonate an existing delivery", {
+    root <- withr::local_tempdir()
+    paths <- release_deliverable_manifest(entries = 2L)
+    for (path in file.path(root, paths)) {
+        dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
+        writeLines("synthetic", path)
+    }
+    sha <- strrep("a", 40)
+    record_completed_release(root, "tournament_sim", 2L, "first", sha, TRUE)
+    state <- list(phase = "staged", source_commit = strrep("b", 40), release = list(
+        date = "2027-03-18", output = root, run_id = "first", paths = as.list(paths),
+        hashes = as.list(release_checksums(root, paths))))
+    clock <- function() as.POSIXct("2027-03-18 10:00:00", tz = "UTC")
+    deliver <- function(s, vault) finish_selection_release(s, list(output = list(path = root)),
+        file.path(root, vault), clock() + 30, clock)
+    expect_error(deliver(state, "wrong"), "receipt")
+    expect_false(dir.exists(file.path(root, "wrong")))
+    valid <- state
+    valid$source_commit <- sha
+    ready <- deliver(valid, "right")
+    expect_identical(ready$phase, "ready")
+    expect_error(deliver(state, "right"), "does not match")
+    manifest <- file.path(dirname(dirname(dirname(ready$bracket))), "release_manifest.txt")
+    expect_true(paste0("package_version: ", getNamespaceVersion("mmBayes")) %in% readLines(manifest))
+    cat("source_commit: ", sha, "\n", file = manifest, append = TRUE, sep = "")
+    expect_error(deliver(ready, "right"), "does not match")
 })
