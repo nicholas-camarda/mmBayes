@@ -72,8 +72,11 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
     setSelected(null);
     setChanges(true);
     setPanelOpen(true);
-    requestAnimationFrame(() => document.getElementById("decisions-heading")?.focus());
+    document.getElementById("decisions-heading")?.focus();
   };
+  useEffect(() => {
+    if (panelOpen && !selected && changes) document.getElementById("decisions-heading")?.focus();
+  }, [panelOpen, selected, changes]);
   const startPicks = useMemo(
     () => startingBracket(builder, model, active).picks,
     [builder, model, active],
@@ -369,8 +372,10 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
               <div className="bb-compare">
                 <div aria-live="polite">
                   <small>
-                    {comparison.size ? `${comparison.size} people · ` : ""}Starting pair vs Best
-                    Score
+                    {comparison.size
+                      ? `${comparison.size} people · `
+                      : `Matches pools of ${comparison.matches.join(" and ")} · `}
+                    Starting pair vs Best Score
                   </small>
                   <div>
                     <strong>
@@ -378,6 +383,12 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
                     </strong>
                     {comparison.same ? " · Both champions stayed the same" : ""}
                   </div>
+                  {comparison.edited > 0 && (
+                    <div>
+                      Your draft changed {comparison.edited} of these picks. Green marks only those
+                      still in place.
+                    </div>
+                  )}
                 </div>
                 <label>
                   <input

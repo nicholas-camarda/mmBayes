@@ -57,6 +57,8 @@ export function comparePool(
   if (!total && !preferred) return;
   return {
     groups,
+    matches,
+    edited: groups.reduce((n, g) => n + g.changes.filter((c) => c.edited).length, 0),
     total,
     size,
     slots: sets.games.length * 2,

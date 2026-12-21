@@ -466,6 +466,25 @@ describe("choosing the number of brackets", () => {
     expect(screen.getByText(/50 people · Starting pair/)).toBeVisible();
   });
 
+  it("labels identical pool pairs without guessing the original size on reload", async () => {
+    const payload = poolFixture();
+    const pairs = payload.builder.entry_sets!.pool_pairs!;
+    pairs[500] = pairs[50];
+    const { unmount } = render(<BracketApp payload={payload} />);
+    fireEvent.change(screen.getByRole("combobox", { name: /Strategy/ }), {
+      target: { value: "500" },
+    });
+    fireEvent.click(screen.getByText("Show pool pair"));
+    await screen.findByText(/500 people · Starting pair/);
+    unmount();
+    const { container } = render(<BracketApp payload={payload} />);
+    expect(screen.getByText(/Matches pools of 50 and 500/)).toBeVisible();
+    fireEvent.click(container.querySelector('[data-game="National|Championship|1"]')!);
+    fireEvent.click(container.querySelector(".bb-pick:not(.is-current)")!);
+    expect(screen.getByText(/Your draft changed/)).toBeVisible();
+    expect(container.querySelector(".is-strategy.is-yours")).toBeNull();
+  });
+
   it("reports zero when pool and score pairs coincide", async () => {
     render(<BracketApp payload={poolFixture()} />);
     fireEvent.change(screen.getByRole("combobox", { name: /Strategy/ }), {
