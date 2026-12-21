@@ -13,29 +13,7 @@ n <- 4000L
 grid <- seq(-.2, 3.2, by=.02)
 history <- list()
 
-#' Evaluate team advancement and best realized score, masking unplayed slots.
-evaluate <- function(x, year, eta, opening) {
-    tree <- play_tree(build_bracket_tree(x$field, year), eta, opening$winner)
-    tree <- annotate_best_values(tree, weights)
-    games <- flatten_bracket_games(tree, weights)
-    outcomes <- vapply(games$node, function(node) match(node$sim,games$teams),integer(nrow(eta)))
-    baseline <- choose_pool_entries(tree,x$field)$picks
-    starts <- entry_set_starts(tree,games,lapply(baseline,function(p) picks_to_vector(games,p)),2L)
-    fit <- search_entry_set(games,outcomes,starts)
-    stopifnot(all(fit$starts$converged))
-    actual <- filter(x$actual, round != "First Four")
-    played <- match(paste(actual$region,actual$round,actual$game_index,sep="|"),games$id)
-    stopifnot(!anyNA(played), !anyDuplicated(played))
-    rows <- lapply(seq_along(played),function(k) {
-        g <- played[k]
-        p <- games$node[[g]]$win_prob
-        stopifnot(all(c(actual$teamA[k],actual$teamB[k]) %in% names(p)))
-        data.frame(round=games$round[g],team=names(p),p=unname(p), y=as.integer(names(p)==actual$winner[k]))
-    })
-    scores <- vapply(fit$set,function(pick)
-        sum(games$weight[played]*(games$teams[pick[played]] == actual$winner)),numeric(1))
-    list(rows=bind_rows(rows),best=max(scores), picks=lapply(fit$set,function(pick) games$teams[pick]))
-}
+source("scripts/rating94/evaluate.R")
 
 for (year in as.character(setdiff(2008:2026,2020))) {
     logger::log_info("Starting {year}")
