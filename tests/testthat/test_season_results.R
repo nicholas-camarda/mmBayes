@@ -64,7 +64,7 @@ test_that("a 76-team season scores frozen picks and preserves partial results an
     release <- publish_release_bundle(config, "2027-03-18", vault)
     hashes <- release_checksums(release$deliverables_dir, paths)
     run_root <- file.path(root, "selection-week", year)
-    write_selection_checkpoint(list(phase = "ready", release = list(
+    write_selection_checkpoint(list(phase = "ready", source_commit = strrep("1", 40), release = list(
         run_id = "frozen_fixture", date = "2027-03-18", paths = as.list(paths), hashes = as.list(hashes)
     )), file.path(run_root, "status.json"))
     incoming <- games[rev(which(games$round == "Round of 64")), ]

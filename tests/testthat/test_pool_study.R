@@ -265,6 +265,7 @@ test_that("the paired study runs at 10, 50 and 500 people on shared, independent
         if (change == "app") altered$provenance$app_pair <- rev(app)
         if (change == "shares") altered$provenance$types$public <- list()
         if (change == "season") altered$public_input$season <- 2020L
+        expect_identical(pool_verdict_blockers(altered), "unverified public inputs or reference pair")
         expect_true(all(is.na(promising_strategies(altered)$promising)), info = change)
     }
     expect_equal(nrow(verdict), 3L * 4L)
@@ -312,7 +313,44 @@ test_that("the paired study runs at 10, 50 and 500 people on shared, independent
     expect_null(outcome_stream(rbind(selection, evaluation)))
     expect_null(outcome_stream(evaluation[1:10, ]))
     expect_equal(outcome_stream(evaluation)[c("seed", "rows")], list(seed = 2L, rows = 300L))
-    # Reruns that differ from the approved run in one way each get no verdict.
+    # Isolate each reason on a verified control, in addition to exercising the
+    # exploratory reruns below. Refresh only dependent fixture checksums.
+    expect_identical(pool_verdict_blockers(study), character())
+    reject_only <- function(x, reason) {
+        expect_identical(pool_verdict_blockers(x), reason)
+        expect_true(all(is.na(promising_strategies(x)$promising)))
+    }
+    reject_only(edited, "results changed after the run")
+    reject_only(faked, "realized sharing differs from the setting: herd_0.6")
+    mixed$provenance$results_fingerprint <- object_fingerprint(mixed$results)
+    mixed$provenance$input_record <- pool_input_record(mixed)
+    reject_only(mixed, "rows from another run")
+    changed <- study
+    changed$provenance$baseline <- "v1"
+    reject_only(changed, "baseline is not current_app")
+    changed <- study
+    changed$provenance$people <- unname(changed$provenance$people)
+    reject_only(changed, "pool sizes differ from 10, 50 and 500 people")
+    changed <- study
+    changed$provenance$types_approved <- FALSE
+    reject_only(changed, "person types differ from the approved generators")
+    changed <- study
+    changed$provenance$settings$main <- NULL
+    reject_only(changed, "scenarios differ from the approved set")
+    changed <- study
+    changed$provenance$settings$herd_0.6$herd <- 0.3
+    changed$provenance$realized$herd_0.6[["herd"]] <- 0.3
+    reject_only(changed, "settings differ from the approved values: herd_0.6")
+    changed <- study
+    changed$provenance$outcome_streams$selection <- NULL
+    changed$provenance$input_record <- pool_input_record(changed)
+    reject_only(changed, "tournaments lack a generation record from simulate_study_outcomes()")
+    changed <- study
+    changed$provenance$outcome_streams$selection$posterior_seed <-
+        changed$provenance$outcome_streams$evaluation$posterior_seed
+    changed$provenance$input_record <- pool_input_record(changed)
+    reject_only(changed, "selection and evaluation share a posterior subsample seed")
+    # Exploratory reruns must also report the specific problem.
     rerun <- function(..., selection_outcomes = simulate(40L, 11L), evaluation_outcomes = simulate(40L, 12L),
                       run_types = types, run_scenarios = scenarios, run_baseline = "current_app") {
         run_pool_study(games, selection_outcomes, evaluation_outcomes, run_types, strategies = strategies,

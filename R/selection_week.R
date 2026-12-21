@@ -150,12 +150,13 @@ finish_selection_release <- function(state, config, publish_root, deadline, cloc
             return(state)
         }
         receipt <- jsonlite::read_json(file.path(release$output, "release_run.json"), simplifyVector = TRUE)
-        if (!identical(receipt$run_id, release$run_id) ||
+        if (!identical(receipt$source_commit, state$source_commit) ||
+            !identical(receipt$run_id, release$run_id) ||
             !identical(receipt$files$path, paths) || !identical(receipt$files$sha256, hashes)) {
             stop_with_message("The entry-ready release receipt changed before publishing")
         }
         config$output$path <- release$output
-        publish_release_bundle(config, as.Date(release$date), publish_root, before_publish = function() {
+        publish_release_bundle(config, as.Date(release$date), publish_root, expected_receipt = receipt, before_publish = function() {
             if (clock() >= deadline) {
                 stop(errorCondition("ESPN locked entries before the staged release could be delivered",
                     class = "selection_entry_locked"))
@@ -163,7 +164,8 @@ finish_selection_release <- function(state, config, publish_root, deadline, cloc
         })
     }
     manifest <- readLines(file.path(root, "release_manifest.txt"), warn = FALSE)
-    if (!sprintf("run_id: %s", release$run_id) %in% manifest ||
+    if (!identical(grep("^run_id:", manifest, value = TRUE), sprintf("run_id: %s", release$run_id)) ||
+        !identical(grep("^source_commit:", manifest, value = TRUE), sprintf("source_commit: %s", state$source_commit)) ||
         !identical(release_checksums(deliverables, paths), hashes)) {
         stop_with_message("The dated Project Vault release does not match the staged bracket")
     }
@@ -214,6 +216,11 @@ run_selection_week <- function(year, config, project_root, publish_root = defaul
         if (identical(state$phase, "ready")) {
             return(finish_selection_release(state, config, publish_root, NULL, clock))
         }
+        if (!is.null(state$release) &&
+            dir.exists(project_publish_release_root(state$release$date, publish_root))) {
+            state <- finish_selection_release(state, config, publish_root, NULL, clock)
+            return(save_status(state, "ready", "Verified entry-ready bracket is in the Project Vault"))
+        }
         if (today > selection_day + 5L) {
             return(save_status(state, "missed_deadline", "Selection Week ended without a verified release"))
         }
@@ -230,11 +237,6 @@ run_selection_week <- function(year, config, project_root, publish_root = defaul
         deadline <- read_espn_bracket_deadline(year)
         if (!is.null(deadline)) {
             state$deadline <- format(deadline, "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
-        }
-        if (!is.null(state$release) &&
-            dir.exists(project_publish_release_root(state$release$date, publish_root))) {
-            state <- finish_selection_release(state, config, publish_root, deadline, clock)
-            return(save_status(state, "ready", "Verified entry-ready bracket is in the Project Vault"))
         }
         if (!is.null(deadline) && clock() >= deadline) {
             return(save_status(state, "missed_deadline", "ESPN locked entries before a complete release was delivered"))
