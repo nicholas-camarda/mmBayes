@@ -1,12 +1,16 @@
 # mmBayes
 
+[![Launch Bracket Builder](docs/figures/launch-bracket.svg)](https://nicholas-camarda.github.io/mmBayes/)
+
 [![CI on master](https://github.com/nicholas-camarda/mmBayes/actions/workflows/ci.yml/badge.svg?branch=master&event=push)](https://github.com/nicholas-camarda/mmBayes/actions/workflows/ci.yml)
 
 mmBayes uses Selection Sunday team ratings to predict NCAA men's tournament games and build two brackets for ESPN scoring. In the 2026 demo, the two entries pick Duke and Michigan as champions.
 
-**[Open the 2026 demo](https://nicholas-camarda.github.io/mmBayes/output/app/index.html)** · **[2027 automation runbook](docs/selection-week.md)** · [Model diagnostics](https://nicholas-camarda.github.io/mmBayes/output/app/technical.html)
+**[2026 historical replay](https://nicholas-camarda.github.io/mmBayes/output/app/index.html)** · **[2027 automation runbook](docs/selection-week.md)** · [Model diagnostics](https://nicholas-camarda.github.io/mmBayes/output/app/technical.html)
 
-![The bracket builder with the 2026 field](docs/figures/dashboard-bracket.png)
+Under **Strategy**, choose 10, 50 or 500 people and click **Show pool pair**. Green marks show which picks changed from Best Score. Each person enters two brackets. The replay uses near-lock public picks. The 10- and 50-person strategies are experimental.
+
+[![The bracket builder with the 2026 field](docs/figures/dashboard-bracket.png)](https://nicholas-camarda.github.io/mmBayes/)
 
 ## Try the bracket
 
