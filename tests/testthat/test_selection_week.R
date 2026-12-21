@@ -26,6 +26,7 @@ test_that("Selection Week previews, retries, and delivers one verified release",
     publish <- file.path(root, "vault")
     now <- as.POSIXct("2027-03-10 14:00:00", tz = "America/New_York")
     deadline <- as.POSIXct("2027-03-18 12:15:00", tz = "America/New_York")
+    commit <- strrep("a", 40)
     source_ready <- FALSE
     locked <- FALSE
     delayed <- FALSE
@@ -40,7 +41,7 @@ test_that("Selection Week previews, retries, and delivers one verified release",
     )
     fake_roster <- tibble::tibble(Year = "2027", Region = "East", Seed = 1L, Team = "Team A")
     testthat::local_mocked_bindings(
-        build_dashboard_build_metadata = function(...) list(commit_full = strrep("a", 40)),
+        build_dashboard_build_metadata = function(...) list(commit_full = commit),
         prepare_selection_history = function(config, year, state) {
             counts["prepared"] <<- counts["prepared"] + 1L
             state
@@ -129,6 +130,17 @@ test_that("Selection Week previews, retries, and delivers one verified release",
     expect_identical(tick()$bracket, ready$bracket)
     expect_equal(counts["release"], c(release = 2))
 
+    # A crash after publication can leave a staged checkpoint. A later checkout
+    # must verify using the delivering commit, even after the deadline.
+    write_selection_checkpoint(staged, file.path(root, "selection-week", "2027", "status.json"))
+    commit <- strrep("b", 40)
+    recovered <- tick()
+    expect_identical(recovered$phase, "ready")
+    expect_identical(recovered$source_commit, staged$source_commit)
+    expect_identical(readLines(recovered$bracket), frozen)
+    expect_identical(counts, original_counts)
+    commit <- strrep("a", 40)
+
     # Simulate a fresh run whose final build crosses the published lock.
     config$runtime$root <- file.path(root, "separate-run")
     publish <- file.path(root, "separate-vault")
@@ -183,6 +195,10 @@ test_that("a foreign commit cannot publish or impersonate an existing delivery",
         file.path(root, vault), clock() + 30, clock)
     expect_error(deliver(state, "wrong"), "receipt")
     expect_false(dir.exists(file.path(root, "wrong")))
+    receipt <- jsonlite::read_json(file.path(root, "release_run.json"), simplifyVector = TRUE)
+    receipt$source_commit <- state$source_commit
+    expect_error(publish_release_bundle(list(output = list(path = root)), "2027-03-18",
+        file.path(root, "swapped"), expected_receipt = receipt), "receipt changed")
     valid <- state
     valid$source_commit <- sha
     ready <- deliver(valid, "right")

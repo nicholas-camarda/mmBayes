@@ -225,7 +225,7 @@ run_selection_week <- function(year, config, project_root, publish_root = defaul
 
         if (!is.null(state$release) &&
             dir.exists(project_publish_release_root(state$release$date, publish_root))) {
-            state <- finish_selection_release(state, config, publish_root, deadline, clock)
+            state <- finish_selection_release(state, config, publish_root, NULL, clock)
             return(save_status(state, "ready", "Verified entry-ready bracket is in the Project Vault"))
         }
         state$source_commit <- build_dashboard_build_metadata(project_root)$commit_full
