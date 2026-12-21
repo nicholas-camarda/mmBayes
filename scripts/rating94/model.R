@@ -41,6 +41,7 @@ rating_draws <- function(g, id, n, precision = 4) {
     stopifnot(all(center > abs(strength)))
     cross <- a$home_conference_id != a$away_conference_id
     links <- table(c(a$home_conference_id[cross], a$away_conference_id[cross]))
+    colnames(center) <- as.character(id)
     list(joint = 11.5*log((center+strength)/(center-strength)),
         audit = data.frame(games = nrow(a), teams = length(ids), components,
             cross = sum(cross, na.rm=TRUE), unknown = sum(is.na(cross)),
@@ -115,4 +116,23 @@ replay_names <- function(field) {
     field[field == "Gardner Webb"] <- "Gardner-Webb"
     stopifnot(!anyDuplicated(field), !anyNA(field))
     field
+}
+
+#' Verify the saved ID-to-field association independently from the cutoff games.
+check_field <- function(x, year) {
+    cutoff <- ratings_cutoff_date(as.integer(year))
+    stopifnot(all(x$g$game_date <= cutoff), all(x$field$Year == year),
+        length(x$id)==nrow(x$field), !anyDuplicated(x$id))
+    rat <- compute_team_ratings(x$g, cutoff, espn_conference_names())
+    ix <- match(x$id, rat$espn_team_id)
+    stopifnot(!anyNA(ix),
+        all(normalize_team_key(rat$Team[ix]) == normalize_team_key(x$field$Team)),
+        max(abs(qlogis(rat$Barthag[ix])-x$field$barthag_logit)) < 1e-7)
+}
+
+#' Map posterior columns by team identifier, rejecting missing or extra IDs.
+align_draws <- function(joint, id) {
+    stopifnot(!anyNA(id), !anyDuplicated(id), !anyDuplicated(colnames(joint)),
+        setequal(colnames(joint), as.character(id)))
+    joint[,as.character(id),drop=FALSE]
 }

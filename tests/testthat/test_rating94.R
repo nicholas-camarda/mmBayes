@@ -47,3 +47,11 @@ test_that("replay preserves distinct team names and rejects alias collisions", {
     expect_equal(replay_names(c("Gardner Webb","Other")),c("Gardner-Webb","Other"))
     expect_error(replay_names(c("Gardner-Webb","Gardner Webb")))
 })
+
+test_that("draws align by unique id even after column permutation", {
+    x <- matrix(1:6,2,dimnames=list(NULL,c("C","A","B")))
+    expect_equal(align_draws(x,c("A","B","C")),x[,c(2,3,1)])
+    expect_error(align_draws(x,c("A","B","D")))
+    expect_error(align_draws(x,c("A","B","B")))
+    expect_error(align_draws(unname(x),c("A","B","C")))
+})

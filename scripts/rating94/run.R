@@ -40,10 +40,11 @@ evaluate <- function(x, year, eta, opening) {
 for (year in as.character(setdiff(2008:2026,2020))) {
     logger::log_info("Starting {year}")
     x <- readRDS(file.path(root,paste0(year,".rds")))
+    check_field(x,year)
     set.seed(seed + as.integer(year))
     draws <- rating_draws(x$g,x$id,n)
     print(draws$audit)
-    joint <- draws$joint
+    joint <- align_draws(draws$joint,x$id)
     arms <- list(fixed=matrix(x$field$barthag_logit,1),mean=matrix(colMeans(joint),1),
                  independent=independent_draws(joint),joint=joint)
     main <- filter(x$actual,round!="First Four")
