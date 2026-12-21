@@ -74,3 +74,31 @@ Rscript scripts/rating94/archive_report.R archive01
 ```
 
 The archive supplies both sides of each game, using winner-relative home signs and identical possession weights for the two teams. Fit the existing adjusted efficiencies on games within the original possession bounds. Use the same tournament field and train a separate logistic slope on earlier tournaments for each source. Verify the recomputed ESPN predictors against all stored draws before reusing the fixed search results. Compare the same played slots, scoring rules and optimizer seeds. Each seasonal score is the mean of 20 better-entry scores. The comparison is paired by season, with 2026 shown separately. Source differences include revised statistics, venue coding and game coverage. The comparison cannot isolate the contribution from added games alone.
+
+## Longer history and overtime comparison
+
+Test whether tournaments from 2003 through 2007 help fit the winner model, and whether pace should be screened per 40 minutes. The overtime screen changes only which games are eligible. Complete overtime totals still enter the ratings. The earlier seasons are for training only, so the nine evaluation seasons and the separate 2026 replay are unchanged. The control arm repeats the original archive model and must match its stored results before any comparison is written.
+
+ARCHIVE is the commit-named folder holding the complete archive copy, inside the coverage folder. Use new run names.
+
+```sh
+Rscript scripts/rating94/archive_joint.R audit07 archiveJoint01
+Rscript scripts/rating94/select.R archiveJoint01 joint
+Rscript scripts/rating94/history.R "$ARCHIVE" history94a
+Rscript scripts/rating94/select.R history94a control overtime history both
+Rscript scripts/rating94/history_report.R history94a archiveJoint01 archive01
+```
+
+Apply the promotion rule above to each arm against ESPN. Five archive arms share the same nine tournaments and were chosen after seeing earlier results, so the unadjusted intervals are exploratory.
+
+## Source discrepancies and annual inputs
+
+Classify the score conflicts and suspended games without reference to model performance. The output file must not exist.
+
+```sh
+python3 -B scripts/rating94/reconcile.py "$AUDIT_DIR" "$ESPN_RAW_DIR" "$NEW_CSV"
+python3 -B scripts/rating94/test_annual.py
+python3 -B scripts/rating94/annual_check.py "$RELEASE_DIR" 2026 2026-03-15 68
+```
+
+All 30 score conflicts keep the same winner, and the ESPN schedule agrees with the ESPN box score in each. Two suspended games are matched by their documented dates. The other 339 archive games have no ESPN box score match and remain unexplained. The annual check requires complete games through the cutoff, consistent results, known teams and the expected number of seeds. It reads dates in the 2026 release format and rejects other formats.
