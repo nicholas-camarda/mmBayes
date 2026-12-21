@@ -108,3 +108,12 @@ test_that("archive ratings enforce cutoff, field identity and paired possession 
     expect_error(archive_rating(rbind(g,g[1,]),ids,cut))
     expect_error(archive_rating(transform(g,poss=70),ids,cut))
 })
+
+test_that("pace screening uses the duration of overtime only for eligibility", {
+    source(testthat::test_path("../../scripts/rating94/archive_model.R"),local=TRUE)
+    expect_equal(valid_pace(c(40,110,111,115,130,41),c(0,0,0,1,1,1)),
+        c(TRUE,TRUE,FALSE,TRUE,FALSE,FALSE))
+    expect_error(valid_pace(90,-1))
+    expect_error(valid_pace(90,1.5))
+    expect_error(valid_pace(90,NA))
+})
