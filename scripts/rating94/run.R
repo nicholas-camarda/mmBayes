@@ -48,7 +48,7 @@ for (year in as.character(setdiff(2008:2026,2020))) {
                  independent=independent_draws(joint),joint=joint)
     main <- filter(x$actual,round!="First Four")
     loser <- ifelse(main$teamA==main$winner,main$teamB,main$teamA)
-    field <- x$field$Team
+    field <- x$field$Team <- replay_names(x$field$Team)
     stopifnot(all(c(main$winner,loser) %in% field))
     holdout <- as.integer(year)>=2016
     if (holdout) opening <- paired_replay_opening(year,x$field,x$actual,cuts[cuts$Year==year,])

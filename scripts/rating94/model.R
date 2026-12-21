@@ -109,3 +109,10 @@ play_tree <- function(node, eta, opening) {
     }
     node
 }
+
+#' Align the one known workbook spelling difference with results before matching.
+replay_names <- function(field) {
+    field[field == "Gardner Webb"] <- "Gardner-Webb"
+    stopifnot(!anyDuplicated(field), !anyNA(field))
+    field
+}

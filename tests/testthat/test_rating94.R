@@ -42,3 +42,8 @@ test_that("known play-in retains both original slots but only winner can advance
     expect_error(play_tree(tree,eta,"D"))
     expect_error(slope_draws(list(list(ll=c(1,2),mean_gap2=1)),0:1,2))
 })
+
+test_that("replay preserves distinct team names and rejects alias collisions", {
+    expect_equal(replay_names(c("Gardner Webb","Other")),c("Gardner-Webb","Other"))
+    expect_error(replay_names(c("Gardner-Webb","Gardner Webb")))
+})
