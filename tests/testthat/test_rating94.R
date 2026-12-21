@@ -1,0 +1,44 @@
+source(testthat::test_path("../../scripts/rating94/model.R"), local = TRUE)
+
+test_that("paired games preserve order invariance and require connected schedules", {
+    a <- data.frame(game_id = 1:6, team_id = c(1,1,1,2,2,3),
+        opponent_team_id = c(2,2,3,3,3,4), location = c(1,-1,0,1,0,-1),
+        team_score = 67:72, opponent_team_score = c(70,62,80,77,60,69),
+        poss = 70, home_conference_id = 1, away_conference_id = 2)
+    b <- transform(a, team_id = opponent_team_id, opponent_team_id = team_id,
+        team_score = opponent_team_score, opponent_team_score = team_score, location = -location)
+    set.seed(9)
+    x <- rating_draws(rbind(a,b), 1:4, 100)
+    set.seed(9)
+    expect_equal(x, rating_draws(rbind(b,a), 1:4, 100))
+    expect_equal(x$audit$games, 6)
+    expect_error(rating_draws(rbind(a,b), 1:5, 10))
+    expect_error(rating_draws(rbind(a,b)[rep(c(TRUE,TRUE,FALSE,FALSE,FALSE,TRUE),2),], 1:4, 10), "Disconnected")
+    expect_error(rating_draws(rbind(a,b,a), 1:4, 10))
+})
+
+test_that("shared shifts cancel within conference and persist to the final", {
+    slots <- lapply(LETTERS[1:4], function(team) list(type="slot",teams=team))
+    game <- function(a,b) list(type="game",left=a,right=b)
+    tree <- game(game(slots[[1]],slots[[2]]),game(slots[[3]],slots[[4]]))
+    eta <- matrix(0,100,4,dimnames=list(NULL,LETTERS[1:4]))
+    expect_equal(unname(play_tree(tree,eta,NULL)$win_prob),rep(.25,4))
+    eta[,1:2] <- rep(c(-1,1),50)
+    x <- play_tree(tree,eta,NULL)
+    expect_equal(x$left$win_draws[,1],rep(.5,100))
+    expect_equal(x$win_draws[,1],.5*plogis(eta[,1]))
+    expect_true(all(x$sim == x$left$sim | x$sim == x$right$sim))
+    expect_equal(apply(independent_draws(eta),2,sort),apply(eta,2,sort))
+    expect_equal(season_likelihood(matrix(1,10,2),1),2*log(plogis(1)))
+})
+
+test_that("known play-in retains both original slots but only winner can advance", {
+    slot <- list(type="slot",teams=c("A","B"))
+    tree <- list(type="game",left=slot,right=list(type="slot",teams="C"))
+    eta <- matrix(0,10,3,dimnames=list(NULL,LETTERS[1:3]))
+    result <- play_tree(tree,eta,"B")
+    expect_equal(result$left$win_prob,c(A=0,B=1))
+    expect_equal(result$win_prob,c(B=.5,C=.5))
+    expect_error(play_tree(tree,eta,"D"))
+    expect_error(slope_draws(list(list(ll=c(1,2),mean_gap2=1)),0:1,2))
+})
