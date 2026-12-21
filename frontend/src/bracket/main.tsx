@@ -18,6 +18,7 @@ loadBracketPayload()
       <main className="dashboard">
         <h1>Bracket Dashboard</h1>
         <p role="alert">Failed to load dashboard payload: {error.message}</p>
+        <button onClick={() => location.reload()}>Retry loading</button>
       </main>,
     );
   });

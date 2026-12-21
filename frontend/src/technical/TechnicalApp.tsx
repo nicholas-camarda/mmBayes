@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type {
   BacktestPayload,
   CalibrationRow,
@@ -34,7 +35,18 @@ export function TechnicalApp({ payload }: { payload: TechnicalPayload }) {
             </span>
           </nav>
         </div>
-        <ProductionModel overview={payload.model_overview} />
+        <details>
+          <summary>Model &amp; training details</summary>
+          <ProductionModel overview={payload.model_overview} />
+        </details>
+        {payload.backtest && (
+          <nav className="jump">
+            <a href="#comparison">Comparison</a>
+            <a href="#calibration">Calibration</a>
+            <a href="#yearly">By season</a>
+            <a href="#rounds">By round</a>
+          </nav>
+        )}
       </header>
       <div className="bb-views">
         <Comparison comparison={payload.model_comparison} />
@@ -77,7 +89,8 @@ function ProductionModel({ overview }: { overview?: ModelOverviewPayload }) {
 }
 
 function Comparison({ comparison }: { comparison?: ModelComparisonPayload }) {
-  if (!comparison) {
+  const [metric, setMetric] = useState("2");
+  if (!comparison?.candidates.length) {
     return (
       <section className="bb-card bb-wide" aria-labelledby="comparison">
         <h2 id="comparison">Which winner model</h2>
@@ -101,19 +114,57 @@ function Comparison({ comparison }: { comparison?: ModelComparisonPayload }) {
   return (
     <section className="bb-card bb-wide" aria-labelledby="comparison">
       <h2 id="comparison">Which winner model</h2>
-      <p className="bb-note">
-        Each model is refit for every holdout tournament on earlier seasons only and scored on that
-        tournament's main-bracket games ({years.length} tournaments, {years[0]}-
-        {years[years.length - 1]}
-        {years[0] < 2020 && years[years.length - 1] > 2020 && !years.includes(2020)
-          ? ", no 2020"
-          : ""}
-        ). Lower log loss means more honest probabilities; a calibration slope near 1 means the
-        probabilities are neither too confident nor too timid. The last column compares each
-        Bayesian candidate with the best one tournament by tournament: a difference within about two
-        standard errors is within the noise of {years.length} tournaments.
+      <p>
+        <strong>{label(best.model)} had the lowest average log loss.</strong> It led the Bayesian
+        candidates across {years.length} held-out tournaments. Lower log loss rewards better
+        probability estimates.
       </p>
-      <div className="bb-scroll">
+      <label className="metric">
+        Compare by{" "}
+        <select value={metric} onChange={(e) => setMetric(e.target.value)}>
+          {[
+            "Log loss (SE)",
+            "Brier score",
+            "Accuracy",
+            "Bracket points",
+            "Calibration slope",
+            "Versus best",
+          ].map((m, i) => (
+            <option key={m} value={i + 2}>
+              {m}
+            </option>
+          ))}
+          <option value="all">All metrics</option>
+        </select>
+      </label>
+      <p className="bb-note">
+        {
+          {
+            "2": "SE is the standard error of the average. Small leads may be uncertain.",
+            "3": "Lower is better. This measures the average squared prediction error.",
+            "4": "Share of games predicted correctly.",
+            "5": "Average bracket score out of 192.",
+            "6": "A slope near one suggests appropriate confidence.",
+            "7": "Extra log loss relative to the leading candidate. Smaller is better.",
+          }[metric]
+        }
+      </p>
+      <details>
+        <summary>How the comparison works</summary>
+        <p className="bb-note">
+          Each model is refit for every holdout tournament on earlier seasons only and scored on
+          that tournament's main-bracket games ({years.length} tournaments, {years[0]}-
+          {years[years.length - 1]}
+          {years[0] < 2020 && years[years.length - 1] > 2020 && !years.includes(2020)
+            ? ", no 2020"
+            : ""}
+          ). Lower log loss means more honest probabilities; a calibration slope near 1 means the
+          probabilities are neither too confident nor too timid. The last column compares each
+          Bayesian candidate with the best one tournament by tournament: a difference within about
+          two standard errors is within the noise of {years.length} tournaments.
+        </p>
+      </details>
+      <div className={"bb-scroll compare-table metric-" + metric}>
         <table className="bb-results bb-table">
           <thead>
             <tr>

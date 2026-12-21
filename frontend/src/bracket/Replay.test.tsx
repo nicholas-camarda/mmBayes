@@ -1,0 +1,37 @@
+import { render, screen, fireEvent } from "@testing-library/react";
+import { it, expect, afterEach } from "vitest";
+import { Replay } from "./Replay";
+afterEach(() => {
+  delete window.replayPreview;
+});
+it("keeps pool estimates tied to their replay, size and starting pair", () => {
+  const generic = {
+    baseline: 0.12,
+    pool: 0.13,
+    lower: -0.02,
+    upper: 0.04,
+    trials: 3000,
+    score: 110,
+    best: 111,
+  };
+  window.replayPreview = {
+    year: 2024,
+    estimates: {
+      10: generic,
+      50: { ...generic, pool: 0.14, lower: 0.01 },
+      500: { ...generic, pool: 0.1, upper: -0.01 },
+    },
+    changes: [],
+  };
+  const { container, rerender } = render(<Replay year={2025} size={10} />);
+  expect(container).toBeEmptyDOMElement();
+  rerender(<Replay year={2024} size={10} />);
+  fireEvent.click(screen.getByText(/Too close to call/));
+  expect(screen.getByText("13.00%")).toBeVisible();
+  rerender(<Replay year={2024} size={50} />);
+  fireEvent.click(screen.getByText(/Pool pair ahead/));
+  expect(screen.getByText("14.00%")).toBeVisible();
+  expect(screen.queryByText(/Explore all six/)).toBeNull();
+  rerender(<Replay year={2024} size={500} />);
+  expect(screen.getByText(/Best Score ahead/)).toBeVisible();
+});

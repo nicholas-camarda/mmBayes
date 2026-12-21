@@ -1,3 +1,4 @@
+import { Evidence } from "../../bracket/Replay";
 import type { BracketModel } from "../../lib/bracketModel";
 import type { EntrySetsPayload } from "../../lib/entrySets";
 import type { EntryView } from "./useEntries";
@@ -89,17 +90,20 @@ export function StrategyChanges({
             Entry {group.id} · {group.champion} <small>{group.changes.length} changed</small>
           </h3>
           {group.changes.map((change) => (
-            <button key={change.id} type="button" onClick={() => jump(group.id, change.id)}>
-              <small>
-                {change.place}
-                {change.edited ? " · Edited since" : ""}
-              </small>
-              <span className="bb-switch-row">
-                <span>{change.before}</span>
-                <span>→</span>
-                <strong>{change.after}</strong>
-              </span>
-            </button>
+            <div key={change.id}>
+              <button type="button" onClick={() => jump(group.id, change.id)}>
+                <small>
+                  {change.place}
+                  {change.edited ? " · Edited since" : ""}
+                </small>
+                <span className="bb-switch-row">
+                  <span>{change.before}</span>
+                  <span>→</span>
+                  <strong>{change.after}</strong>
+                </span>
+              </button>
+              {comparison.size === 10 && window.replayPreview && <Evidence game={change.id} />}
+            </div>
           ))}
         </section>
       ))}

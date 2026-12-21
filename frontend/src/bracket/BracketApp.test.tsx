@@ -462,6 +462,7 @@ describe("choosing the number of brackets", () => {
     expect(localStorage.getItem(key)).toBe(saved);
     unmount();
     render(<BracketApp payload={payload} />);
+    fireEvent.click(screen.getByRole("button", { name: /Strategy ·/ }));
     expect(screen.getByRole("combobox", { name: /Strategy/ })).toHaveValue("50");
     expect(screen.getByText(/50 people · Starting pair/)).toBeVisible();
   });
@@ -660,6 +661,7 @@ describe("choosing the number of brackets", () => {
     await screen.findByText(/50-person pool/);
     expect(keyOfActive().slice(0, 2)).toEqual(delivered);
     expect(screen.getAllByRole("tab")).toHaveLength(4);
+    fireEvent.click(screen.getByRole("button", { name: /Strategy ·/ }));
     fireEvent.change(control, { target: { value: "" } });
     await ask("5");
     expect(await screen.findByText(/Showing 5 brackets chosen together/)).toBeInTheDocument();
