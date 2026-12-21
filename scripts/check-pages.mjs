@@ -13,8 +13,12 @@ try {
     page.setDefaultTimeout(10000);
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
+    page.on("requestfailed", (r) => {
+      if (new URL(r.url()).origin === new URL(root).origin)
+        errors.push(r.url());
+    });
     page.on("response", (r) => {
-      if (r.url().startsWith(new URL(".", root).href) && r.status() >= 400)
+      if (new URL(r.url()).origin === new URL(root).origin && r.status() >= 400)
         errors.push(r.url());
     });
     await page.goto(root);
@@ -34,6 +38,11 @@ try {
         .waitFor();
       assert.equal(await page.locator(".bb-strategy button").count(), count);
     }
+    // Wait for the asynchronous save before simulating a returning visitor.
+    await page.waitForFunction(() => {
+      const key = "mmbayes-entries-2026";
+      return localStorage.getItem(key) && !sessionStorage.getItem(key);
+    });
     await page.reload();
     await page.getByText("6 of 126 picks changed", { exact: true }).waitFor();
     assert.equal(await menu.inputValue(), "10");

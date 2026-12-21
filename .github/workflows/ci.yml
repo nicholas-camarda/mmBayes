@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   r-tests:
@@ -86,7 +86,13 @@ jobs:
       - name: Stage and exercise the public demo
         run: |
           node scripts/build-pages.mjs
-          node scripts/check-pages.mjs
+          preview=$(mktemp -d)
+          ln -s "$PWD/_site" "$preview/mmBayes"
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory "$preview" &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl --retry 5 --retry-connrefused --fail --silent --show-error http://127.0.0.1:8765/mmBayes/ >/dev/null
+          node scripts/check-pages.mjs http://127.0.0.1:8765/mmBayes/
 
       - name: Upload checked site
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'

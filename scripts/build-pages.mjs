@@ -2,6 +2,12 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
+function replaceOnce(html, needle, value) {
+  if (html.split(needle).length !== 2)
+    throw new Error("Expected one " + needle);
+  return html.replace(needle, value);
+}
+
 const target = "_site/output/app";
 const hash = (data) => createHash("sha256").update(data).digest("hex");
 const data = readFileSync("output/app/dashboard_payloads.js");
@@ -23,17 +29,20 @@ for (const page of ["index", "technical"]) {
     const file = `assets/${page}.${ext}`;
     const bytes = readFileSync("frontend/dist/" + file);
     writeFileSync(target + "/" + file, bytes);
-    html = html.replace(
+    html = replaceOnce(
+      html,
       `./${file}"`,
       `./${file}?v=${hash(bytes).slice(0, 12)}"`,
     );
   }
-  html = html.replace(
+  html = replaceOnce(
+    html,
     "./dashboard_payloads.js",
     "./dashboard_payloads.js?v=" + hash(data).slice(0, 12),
   );
   if (page === "index") {
-    html = html.replace(
+    html = replaceOnce(
+      html,
       "<body>",
       `<body>
     <div style="background:#103551;color:white;padding:10px;text-align:center;font:15px system-ui">2026 historical replay · Near-lock public picks · Choose a pool size under Strategy, then Show pool pair</div>`,
