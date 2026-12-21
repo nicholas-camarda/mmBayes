@@ -1,3 +1,4 @@
+import { Hint } from "../components/Hint";
 import { useState } from "react";
 import type {
   BacktestPayload,
@@ -28,6 +29,11 @@ export function TechnicalApp({ payload }: { payload: TechnicalPayload }) {
       <header className="bb-header bb-header--simple">
         <div className="bb-title">
           <h1>{payload.bracket_year} model evidence</h1>
+          <Hint term="Bayesian model">
+            We start with a range of plausible ways a rating gap could affect winning. Past
+            tournament results give more weight to the explanations that predicted those results
+            well.
+          </Hint>
           <nav className="bb-viewtabs" aria-label="Pages">
             <a href="index.html">Bracket</a>
             <span aria-current="page" className="bb-current">
@@ -137,6 +143,10 @@ function Comparison({ comparison }: { comparison?: ModelComparisonPayload }) {
           <option value="all">All metrics</option>
         </select>
       </label>
+      <Hint term="Log loss">
+        Calling a winner at 90% earns a little more credit than at 60%. If that team loses, the 90%
+        forecast pays a much bigger penalty.
+      </Hint>
       <p className="bb-note">
         {
           {
@@ -246,6 +256,10 @@ function Calibration({ backtest }: { backtest: BacktestPayload }) {
   return (
     <section className="bb-card" aria-labelledby="calibration">
       <h2 id="calibration">Are the probabilities honest?</h2>
+      <Hint term="Calibration">
+        Take 100 games where the favorite had a 70% chance. You would expect about 70 wins. A few
+        more or fewer is normal.
+      </Hint>
       <p className="bb-note">
         Every held-out game from the rolling backtest, grouped by the model's chance for team A.
         Each dot is the share of those games team A won, at the group's average predicted chance.
@@ -331,6 +345,10 @@ function YearlyTable({
   return (
     <section className="bb-card" aria-labelledby="yearly">
       <h2 id="yearly">Backtest by tournament</h2>
+      <Hint term="Backtest">
+        For each season we train on earlier tournaments, then score predictions against the games we
+        set aside. This tests how well the model travels to a new year.
+      </Hint>
       <p className="bb-note">
         The production model, refit for each tournament on earlier seasons only and scored on all of
         that tournament's games. Held-out tournaments: {backtest.backtest_years}. Bracket points (of

@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { Evidence, type Change } from "./Evidence";
+import { Hint } from "../components/Hint";
 import type { PoolSize } from "../components/builder/StrategyChanges";
 
 type Estimate = {
@@ -12,7 +13,7 @@ type Estimate = {
 };
 declare global {
   interface Window {
-    replayPreview?: { year: number; estimates: Record<PoolSize, Estimate>; changes: string[] };
+    replayPreview?: { year: number; estimates: Record<PoolSize, Estimate>; changes: Change[] };
   }
 }
 
@@ -35,7 +36,13 @@ export function Replay({ size, year }: { size: PoolSize; year: number }) {
         Starting pair only · {trials.toLocaleString("en-US")} simulated tournaments · {size} people,
         two entries each. Tied winners split first place equally.
       </p>
-      <h3>First-place share</h3>
+      <h3>
+        First-place share
+        <Hint term="Sharing first place">
+          If three brackets tie for first and two are yours, your pair gets two thirds of a win.
+          Average that credit across all simulations.
+        </Hint>
+      </h3>
       <div className="share">
         <span>
           Best Score<b>{(baseline * 100).toFixed(2)}%</b>
@@ -54,43 +61,7 @@ export function Replay({ size, year }: { size: PoolSize; year: number }) {
         These estimates describe the original pair under one simulated opponent mix. Manual edits
         and actual pool results are excluded.
       </p>
-      {size === 10 ? (
-        <Evidence />
-      ) : (
-        <p>Individual switch estimates are available for the 10-person replay only.</p>
-      )}
+      <Evidence size={size} />
     </details>
-  );
-}
-
-export function Evidence({ game }: { game?: string }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [loaded, setLoaded] = useState(false);
-  const index = game ? (window.replayPreview?.changes.indexOf(game) ?? -1) : 0;
-  if (index < 0) return null;
-  return (
-    <>
-      <button
-        className="why"
-        type="button"
-        onClick={() => {
-          setLoaded(true);
-          dialog.current?.showModal();
-        }}
-      >
-        {game ? "Why this pick?" : "Explore all six picks"} ↗
-      </button>
-      <dialog
-        ref={dialog}
-        className="evidence"
-        aria-label="Starting pair evidence"
-        onClose={() => setLoaded(false)}
-      >
-        <button type="button" onClick={() => dialog.current?.close()}>
-          ← Return to bracket
-        </button>
-        {loaded && <iframe title="Why this pick?" src={"./evidence.html#" + index} />}
-      </dialog>
-    </>
   );
 }

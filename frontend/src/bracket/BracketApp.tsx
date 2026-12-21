@@ -1,3 +1,4 @@
+import { Hint } from "../components/Hint";
 import { Replay } from "./Replay";
 import { useEffect, useMemo, useState } from "react";
 import type { BracketPayload } from "../types/payload";
@@ -160,6 +161,10 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
       <header className={view === "entry" ? "bb-header bb-copy" : "bb-header"}>
         <div className="bb-title">
           <h1>{payload.bracket_year} bracket</h1>
+          <Hint term="Two ways to choose">
+            Best Score tries to get one of your brackets as many points as possible. Pool mode asks
+            how often your pair finishes first against other entries.
+          </Hint>
           {window.replayPreview && <small>Preview · Near-lock replay</small>}
           <nav className="bb-viewtabs" aria-label="View">
             <button
@@ -303,6 +308,10 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
                 Entry tools · {active.solution.score.toFixed(1)} expected pts · Score &amp;
                 tiebreaker
               </summary>
+              <Hint term="Expected points">
+                Imagine scoring this entry in thousands of possible tournaments. This is its average
+                score. A riskier pick can lower that average and still help you finish first.
+              </Hint>
               <div className="bb-kpis bb-headkpis">
                 <div>
                   <strong>{active.solution.score.toFixed(1)}</strong>

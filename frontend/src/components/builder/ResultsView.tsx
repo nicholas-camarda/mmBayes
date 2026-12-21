@@ -1,3 +1,4 @@
+import { Hint } from "../Hint";
 import { useMemo } from "react";
 import type { BuilderPayload } from "../../types/payload";
 import type { BracketModel, Picks } from "../../lib/bracketModel";
@@ -65,6 +66,10 @@ export function ResultsView({ builder, model, entries, activeId }: Props) {
             ? "Your draft and recorded submission scores"
             : "How the entries scored"}
         </h2>
+        <Hint term="Scoring">
+          Correct picks earn more in later rounds. A championship pick can outweigh several correct
+          early picks. A recorded entry keeps the picks you marked as submitted.
+        </Hint>
         <p className="bb-note">
           {complete
             ? `All ${MAIN_BRACKET_GAMES} main-bracket games are played.`

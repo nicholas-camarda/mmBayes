@@ -1,3 +1,4 @@
+import { Hint } from "../Hint";
 import type { BuilderPayload, BuilderTeam } from "../../types/payload";
 import {
   matchup,
@@ -56,6 +57,10 @@ function GapCurve({ builder }: { builder: BuilderPayload }) {
   return (
     <section className="bb-card bb-wide" aria-labelledby="gap-curve">
       <h2 id="gap-curve">How a rating gap becomes a win chance</h2>
+      <Hint term="Rating gap">
+        The ratings come from games through Selection Sunday. Earlier tournaments teach us how much
+        that difference has mattered in March.
+      </Hint>
       <p className="bb-note">
         The winner model has one input: the gap in Barthag between the two teams. The line is the
         fitted chance that the stronger team wins, and the band holds 90% of posterior draws. Dots
@@ -143,6 +148,10 @@ function PathHeatmap({ model }: { model: BracketModel }) {
   return (
     <section className="bb-card" aria-labelledby="heatmap">
       <h2 id="heatmap">Where each team is likely to go</h2>
+      <Hint term="Reaching a round">
+        A team with a 60% chance to win each of two games has a 36% chance to win both. Every
+        earlier round matters.
+      </Hint>
       <p className="bb-note">
         Chance to win each round. The 24 teams most likely to reach the Sweet 16.
       </p>

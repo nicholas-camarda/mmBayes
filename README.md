@@ -29,7 +29,7 @@ Rscript tests/testthat.R
 
 ### Run with tournament data
 
-Build the frontend, then copy `config.yml` to a file outside the checkout. Set `data.team_features_path` and `data.game_results_path` to the ratings and results workbooks from the Project Vault. Set the runtime paths for your machine.
+Build the frontend, then copy `config.yml` to a file outside the checkout. Set `data.team_features_path` and `data.game_results_path` to the ratings and results workbooks from the private data folder. Set the runtime paths for your machine.
 
 ```sh
 (cd frontend && npm ci && npm run build)
@@ -42,9 +42,21 @@ The generated bracket opens at `runtime/output/app/index.html` under the default
 
 The winner model uses team ratings through Selection Sunday. The bracket optimizer weights correct picks by ESPN round scoring. The optimizer chooses the two official brackets together to maximize the expected higher score. **Brackets to enter** generates a separate personal set of the requested size using the same rule. Picks must differ, but champions can repeat. The annual tuning report labels the historical v1.0 comparison separately. [Methods and validation](docs/methods-and-interpretation.md#pool-entries)
 
+### The math behind a pick
+
+**How strong are these teams?** Games through Selection Sunday give each team a rating. A separate question is how much a difference in ratings matters in March. Past tournaments teach us that relationship.
+
+**What makes it Bayesian?** Imagine several curves that turn a rating gap into a win chance. A steep curve strongly favors the better team. A flatter one leaves more room for upsets. The *prior* describes which curves are plausible before seeing tournament results. Each observed result gives more weight to curves that assigned it a higher probability. The updated weights form the *posterior*. We average win chances across draws from that distribution.
+
+**Can we be confident about a coin flip?** Yes. If nearly every plausible curve gives a matchup a 49–51% chance, we have a precise estimate of a very unpredictable game. The spread of those estimates holds the team ratings fixed.
+
+**Why can a favorite be a risky bracket pick?** Suppose a team has a 60% chance to reach a game and a 55% chance to win once there. Its chance to advance through that game is only $0.60 \times 0.55 = 0.33$. If half the pool picks it to advance, a win also helps many rivals. The pool strategy evaluates both brackets together against simulated opponents.
+
+[See the equation and a worked odds example](docs/methods-and-interpretation.md#likelihood) · [How to interpret the simulation](docs/methods-and-interpretation.md#reading-a-pool-comparison)
+
 ## Selection Sunday runbook
 
-The 2027 Mac jobs deliver two entry-ready brackets and the tuning report in the dated Project Vault release. Open `deliverables/app/index.html` when the forecast is ready and copy the picks and both championship scores into ESPN by hand. The [runbook](docs/selection-week.md) covers scheduling, the preview, and automatic scoring.
+The 2027 Mac jobs deliver two entry-ready brackets and the tuning report in the dated release folder. Open `deliverables/app/index.html` when the forecast is ready and copy the picks and both championship scores into ESPN by hand. The [runbook](docs/selection-week.md) covers scheduling, the preview, and automatic scoring.
 
 ## Limits
 

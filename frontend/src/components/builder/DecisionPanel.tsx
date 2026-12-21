@@ -1,3 +1,4 @@
+import { Hint } from "../Hint";
 import { useEffect, useRef } from "react";
 import type { BuilderTeam } from "../../types/payload";
 import {
@@ -239,7 +240,13 @@ function Evidence({
         </thead>
         <tbody>
           <tr>
-            <th scope="row">Barthag (used by the model)</th>
+            <th scope="row">
+              Barthag (used by the model)
+              <Hint term="Barthag">
+                A rating that estimates how often this team would beat an average Division I
+                opponent. Against another strong team, its chances can be much lower.
+              </Hint>
+            </th>
             <StatCells a={teams[a].barthag} b={teams[b].barthag} digits={3} higherIsBetter />
           </tr>
           {STATS.map((stat) => (

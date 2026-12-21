@@ -1,4 +1,4 @@
-import { Evidence } from "../../bracket/Replay";
+import { Evidence } from "../../bracket/Evidence";
 import type { BracketModel } from "../../lib/bracketModel";
 import type { EntrySetsPayload } from "../../lib/entrySets";
 import type { EntryView } from "./useEntries";
@@ -84,7 +84,7 @@ export function StrategyChanges({
         <span />
         <span>Pool pick</span>
       </div>
-      {comparison.groups.map((group) => (
+      {comparison.groups.map((group, index) => (
         <section key={group.id}>
           <h3>
             Entry {group.id} · {group.champion} <small>{group.changes.length} changed</small>
@@ -102,7 +102,9 @@ export function StrategyChanges({
                   <strong>{change.after}</strong>
                 </span>
               </button>
-              {comparison.size === 10 && window.replayPreview && <Evidence game={change.id} />}
+              {comparison.size && window.replayPreview && (
+                <Evidence size={comparison.size} entry={index + 1} game={change.id} />
+              )}
             </div>
           ))}
         </section>
