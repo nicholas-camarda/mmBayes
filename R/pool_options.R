@@ -3,11 +3,12 @@ pool_option_pairs <- function(games, outcomes, shares, starts, seed) {
     settings <- approved_pool_scenarios()$main
     people <- pool_credit_plan()$people
     opponents <- simulate_opponent_scores(games, outcomes, pool_person_types(games, shares),
-        settings$mix, max(people) - 1L, reuse = settings$reuse, seed = seed)
+        settings$mix, max(people) - 1L, reuse = settings$reuse,
+        herd = settings$herd %||% 0, distinct_champions = isTRUE(settings$distinct_champions), seed = seed)
     fields <- nested_pool_fields(opponents, people)
     scored <- games$round != "First Four"
     pairs <- lapply(fields, function(field) {
-        result <- search_credit_pair(games, outcomes, field, starts)
+        result <- search_credit_pair(games, outcomes, field, starts, max_moves = 200L)
         if (!all(result$starts$converged)) stop_with_message("Pool search did not converge")
         unname(lapply(result$pair, function(x) I(games$teams[x[scored]])))
     })

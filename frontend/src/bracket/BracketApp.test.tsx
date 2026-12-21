@@ -448,6 +448,20 @@ describe("choosing the number of brackets", () => {
     expect(screen.getByLabelText("Brackets to enter")).toHaveValue("2");
   });
 
+  it("refuses pool replacement after submission even without edits", async () => {
+    render(<BracketApp payload={poolFixture()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Record submitted picks" }));
+    const key = "mmbayes-entries-" + withSets.builder.year;
+    const saved = localStorage.getItem(key);
+    expect(saved).toContain("submittedPicks");
+    fireEvent.change(screen.getByRole("combobox", { name: /Strategy/ }), {
+      target: { value: "50" },
+    });
+    fireEvent.click(screen.getByText("Show pool pair"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("unchanged");
+    expect(localStorage.getItem(key)).toBe(saved);
+  });
+
   it("blocks duplicate pool brackets and protects user changes", async () => {
     const payload = poolFixture();
     const pairs = payload.builder.entry_sets!.pool_pairs!;
@@ -562,7 +576,7 @@ describe("choosing the number of brackets", () => {
     };
     const release = {
       ...withSets,
-      builder: { ...withSets.builder, frozen_entries },
+      builder: { ...poolFixture().builder, frozen_entries },
     } as BracketPayload;
     render(<BracketApp payload={release} />);
     const delivered = keyOfActive();
@@ -570,6 +584,13 @@ describe("choosing the number of brackets", () => {
     // A delivery starts with none of the user's own brackets, and offers no zero.
     expect(screen.getByLabelText("Brackets to enter")).toHaveValue("");
     expect(screen.queryByRole("button", { name: /Show 0/ })).toBeNull();
+    const control = screen.getByRole("combobox", { name: /Strategy/ });
+    fireEvent.change(control, { target: { value: "50" } });
+    fireEvent.click(screen.getByText("Show pool pair"));
+    await screen.findByText(/50-person pool/);
+    expect(keyOfActive().slice(0, 2)).toEqual(delivered);
+    expect(screen.getAllByRole("tab")).toHaveLength(4);
+    fireEvent.change(control, { target: { value: "" } });
     await ask("5");
     expect(await screen.findByText(/Showing 5 brackets chosen together/)).toBeInTheDocument();
     expect(screen.getAllByRole("tab")).toHaveLength(7);
