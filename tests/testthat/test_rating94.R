@@ -79,3 +79,15 @@ test_that("compiled sensitivity kernels match the original R calculations", {
     expect_equal(sim,simulate94(g,eta,94))
     expect_equal(fast_pair(g,sim,starts),search_entry_set(g,sim,starts))
 })
+
+test_that("raw checks separate duplicate rows from conflicting keys", {
+    source(testthat::test_path("../../scripts/rating94/audit.R"),local=TRUE)
+    rows <- data.frame(game=c(1,1,1,2),team=c(1,1,1,1),points=c(2,2,3,4))
+    expect_equal(key_counts(rows,c("game","team")),c(repeats=1,conflicts=1))
+    set.seed(618)
+    x <- cbind(1,c(-1,0,1,-1,1))
+    y <- c(1,3,4,2,3)
+    draws <- draw_effects(x,y,rep(1,5),1000,4,TRUE)
+    expect_equal(dim(draws),c(5L,1000L))
+    expect_equal(mean(draws),mean(y),tolerance=.1)
+})

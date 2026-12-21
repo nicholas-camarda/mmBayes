@@ -1,14 +1,17 @@
 #' Gaussian regression with a flat global effect, scale prior 1/sigma^2,
 #' and exchangeable team effects with variance sigma^2 / precision.
-draw_effects <- function(x, y, w, n, precision) {
+draw_effects <- function(x, y, w, n, precision, replicate_games = FALSE) {
     design <- x * sqrt(w)
     response <- y * sqrt(w)
     p <- ncol(x)
     r <- chol(crossprod(design) + diag(c(0, rep(precision, p - 1))))
     z <- forwardsolve(t(r), crossprod(design, response))
     scale <- sqrt((sum(response^2) - sum(z^2)) / rchisq(n, length(y) - 1))
-    t(backsolve(r, outer(as.vector(z), rep(1, n)) +
+    coefficients <- t(backsolve(r, outer(as.vector(z), rep(1, n)) +
         sweep(matrix(rnorm(n*p), p), 2, scale, "*")))
+    if (!replicate_games) return(coefficients)
+    noise <- matrix(rnorm(n*length(w)),nrow=length(w))
+    x %*% t(coefficients) + sweep(noise/sqrt(w),2,scale,"*")
 }
 
 #' Split paired efficiencies into game average and half-margin.
