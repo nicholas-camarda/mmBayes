@@ -47,9 +47,12 @@ function Matchup({ row, e }: { row: Change; e: Effect }) {
     <section>
       <h3>Bayesian forecast · What if they meet?</h3>
       <p>
-        We give {row.pick} a <strong>{pct(e.mean, 2)}</strong> chance against {row.back} if they
-        meet. We average over plausible ways that a rating gap translates into a win chance,
-        weighted by how well each explains past tournaments.
+        <strong>Who wins?</strong> {row.pick} {pct(e.mean, 2)} · {row.back} {pct(1 - e.mean, 2)}
+      </p>
+      <p>
+        <strong>How certain are the odds?</strong> Team ratings stay fixed. We vary how much the
+        rating gap matters, drawing on past tournaments. The bars show how closely those estimates
+        agree.
       </p>
       <div
         className="histogram"
@@ -67,14 +70,17 @@ function Matchup({ row, e }: { row: Change; e: Effect }) {
       <p>
         Middle 90% of Bayesian estimates: {pct(e.interval[0], 2)} to {pct(e.interval[1], 2)}.
         <Hint term="Posterior">
-          These are plausible win chances after learning from earlier tournaments. A tight cluster
-          around 50% means we are fairly sure the game is a toss-up.
+          The middle 90% leaves out the lowest and highest 5% of estimates. It excludes uncertainty
+          in the team ratings themselves.
         </Hint>
       </p>
       <p>
         Each bar counts how many of {counts.reduce((a, b) => a + b, 0).toLocaleString("en-US")}{" "}
-        estimates fall in that slice. The scale zooms in on those estimates. Team ratings stay
-        fixed.
+        estimates fall in that slice. The chart zooms in on the odds.
+      </p>
+      <p>
+        Think of a fair coin. You know the odds exactly and still can’t predict the next flip. Even
+        a tight cluster around 50% leaves either team about equally likely to win.
       </p>
     </section>
   );

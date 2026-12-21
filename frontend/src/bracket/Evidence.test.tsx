@@ -72,3 +72,37 @@ it("explains on hover and keyboard focus, supports pinning and dismisses on Esca
   fireEvent.blur(trigger);
   expect(screen.queryByRole("tooltip")).toBeNull();
 });
+it("separates game outcomes from uncertainty about the odds", () => {
+  const item: Change = {
+    entry: 1,
+    size: 50,
+    id: "East|Sweet 16|1",
+    pick: "Red",
+    back: "Blue",
+    other: "Green",
+    model: [0.3, 0.4],
+    public: [0.4, 0.3],
+    linked: [],
+    effect: {
+      keep: 0.02,
+      revert: 0.02,
+      gain: 0,
+      lo: -0.01,
+      hi: 0.01,
+      better: 1,
+      worse: 1,
+      equal: 98,
+      mean: 0.5025,
+      interval: [0.5022, 0.5028],
+      bins: { counts: [1, 1], breaks: [0.502, 0.5025, 0.503] },
+    },
+  };
+  render(<Evidence ids={[1, 2]} changes={[item]} size={50} entry={1} game={item.id} />);
+  const dlg = document.querySelector("dialog")!;
+  dlg.showModal = () => dlg.setAttribute("open", "");
+  fireEvent.click(screen.getByText(/Why this pick/));
+  expect(dlg).toHaveTextContent("50.25%");
+  expect(dlg).toHaveTextContent("49.75%");
+  expect(dlg).toHaveTextContent("Team ratings stay fixed");
+  expect(dlg).toHaveTextContent("fair coin");
+});
