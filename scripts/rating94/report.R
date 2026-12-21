@@ -40,22 +40,27 @@ print(example %>% group_by(arm) %>% summarise(avg=mean(p),lo=quantile(p,.05),hi=
 print(filter(paired,compare=="joint minus fixed"))
 print(rounds,n=24)
 
-png(file.path(run,"comparison.png"),width=1300,height=850,res=150)
-par(mfrow=c(2,1),mar=c(3,5,3,1),las=1,fg="#334155",col.axis="#334155",family="sans")
+png(file.path(run,"comparison.png"),width=1300,height=1370,res=150)
+par(mfrow=c(3,1),mar=c(3.8,6,3,1),cex=1,las=1,fg="#334155",col.axis="#334155",family="sans")
 d <- filter(paired,compare=="joint minus fixed")
 barplot(1000*d$brier,names.arg=d$year,col=ifelse(d$brier<0,"#00796B","#B45309"),border=NA,
-    main="Advancement error per 1,000 predictions",sub="Joint minus fixed. Lower favors joint ratings.",cex.names=.85)
+    main="Change in advancement error (Brier score x 1,000)",cex.names=.85)
 abline(h=0,col="#334155")
+mtext("Joint minus fixed. Lower values favor joint ratings.",side=1,line=2.4)
+barplot(d$best,names.arg=d$year,col=ifelse(d$best>0,"#00796B","#B45309"),border=NA,
+    main="Change in the better of two bracket scores",cex.names=.85)
+abline(h=0,col="#334155")
+mtext("Joint minus fixed. Higher values favor joint ratings.",side=1,line=2.4)
 arms <- c("fixed","mean","independent","joint")
 plot(NA,xlim=c(0,100),ylim=c(.5,4.5),axes=FALSE,xlab="",ylab="",
     main="Michigan State win chance if it faces Connecticut (2026)")
 axis(1,seq(0,100,20),paste0(seq(0,100,20),"%"))
-axis(2,4:1,c("Fixed","Mean","Indep.","Joint"),tick=FALSE,cex.axis=.85)
+axis(2,4:1,c("Fixed","Mean","Independent","Joint"),tick=FALSE,cex.axis=.74)
 abline(v=50,col="#94A3B8",lty=5)
 for (k in 1:4) {
     p <- 100*example$p[example$arm==arms[k]]
     segments(quantile(p,.05),5-k,quantile(p,.95),5-k,lwd=5,col="#63B6A9")
     points(mean(p),5-k,pch=19,col="#164E63")
 }
-title(sub="Dots show average chances. Lines cover the middle 90% of estimates.")
+mtext("Dots show average chances. Lines cover the middle 90% of estimates.",side=1,line=2.4)
 dev.off()
