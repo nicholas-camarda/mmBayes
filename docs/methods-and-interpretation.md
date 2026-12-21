@@ -1136,3 +1136,11 @@ If you are trying to understand a run from raw data to final outputs, read in th
 10. Results View
 11. Diagnostics Page
 12. Decision Sheet Logic
+
+### Optional first-place pairs for historical replays
+
+Set `config$pool$public_snapshot` to the absolute path of the reviewed ESPN snapshot before calling `run_tournament_simulation(config)`. Leave it unset for normal score generation. The snapshot covers the studied seasons through 2026. An unapproved file, missing season or unresolved opening field stops the requested replay. New seasons require separately verified public picks. The dashboard receives the chosen pairs without the source file.
+
+With standard scoring, two best-of-set entries and champion margin 1, the builder also prepares two personal brackets for each of 10, 50 and 500 people, including you. In **Strategy**, choose a pool size and **Show pool pair**. Edited or submitted personal entries block replacement. Official entries remain separate. Return to **Best score** to generate a different number of personal brackets.
+
+For each size the search maximizes simulated first-place credit across 4,000 tournaments, splitting ties equally among top entries. It uses the study's main opponent setting with two entries per person and 50% reuse of random draws. The search can miss a global optimum. Only the 500-person setting cleared the nine-season simulation checks. Smaller sizes are experimental. A selected pair has no guaranteed advantage in a real pool.

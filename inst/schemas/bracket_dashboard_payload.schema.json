@@ -75,6 +75,23 @@
             "entries"
           ],
           "properties": {
+            "pool_pairs": {
+              "type": "object",
+              "required": ["10", "50", "500"],
+              "propertyNames": { "enum": ["10", "50", "500"] },
+              "additionalProperties": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "uniqueItems": true,
+                "items": {
+                  "type": "array",
+                  "minItems": 63,
+                  "maxItems": 63,
+                  "items": { "type": "string", "minLength": 1 }
+                }
+              }
+            },
             "default_count": {
               "type": "integer",
               "minimum": 1

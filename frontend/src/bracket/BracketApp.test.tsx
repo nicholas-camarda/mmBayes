@@ -417,6 +417,57 @@ describe("choosing the number of brackets", () => {
   };
   beforeEach(() => window.localStorage.clear());
 
+  function poolFixture() {
+    const payload = structuredClone(withSets);
+    const sets = payload.builder.entry_sets!;
+    const [a, b] = sets.entries.map((e) => e.picks);
+    sets.pool_pairs = { 10: [a, b], 50: [b, a], 500: [a, b] };
+    return payload;
+  }
+
+  it("selects a pair by size only on request and restores the score control", async () => {
+    const payload = poolFixture();
+    render(<BracketApp payload={payload} />);
+    const control = screen.getByRole("combobox", { name: /Strategy/ });
+    const key = "mmbayes-entries-" + payload.builder.year;
+    for (const n of [10, 50, 500] as const) {
+      const before = localStorage.getItem(key);
+      fireEvent.change(control, { target: { value: String(n) } });
+      expect(localStorage.getItem(key)).toBe(before);
+      fireEvent.click(screen.getByText("Show pool pair"));
+      await screen.findByText(new RegExp(n + "-person pool"));
+      const sets = payload.builder.entry_sets!;
+      const saved = JSON.parse(localStorage.getItem(key)!);
+      expect(
+        saved.map((e: { startPicks: Record<string, string> }) =>
+          sets.games.map((g) => e.startPicks[g]),
+        ),
+      ).toEqual(sets.pool_pairs![n]);
+    }
+    fireEvent.change(control, { target: { value: "" } });
+    expect(screen.getByLabelText("Brackets to enter")).toHaveValue("2");
+  });
+
+  it("blocks duplicate pool brackets and protects user changes", async () => {
+    const payload = poolFixture();
+    const pairs = payload.builder.entry_sets!.pool_pairs!;
+    pairs[10][1] = pairs[10][0];
+    const { container } = render(<BracketApp payload={payload} />);
+    const control = screen.getByRole("combobox", { name: /Strategy/ });
+    fireEvent.change(control, { target: { value: "10" } });
+    fireEvent.click(screen.getByText("Show pool pair"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("invalid");
+    fireEvent.click(container.querySelector('[data-game="National|Championship|1"]')!);
+    fireEvent.click(container.querySelector(".bb-pick:not(.is-current)")!);
+    const key = "mmbayes-entries-" + payload.builder.year;
+    const edited = localStorage.getItem(key);
+    expect(edited).toBeTruthy();
+    fireEvent.change(control, { target: { value: "500" } });
+    fireEvent.click(screen.getByText("Show pool pair"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("unchanged");
+    expect(localStorage.getItem(key)).toBe(edited);
+  });
+
   it("opens with the generated entries and offers the control", () => {
     render(<BracketApp payload={withSets} />);
     expect(screen.getAllByRole("tab")).toHaveLength(withSets.builder.entry_sets!.default_count);

@@ -218,6 +218,7 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
         {view !== "entry" && builder.entry_sets && (
           <CountControl
             count={personalCount}
+            poolOptions={!!builder.entry_sets.pool_pairs}
             generating={generating}
             score={countScore}
             personalLabel={builder.frozen_entries ? "personal" : undefined}

@@ -4,6 +4,7 @@ import type { CountResult, Progress } from "./useEntries";
 /** Chooses how many brackets to enter; the brackets are chosen together for the best score. */
 export function CountControl({
   count,
+  poolOptions,
   generating,
   score,
   personalLabel,
@@ -11,14 +12,17 @@ export function CountControl({
   onCancel,
 }: {
   count: number;
+  poolOptions?: boolean;
   generating: Progress | null;
   /** Names the user's own brackets when official deliveries share the tabs. */
   personalLabel?: string;
   score: { kind: "exact" | "independent"; value: number; v1?: number } | null;
-  onSet: (requested: number) => Promise<CountResult>;
+  onSet: (requested: number, people?: 10 | 50 | 500) => Promise<CountResult>;
   onCancel: () => void;
 }) {
   // null follows the count shown, so removing an entry or loading a save updates the field.
+  const [size, setSize] = useState<10 | 50 | 500 | undefined>();
+  const people = poolOptions ? size : undefined;
   const [typed, setDraft] = useState<string | null>(null);
   // No count is offered until the user has chosen one: a delivery starts with none of their own.
   const draft = typed ?? (count > 0 ? String(count) : "");
@@ -30,30 +34,60 @@ export function CountControl({
     event.preventDefault();
     const text = draft.trim();
     const requested = /^\d+$/.test(text) ? Number(text) : NaN;
-    const outcome = await onSet(requested);
+    const outcome = await onSet(people ? 2 : requested, people);
     setResult(outcome);
     if (outcome.ok) setDraft(null);
   };
 
   return (
     <form className="bb-count" onSubmit={submit} noValidate>
-      <label htmlFor={inputId}>Brackets to enter</label>
-      <input
-        id={inputId}
-        type="text"
-        inputMode="numeric"
-        placeholder="1"
-        value={draft}
-        aria-describedby={messageId}
-        aria-invalid={result?.ok === false}
-        onChange={(event) => setDraft(event.target.value)}
-      />
+      {poolOptions && (
+        <label>
+          Strategy{" "}
+          <select
+            disabled={!!generating}
+            value={people ?? ""}
+            onChange={(e) => {
+              setSize(e.target.value ? (Number(e.target.value) as 10 | 50 | 500) : undefined);
+              setResult(null);
+            }}
+          >
+            <option value="">Best score</option>
+            <optgroup label="Optimize for first place">
+              {[10, 50, 500].map((n) => (
+                <option key={n} value={n}>
+                  {n} people{n !== 500 ? " · experimental" : ""}
+                </option>
+              ))}
+            </optgroup>
+          </select>
+        </label>
+      )}
+      {people ? (
+        <span>Two brackets each · {people * 2} total · ties split equally</span>
+      ) : (
+        <>
+          <label htmlFor={inputId}>Brackets to enter</label>
+          <input
+            id={inputId}
+            type="text"
+            inputMode="numeric"
+            placeholder="1"
+            value={draft}
+            aria-describedby={messageId}
+            aria-invalid={result?.ok === false}
+            onChange={(event) => setDraft(event.target.value)}
+          />
+        </>
+      )}
       <button type="submit" disabled={!!generating}>
         {generating
           ? "Choosing…"
-          : draft.trim()
-            ? `Show ${draft.trim()} ${draft.trim() === "1" ? "bracket" : "brackets"}`
-            : "Show brackets"}
+          : people
+            ? "Show pool pair"
+            : draft.trim()
+              ? `Show ${draft.trim()} ${draft.trim() === "1" ? "bracket" : "brackets"}`
+              : "Show brackets"}
       </button>
       {generating && (
         <button type="button" onClick={onCancel}>
@@ -67,7 +101,10 @@ export function CountControl({
       >
         {generating
           ? `Choosing brackets together (${generating.moves} improvements so far). Your entries stay as they are until this finishes.`
-          : (result?.message ?? "Any whole number. Picks must differ; champions may repeat.")}
+          : (result?.message ??
+            (people
+              ? "Uses historical public picks. Replaces untouched personal brackets only."
+              : "Any whole number. Picks must differ; champions may repeat."))}
       </span>
       {score && !generating && (
         <span className="bb-count-note">

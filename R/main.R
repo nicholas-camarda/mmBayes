@@ -53,6 +53,7 @@ run_tournament_simulation <- function(config = NULL) {
     )
     pool_settings <- resolve_pool_settings(config)
     logger::log_info("Choosing {pool_settings$entries} pool entries ({pool_settings$selection})")
+    pool_settings$public_snapshot <- config$pool$public_snapshot
     candidate_results <- generate_configured_entries(
         all_teams = data$current_teams,
         model_results = model_results,

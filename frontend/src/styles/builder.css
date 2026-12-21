@@ -1004,3 +1004,9 @@
 .bb-count-note {
   opacity: 0.75;
 }
+
+.bb-count select {
+  max-width: 100%;
+  font: inherit;
+  padding: 4px;
+}

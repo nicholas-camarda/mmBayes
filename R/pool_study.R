@@ -1,8 +1,6 @@
 #' Paired pool-size simulation for #96
 #'
-#' Research helpers built on [first_place_credit()] and [draw_public_brackets()].
-#' They are not called by the live entry pipeline, the dashboards or the annual
-#' replay, and nothing here reads real pick records.
+#' Shared by the research study and optional dashboard pool selection.
 #'
 #' Opponents are people with two brackets each. Every opponent's two brackets
 #' come from team-by-round pick shares through [draw_public_brackets()], driven
