@@ -14,6 +14,7 @@ interface Props {
   picks: Picks;
   locks: Locks;
   startPicks: Picks;
+  poolChanges?: Map<string, string>;
   selected: string | null;
   onSelect: (gameId: string) => void;
   /**
@@ -28,6 +29,7 @@ export function GameCard({
   model,
   picks,
   startPicks,
+  poolChanges,
   selected,
   onSelect,
   outcome,
@@ -38,14 +40,16 @@ export function GameCard({
   const winner = picks[node.id];
   const result = outcome?.(node.id);
   const changed = !result && startPicks[node.id] !== winner;
+  const previous = !changed && !result ? poolChanges?.get(node.id) : undefined;
   const close = !result && p > 0.45 && p < 0.55;
   const resultClass =
     result === "hit" ? " is-hit" : result === "miss" ? " is-miss" : result ? " is-pending" : "";
   const row = (team: string, chance: number) => (
     <span
-      className={`bb-team${winner === team ? ` is-pick${resultClass}` : ""}${winner === team && changed ? " is-yours" : ""}`}
+      className={`bb-team${winner === team && previous ? " is-strategy" : ""}${winner === team ? ` is-pick${resultClass}` : ""}${winner === team && changed ? " is-yours" : ""}`}
     >
       <span className="bb-name">
+        {winner === team && previous && <span aria-hidden="true">↗ </span>}
         <span className="bb-seed">{model.seed(team)}</span>
         {team}
       </span>
@@ -73,7 +77,8 @@ export function GameCard({
       type="button"
       className={`bb-game${selected === node.id ? " is-selected" : ""}${close ? " is-close" : ""}`}
       onClick={() => onSelect(node.id)}
-      aria-label={label}
+      title={previous ? `Best Score picked ${previous}` : undefined}
+      aria-label={previous ? label + `. Pool pick instead of ${previous}` : label}
       data-game={node.id}
     >
       {row(a, p)}

@@ -425,6 +425,57 @@ describe("choosing the number of brackets", () => {
     return payload;
   }
 
+  it("compares the displayed starting pair by entry and jumps across entries without changing picks", async () => {
+    const payload = poolFixture();
+    const sets = payload.builder.entry_sets!;
+    const different = sets.games.filter(
+      (_, i) => sets.entries[0].picks[i] !== sets.entries[1].picks[i],
+    );
+    expect(different.length).toBeGreaterThan(0);
+    const { container, unmount } = render(<BracketApp payload={payload} />);
+    const menu = screen.getByRole("combobox", { name: /Strategy/ });
+    const choose = (n: string) => fireEvent.change(menu, { target: { value: n } });
+    choose("50");
+    expect(screen.queryByText("Strategy changes")).toBeNull();
+    fireEvent.click(screen.getByText("Show pool pair"));
+    await screen.findByText(/50-person pool/);
+    const key = "mmbayes-entries-" + payload.builder.year;
+    const saved = localStorage.getItem(key);
+    choose("10");
+    expect(screen.getByText(/50 people · Starting pair/)).toBeVisible();
+    expect(screen.getByText(different.length * 2 + " of 126 picks changed")).toBeVisible();
+    const marks = () => container.querySelectorAll(".is-strategy");
+    expect(marks()).toHaveLength(different.length);
+    fireEvent.click(screen.getByLabelText("Highlight changes"));
+    expect(marks()).toHaveLength(0);
+    fireEvent.click(screen.getByText("Close calls"));
+    expect(screen.getByText("Decisions worth a look")).toBeVisible();
+    fireEvent.click(screen.getByText("Strategy changes"));
+    const buttons = container.querySelectorAll(".bb-strategy button");
+    expect(buttons).toHaveLength(2 * different.length);
+    fireEvent.click(buttons[different.length]);
+    expect(screen.getByRole("tab", { selected: true })).toHaveTextContent("Entry 2");
+    expect(container.querySelector(".bb-game.is-selected")).toHaveAttribute(
+      "data-game",
+      different[0],
+    );
+    expect(localStorage.getItem(key)).toBe(saved);
+    unmount();
+    render(<BracketApp payload={payload} />);
+    expect(screen.getByRole("combobox", { name: /Strategy/ })).toHaveValue("50");
+    expect(screen.getByText(/50 people · Starting pair/)).toBeVisible();
+  });
+
+  it("reports zero when pool and score pairs coincide", async () => {
+    render(<BracketApp payload={poolFixture()} />);
+    fireEvent.change(screen.getByRole("combobox", { name: /Strategy/ }), {
+      target: { value: "10" },
+    });
+    fireEvent.click(screen.getByText("Show pool pair"));
+    expect(await screen.findByText("0 of 126 picks changed")).toBeVisible();
+    expect(screen.getByText(/Both champions stayed/)).toBeVisible();
+  });
+
   it("selects a pair by size only on request and restores the score control", async () => {
     const payload = poolFixture();
     render(<BracketApp payload={payload} />);

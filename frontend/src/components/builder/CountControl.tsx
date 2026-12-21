@@ -5,6 +5,7 @@ import type { CountResult, Progress } from "./useEntries";
 export function CountControl({
   count,
   poolOptions,
+  initialSize,
   generating,
   score,
   personalLabel,
@@ -13,6 +14,7 @@ export function CountControl({
 }: {
   count: number;
   poolOptions?: boolean;
+  initialSize?: 10 | 50 | 500;
   generating: Progress | null;
   /** Names the user's own brackets when official deliveries share the tabs. */
   personalLabel?: string;
@@ -21,7 +23,7 @@ export function CountControl({
   onCancel: () => void;
 }) {
   // null follows the count shown, so removing an entry or loading a save updates the field.
-  const [size, setSize] = useState<10 | 50 | 500 | undefined>();
+  const [size, setSize] = useState<10 | 50 | 500 | undefined>(initialSize);
   const people = poolOptions ? size : undefined;
   const [typed, setDraft] = useState<string | null>(null);
   // No count is offered until the user has chosen one: a delivery starts with none of their own.

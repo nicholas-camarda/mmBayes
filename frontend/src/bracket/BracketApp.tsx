@@ -9,6 +9,7 @@ import { ResultsView } from "../components/builder/ResultsView";
 import { hasResults } from "../lib/results";
 import { startingBracket, useEntries } from "../components/builder/useEntries";
 import { signed } from "../components/builder/format";
+import { comparePool, StrategyChanges, type PoolSize } from "../components/builder/StrategyChanges";
 import { CountControl } from "../components/builder/CountControl";
 import "../styles/builder.css";
 
@@ -57,6 +58,22 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
   );
   const [panelOpen, setPanelOpen] = useState(false);
 
+  const [applied, setApplied] = useState<PoolSize>();
+  const [highlight, setHighlight] = useState(true);
+  const [changes, setChanges] = useState(true);
+  const comparison = comparePool(
+    builder.entry_sets,
+    model,
+    entries.filter((e) => !isBenchmark(e)),
+    applied,
+  );
+  const current = comparison?.groups.find((g) => g.id === active.id);
+  const showList = () => {
+    setSelected(null);
+    setChanges(true);
+    setPanelOpen(true);
+    requestAnimationFrame(() => document.getElementById("decisions-heading")?.focus());
+  };
   const startPicks = useMemo(
     () => startingBracket(builder, model, active).picks,
     [builder, model, active],
@@ -192,6 +209,12 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
                     : " (edited)"
                   : ""}
                 : {entry.solution.champion}
+                {view === "bracket" && comparison && !isBenchmark(entry) && (
+                  <small>
+                    {" "}
+                    · {comparison.groups.find((g) => g.id === entry.id)?.changes.length} changed
+                  </small>
+                )}
               </button>
               {view !== "entry" &&
                 entries.length > 1 &&
@@ -222,7 +245,18 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
             generating={generating}
             score={countScore}
             personalLabel={builder.frozen_entries ? "personal" : undefined}
-            onSet={setCount}
+            initialSize={comparison?.size}
+            onSet={async (count, size) => {
+              const result = await setCount(count, size);
+              if (result.ok) {
+                setApplied(size);
+                setSelected(null);
+                setPanelOpen(false);
+                setChanges(true);
+                setHighlight(true);
+              }
+              return result;
+            }}
             onCancel={cancelGeneration}
           />
         )}
@@ -239,7 +273,7 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
               </div>
               <div>
                 <strong>{active.ownPicks}</strong>
-                <span>your changes</span>
+                <span>{builder.entry_sets?.pool_pairs ? "Manual edits" : "your changes"}</span>
               </div>
               {savedScore ? (
                 <div
@@ -331,12 +365,45 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
       ) : view === "bracket" ? (
         <div className="bb-layout">
           <main>
-            <p className="bb-intro">
-              The bracket is filled with the model's picks. Click any game to see the evidence and
-              change the pick; games that depended on it refill with the best remaining choices.
-              Bold is the pick; purple marks your changes; an amber dot marks a close call.
-            </p>
+            {comparison ? (
+              <div className="bb-compare">
+                <div aria-live="polite">
+                  <small>
+                    {comparison.size ? `${comparison.size} people · ` : ""}Starting pair vs Best
+                    Score
+                  </small>
+                  <div>
+                    <strong>
+                      {comparison.total} of {comparison.slots} picks changed
+                    </strong>
+                    {comparison.same ? " · Both champions stayed the same" : ""}
+                  </div>
+                </div>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={highlight}
+                    onChange={(e) => setHighlight(e.target.checked)}
+                  />{" "}
+                  Highlight changes
+                </label>
+                <button type="button" onClick={showList}>
+                  View changes
+                </button>
+              </div>
+            ) : (
+              <p className="bb-intro">
+                The bracket is filled with the model's picks. Click any game to see the evidence and
+                change the pick; games that depended on it refill with the best remaining choices.
+                Bold is the pick; purple marks your changes; an amber dot marks a close call.
+              </p>
+            )}
             <BracketBoard
+              poolChanges={
+                highlight && current
+                  ? new Map(current.changes.map((c) => [c.id, c.before]))
+                  : undefined
+              }
               model={model}
               picks={active.solution.picks}
               locks={active.locks}
@@ -347,6 +414,39 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
           </main>
           <div className={panelOpen ? "bb-panel-wrap is-open" : "bb-panel-wrap"}>
             <DecisionPanel
+              showChanges={changes}
+              comparison={
+                comparison && (
+                  <>
+                    <div className="bb-panel-nav">
+                      <button type="button" onClick={() => setChanges(!changes)}>
+                        {changes ? "Close calls" : "Strategy changes"}
+                      </button>
+                      <button
+                        type="button"
+                        className="bb-close"
+                        onClick={() => setPanelOpen(false)}
+                      >
+                        Close
+                      </button>
+                    </div>
+                    {changes && (
+                      <StrategyChanges
+                        comparison={comparison}
+                        jump={(entry, id) => {
+                          setActiveId(entry);
+                          select(id);
+                          requestAnimationFrame(() =>
+                            document
+                              .querySelector<HTMLElement>(`[data-game="${id}"]`)
+                              ?.scrollIntoView?.({ block: "center", inline: "nearest" }),
+                          );
+                        }}
+                      />
+                    )}
+                  </>
+                )
+              }
               model={model}
               teams={teams}
               picks={active.solution.picks}

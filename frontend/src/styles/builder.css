@@ -1010,3 +1010,67 @@
   font: inherit;
   padding: 4px;
 }
+.bb-compare {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: var(--bb-hit-bg);
+  padding: 12px 16px;
+  margin-bottom: 12px;
+  border-radius: 8px;
+}
+.bb-compare small {
+  font-weight: 650;
+  color: var(--bb-hit-ink);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.bb-compare strong {
+  font-size: 17px;
+}
+.bb-compare label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+.bb-compare input {
+  accent-color: var(--bb-hit-ink);
+}
+.bb-team.is-pick.is-strategy {
+  box-shadow: inset 3px 0 var(--bb-hit-ink);
+  color: var(--bb-hit-ink);
+  background: var(--bb-hit-bg);
+}
+.bb-switch-row {
+  display: grid;
+  grid-template-columns: 1fr 14px 1fr;
+  gap: 6px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.bb-strategy h3 {
+  font-size: 14px;
+  margin: 16px 0 4px;
+}
+.bb-strategy small {
+  color: var(--bb-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.bb-strategy strong {
+  color: var(--bb-hit-ink);
+}
+.bb-root .bb-strategy button {
+  width: 100%;
+  text-align: left;
+  padding: 8px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--bb-line);
+  border-radius: 0;
+}
+.bb-strategy button:hover {
+  background: var(--bb-pick);
+}
