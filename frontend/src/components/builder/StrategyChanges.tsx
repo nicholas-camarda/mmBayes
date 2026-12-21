@@ -68,9 +68,11 @@ export function comparePool(
 }
 
 export function StrategyChanges({
+  evidence,
   comparison,
   jump,
 }: {
+  evidence?: EntrySetsPayload["pool_evidence"];
   comparison: NonNullable<ReturnType<typeof comparePool>>;
   jump: (entry: number, id: string) => void;
 }) {
@@ -102,8 +104,14 @@ export function StrategyChanges({
                   <strong>{change.after}</strong>
                 </span>
               </button>
-              {comparison.size && window.replayPreview && (
-                <Evidence size={comparison.size} entry={index + 1} game={change.id} />
+              {comparison.size && evidence && (
+                <Evidence
+                  ids={comparison.groups.map((g) => g.id)}
+                  changes={evidence.changes}
+                  size={comparison.size}
+                  entry={index + 1}
+                  game={change.id}
+                />
               )}
             </div>
           ))}

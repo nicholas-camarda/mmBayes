@@ -724,7 +724,7 @@ Imagine ten people entering two brackets each. In a simulated tournament, the hi
 
 To test one change, score both versions against the same opponents in the same tournaments. Subtract the credit after restoring the Best Score pick from the credit with the pool pick. A positive difference favors keeping the pool pick. If a team eliminated on Thursday would have to win on Saturday, that comparison is impossible. Explain the linked games together and leave the isolated effect undefined.
 
-The preview uses simultaneous 95% empirical Bernstein bounds on paired differences. Within each pool size, each tail gets 0.05 divided by twice the number of changed slots, including linked slots. A range crossing zero leaves the direction unresolved. These ranges measure simulation precision for the assumed field. The Bayesian interval instead describes the middle 90% of the fitted model’s matchup probabilities. Neither captures every way that an actual pool can surprise us.
+A reversal that would make both entries identical also has no estimate. The dashboard uses simultaneous 95% empirical Bernstein bounds on paired differences. Within each pool size, each tail gets 0.05 divided by twice the number of changed slots, including linked slots. A range crossing zero leaves the direction unresolved. These ranges measure simulation precision for the assumed field. The Bayesian interval instead describes the middle 90% of the fitted model’s matchup probabilities. Neither captures every way that an actual pool can surprise us.
 
 
 Entries are chosen to maximise the expected highest score in the set under the configured round points (`pool.round_points` in `config.yml`; 1-2-4-8-16-32 by default, 192 maximum).

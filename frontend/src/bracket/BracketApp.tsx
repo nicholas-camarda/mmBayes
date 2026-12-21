@@ -17,6 +17,7 @@ import "../styles/builder.css";
 
 export function BracketApp({ payload }: { payload: BracketPayload }) {
   const builder = payload.builder;
+  const evidence = builder.entry_sets?.pool_evidence;
   const model = useMemo(() => buildBracketModel(builder), [builder]);
   const teams = useMemo(() => Object.fromEntries(builder.teams.map((t) => [t.team, t])), [builder]);
   const best = useMemo(() => solve(model, {})!, [model]);
@@ -165,7 +166,7 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
             Best Score tries to get one of your brackets as many points as possible. Pool mode asks
             how often your pair finishes first against other entries.
           </Hint>
-          {window.replayPreview && <small>Preview · Near-lock replay</small>}
+          {evidence && <small>Public pick simulation</small>}
           <nav className="bb-viewtabs" aria-label="View">
             <button
               type="button"
@@ -302,7 +303,9 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
             <details
               className="entry-tools"
               key={comparison ? "pool" : "score"}
-              open={!!generating || saveState === "failed" || saveState === "pending"}
+              open={
+                !comparison || !!generating || saveState === "failed" || saveState === "pending"
+              }
             >
               <summary>
                 Entry tools · {active.solution.score.toFixed(1)} expected pts · Score &amp;
@@ -449,7 +452,14 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
                 <button type="button" onClick={showList}>
                   View changes
                 </button>
-                {comparison.size && <Replay size={comparison.size} year={payload.bracket_year} />}
+                {comparison.size && (
+                  <Replay
+                    ids={comparison.groups.map((g) => g.id)}
+                    source={evidence}
+                    size={comparison.size}
+                    year={payload.bracket_year}
+                  />
+                )}
               </div>
             ) : (
               <details className="bb-intro">
@@ -493,6 +503,7 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
                     </div>
                     {changes && (
                       <StrategyChanges
+                        evidence={evidence}
                         comparison={comparison}
                         jump={(entry, id) => {
                           setActiveId(entry);

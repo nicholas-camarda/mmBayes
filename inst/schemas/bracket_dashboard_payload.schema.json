@@ -75,6 +75,38 @@
             "entries"
           ],
           "properties": {
+            "pool_evidence": {
+              "type": "object",
+              "required": ["year", "estimates", "changes"],
+              "properties": {
+                "year": {"type": "integer"},
+                "estimates": {
+                  "type": "object",
+                  "required": ["10", "50", "500"],
+                  "additionalProperties": {
+                    "type": "object",
+                    "required": ["baseline", "pool", "lower", "upper", "trials", "score", "best"]
+                  }
+                },
+                "changes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["size", "entry", "id", "pick", "back", "other", "model", "public", "linked"],
+                    "properties": {
+                      "entry": {"enum": [1,2]},
+                      "size": {"enum": [10,50,500]},
+                      "linked": {"type": "array", "items": {"type": "string"}},
+                      "duplicate": {"type": "boolean"},
+                      "effect": {
+                        "type": "object",
+                        "required": ["keep", "revert", "gain", "lo", "hi", "better", "worse", "equal", "mean", "interval", "bins"]
+                      }
+                    }
+                  }
+                }
+              }
+            },
             "pool_pairs": {
               "type": "object",
               "required": ["10", "50", "500"],

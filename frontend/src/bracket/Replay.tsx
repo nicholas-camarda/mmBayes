@@ -11,16 +11,25 @@ type Estimate = {
   score: number;
   best: number;
 };
-declare global {
-  interface Window {
-    replayPreview?: { year: number; estimates: Record<PoolSize, Estimate>; changes: Change[] };
-  }
-}
+export type PoolEvidence = {
+  year: number;
+  estimates: Record<PoolSize, Estimate>;
+  changes: Change[];
+};
 
-export function Replay({ size, year }: { size: PoolSize; year: number }) {
-  const source = window.replayPreview;
+export function Replay({
+  ids,
+  size,
+  year,
+  source,
+}: {
+  ids: number[];
+  size: PoolSize;
+  year: number;
+  source?: PoolEvidence;
+}) {
   const result = source?.year === year ? source.estimates[size] : undefined;
-  if (!result) return null;
+  if (!result || !source) return null;
   const { baseline, pool, lower, upper, trials, score, best } = result;
   const points = (v: number) => (v > 0 ? "+" : "") + (100 * v).toFixed(2);
   const verdict =
@@ -61,7 +70,7 @@ export function Replay({ size, year }: { size: PoolSize; year: number }) {
         These estimates describe the original pair under one simulated opponent mix. Manual edits
         and actual pool results are excluded.
       </p>
-      <Evidence size={size} />
+      <Evidence ids={ids} changes={source.changes} size={size} />
     </details>
   );
 }

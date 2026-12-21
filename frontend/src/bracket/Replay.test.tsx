@@ -1,9 +1,7 @@
 import { render, screen, fireEvent } from "@testing-library/react";
-import { it, expect, afterEach } from "vitest";
+import { it, expect } from "vitest";
 import { Replay } from "./Replay";
-afterEach(() => {
-  delete window.replayPreview;
-});
+
 it("keeps pool estimates tied to their replay, size and starting pair", () => {
   const generic = {
     baseline: 0.12,
@@ -14,7 +12,7 @@ it("keeps pool estimates tied to their replay, size and starting pair", () => {
     score: 110,
     best: 111,
   };
-  window.replayPreview = {
+  const source: import("./Replay").PoolEvidence = {
     year: 2024,
     estimates: {
       10: generic,
@@ -23,15 +21,17 @@ it("keeps pool estimates tied to their replay, size and starting pair", () => {
     },
     changes: [],
   };
-  const { container, rerender } = render(<Replay year={2025} size={10} />);
+  const { container, rerender } = render(
+    <Replay ids={[3, 4]} source={source} year={2025} size={10} />,
+  );
   expect(container).toBeEmptyDOMElement();
-  rerender(<Replay year={2024} size={10} />);
+  rerender(<Replay ids={[3, 4]} source={source} year={2024} size={10} />);
   fireEvent.click(screen.getByText(/Too close to call/));
   expect(screen.getByText("13.00%")).toBeVisible();
-  rerender(<Replay year={2024} size={50} />);
+  rerender(<Replay ids={[3, 4]} source={source} year={2024} size={50} />);
   fireEvent.click(screen.getByText(/Pool pair ahead/));
   expect(screen.getByText("14.00%")).toBeVisible();
   expect(screen.queryByText(/Explore all six/)).toBeNull();
-  rerender(<Replay year={2024} size={500} />);
+  rerender(<Replay ids={[3, 4]} source={source} year={2024} size={500} />);
   expect(screen.getByText(/Best Score ahead/)).toBeVisible();
 });

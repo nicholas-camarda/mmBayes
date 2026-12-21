@@ -1,3 +1,4 @@
+import { checkEvidence } from "./checkEvidence";
 import {
   assertSchemaCompatible,
   type BracketPayload,
@@ -22,6 +23,7 @@ export async function loadBracketPayload(): Promise<BracketPayload> {
     injectedPayloads()?.bracket ??
     (await fetchPayload<BracketPayload>("bracket_dashboard_payload.json"));
   assertSchemaCompatible(payload as BracketPayload);
+  checkEvidence(payload as BracketPayload);
   return payload as BracketPayload;
 }
 

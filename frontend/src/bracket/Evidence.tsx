@@ -25,6 +25,7 @@ export type Change = {
   model: number[];
   public: number[];
   linked: string[];
+  duplicate?: boolean;
   effect?: Effect;
 };
 const pct = (v: number, n = 1) => (100 * v).toFixed(n) + "%";
@@ -44,9 +45,11 @@ function Matchup({ row, e }: { row: Change; e: Effect }) {
   const { counts, breaks } = e.bins;
   return (
     <section>
-      <h3>If they meet, how often does {row.pick} win?</h3>
+      <h3>Bayesian forecast · What if they meet?</h3>
       <p>
-        About <strong>{pct(e.mean)}</strong> against {row.back}. Both teams have to get here first.
+        We give {row.pick} a <strong>{pct(e.mean, 2)}</strong> chance against {row.back} if they
+        meet. We average over plausible ways that a rating gap translates into a win chance,
+        weighted by how well each explains past tournaments.
       </p>
       <div
         className="histogram"
@@ -62,7 +65,7 @@ function Matchup({ row, e }: { row: Change; e: Effect }) {
         <span>{pct(breaks[breaks.length - 1], 2)}</span>
       </div>
       <p>
-        Middle 90% of estimates: {pct(e.interval[0], 2)} to {pct(e.interval[1], 2)}.
+        Middle 90% of Bayesian estimates: {pct(e.interval[0], 2)} to {pct(e.interval[1], 2)}.
         <Hint term="Posterior">
           These are plausible win chances after learning from earlier tournaments. A tight cluster
           around 50% means we are fairly sure the game is a toss-up.
@@ -76,7 +79,7 @@ function Matchup({ row, e }: { row: Change; e: Effect }) {
     </section>
   );
 }
-function Explanation({ row, rows }: { row: Change; rows: Change[] }) {
+function Explanation({ ids, row, rows }: { ids: number[]; row: Change; rows: Change[] }) {
   const e = row.effect;
   const other = rows.filter(
     (r) => r.entry === row.entry && r.id !== row.id && (r.pick === row.pick || r.back === row.back),
@@ -85,7 +88,7 @@ function Explanation({ row, rows }: { row: Change; rows: Change[] }) {
   return (
     <>
       <small>
-        Entry {row.entry} · {place(row.id)}
+        Entry {ids[row.entry - 1]} · {place(row.id)}
       </small>
       <h2>
         {row.back} → {row.pick}
@@ -112,8 +115,8 @@ function Explanation({ row, rows }: { row: Change; rows: Change[] }) {
             </div>
             {range(e, limit)}
             <p>
-              Difference of {points(e.gain)} percentage points. The 95% simulation range runs from{" "}
-              {points(e.lo)} to {points(e.hi)}.
+              Difference of {points(e.gain)} percentage points. The 95% simulation range for that
+              difference runs from {points(e.lo)} to {points(e.hi)}.
               <Hint term="Simulation range">
                 If the line crosses zero, either choice could be better. This range measures how
                 precise the simulation is under its assumptions. Real opponents may play
@@ -123,6 +126,14 @@ function Explanation({ row, rows }: { row: Change; rows: Change[] }) {
             <p>
               Keeping {row.pick} helped in {e.better} tournaments, hurt in {e.worse} and left your
               share unchanged in {e.equal.toLocaleString("en-US")}. Tied winners split the credit.
+            </p>
+          </>
+        ) : row.duplicate ? (
+          <>
+            <h3>Keep the entries distinct</h3>
+            <p>
+              Switching back would make both brackets identical. This strategy requires two
+              different entries, so there is no separate estimate for this switch.
             </p>
           </>
         ) : (
@@ -185,7 +196,9 @@ function Explanation({ row, rows }: { row: Change; rows: Change[] }) {
           </div>
         ))}
         <p>
-          {row.public[1] < row.public[0] ? (
+          {row.public[1] === row.public[0] ? (
+            "Both teams were equally popular."
+          ) : row.public[1] < row.public[0] ? (
             <>
               Fewer ESPN brackets picked {row.pick} than {row.back}. If {row.pick} advances, fewer
               rivals may share those points.
@@ -203,10 +216,22 @@ function Explanation({ row, rows }: { row: Change; rows: Change[] }) {
     </>
   );
 }
-export function Evidence({ size, entry, game }: { size: PoolSize; entry?: number; game?: string }) {
+export function Evidence({
+  ids,
+  changes,
+  size,
+  entry,
+  game,
+}: {
+  ids: number[];
+  changes: Change[];
+  size: PoolSize;
+  entry?: number;
+  game?: string;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [selected, select] = useState<Change>();
-  const rows = window.replayPreview?.changes.filter((r) => r.size === size) ?? [];
+  const rows = changes.filter((r) => r.size === size);
   const start = game ? rows.find((r) => r.entry === entry && r.id === game) : rows[0];
   if (!start) return null;
   const limit = Math.max(...rows.map((r) => (r.effect ? Math.max(-r.effect.lo, r.effect.hi) : 0)));
@@ -247,11 +272,11 @@ export function Evidence({ size, entry, game }: { size: PoolSize; entry?: number
             >
               {rows.map((r, i) => (
                 <option key={i} value={i}>
-                  Entry {r.entry} · {r.pick} · {place(r.id)}
+                  Entry {ids[r.entry - 1]} · {r.pick} · {place(r.id)}
                 </option>
               ))}
             </select>
-            <Explanation row={selected} rows={rows} />
+            <Explanation ids={ids} row={selected} rows={rows} />
             <section>
               <h3>Compare the changes</h3>
               <p>
@@ -275,7 +300,7 @@ export function Evidence({ size, entry, game }: { size: PoolSize; entry?: number
                     dialog.current?.querySelector("select")?.focus();
                   }}
                 >
-                  Entry {r.entry} · {place(r.id)}
+                  Entry {ids[r.entry - 1]} · {place(r.id)}
                   <br />
                   {r.back} → {r.pick}{" "}
                   {r.effect ? (
@@ -283,6 +308,8 @@ export function Evidence({ size, entry, game }: { size: PoolSize; entry?: number
                       {points(r.effect.gain)} [{points(r.effect.lo)}, {points(r.effect.hi)}]
                       {range(r.effect, limit)}
                     </>
+                  ) : r.duplicate ? (
+                    " · Identical entries"
                   ) : (
                     " · Linked picks"
                   )}
