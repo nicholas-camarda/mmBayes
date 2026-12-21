@@ -15,7 +15,9 @@ for (year in as.character(setdiff(2016:2026,2020))) {
     x <- readRDS(file.path(root,paste0(year,".rds")))
     x$field$Team <- replay_names(x$field$Team)
     opening <- paired_replay_opening(year,x$field,x$actual,cuts[cuts$Year==year,])
-    for (arm in c("fixed","joint","mean","independent","prior1","prior16")) {
+    arms <- commandArgs(TRUE)[-1]
+    if (!length(arms)) arms <- c("fixed","joint","mean","independent","prior1","prior16")
+    for (arm in arms) {
         logger::log_info("Selecting {year} {arm}")
         path <- file.path(out,paste0(year,"-",arm,".rds"))
         target <- paste0(path,".scores")
