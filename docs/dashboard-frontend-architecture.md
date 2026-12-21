@@ -36,10 +36,11 @@ because both builds write to the same `dist/` folder.
 
 ## Publishing on GitHub Pages
 
-GitHub Pages serves the repository's `master` branch from the root, so the
-committed `output/app/` folder is the public app:
-`https://nicholas-camarda.github.io/mmBayes/output/app/index.html`.
-After a complete runtime build, `scripts/publish_github_pages.R` copies the reviewed app into `output/app/`. Committing that folder to `master` publishes it.
+[Launch Bracket Builder](https://nicholas-camarda.github.io/mmBayes/). The site root redirects to the existing `output/app/index.html` URL. Every push to master builds the current frontend. GitHub Actions deploys only after both CI jobs pass. Pull requests exercise the same staged site without deploying.
+
+The reviewed 2026 demo data stays fixed across interface updates. The build takes only the root redirect, the checked `output/app/dashboard_payloads.js` and the two freshly built pages with their scripts and styles. Asset URLs change when their contents change. The tracked app is a local snapshot.
+
+For a new public replay, inspect the proposed data locally before committing anything. Review all fields for privacy, update the approved SHA-256 in `scripts/build-pages.mjs`, and update the replay label and checks together. From a clean checkout with dependencies, Chromium and the built frontend installed, run `node scripts/build-pages.mjs` and `node scripts/check-pages.mjs`. The first command needs a fresh `_site` directory path. A changed forecast or private run alone never updates the public data.
 
 ## Runtime And Publication Flow
 

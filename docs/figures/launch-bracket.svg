@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="276" height="50" viewBox="0 0 276 50">
+  <title>Launch Bracket Builder</title>
+  <rect width="276" height="50" rx="9" fill="#086749"/>
+  <path d="M18 14h9v9h-9m0 4h9v9h-9m9-17h7v12h-7m7-6h7" stroke="#a8f2d6" fill="none" stroke-width="2"/>
+  <text x="52" y="31" fill="white" font-family="Arial,sans-serif" font-size="16" font-weight="bold">Launch Bracket Builder</text>
+  <path d="M242 31l12-12m-11 0h11v11" stroke="white" fill="none" stroke-width="2"/>
+</svg>

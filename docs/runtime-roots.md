@@ -34,4 +34,4 @@ The entry-ready release also includes `deliverables/annual_tuning.md` and its co
 
 Run `Rscript scripts/run_simulation.R` from a clean checkout after building the frontend. This writes a completed run record to the runtime output directory. The publish command, `Rscript scripts/publish_release.R`, checks each deliverable against that record, verifies the staged copy, then moves the complete bundle into its dated release folder. A failed attempt leaves the date available for retry. Files from another run and existing successful releases are protected by the manifest and the dated destination check.
 
-Full simulation runs write to runtime. After checking the last run, use `Rscript scripts/publish_github_pages.R` to copy the configured runtime app into the tracked Pages snapshot.
+Full simulation runs write to runtime. GitHub Actions rebuilds the public interface on master using the [reviewed demo data](dashboard-frontend-architecture.md#publishing-on-github-pages). The local snapshot helper does not deploy.

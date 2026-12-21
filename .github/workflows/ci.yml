@@ -5,6 +5,9 @@ on:
     branches: [master]
   pull_request:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -79,3 +82,30 @@ jobs:
       # interaction tests run here; run `npm run test:visual` locally.
       - name: Interaction tests (Playwright)
         run: npx playwright test e2e/frontend_app.spec.cjs
+
+      - name: Stage and exercise the public demo
+        run: |
+          node scripts/build-pages.mjs
+          node scripts/check-pages.mjs
+
+      - name: Upload checked site
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  pages:
+    name: Publish verified demo
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    needs: [r-tests, frontend]
+    permissions:
+      pages: write
+      id-token: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
