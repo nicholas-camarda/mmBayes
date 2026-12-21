@@ -492,7 +492,7 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
   const cancelGeneration = () => abort.current?.abort();
 
   /** Choose the requested number of personal brackets together, keeping every entry that holds the user's work. */
-  const setCount = async (requested: number): Promise<CountResult> => {
+  const setCount = async (requested: number, people?: 10 | 50 | 500): Promise<CountResult> => {
     const sets = builder.entry_sets;
     if (!sets) return { ok: false, message: "This forecast offers one bracket at a time." };
     if (busy.current) return { ok: false, message: "Brackets are already being chosen." };
@@ -500,6 +500,13 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
       return { ok: false, message: "Enter a whole number of brackets, 1 or more." };
     }
     const kept = personal.filter(isProtected);
+    if (people !== undefined && (kept.length || requested !== 2)) {
+      return {
+        ok: false,
+        message:
+          "Pool optimization needs two fresh brackets. Your picks and submissions are unchanged.",
+      };
+    }
     if (kept.length > requested) {
       return {
         ok: false,
@@ -516,11 +523,23 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
     setGenerating({ moves: 0, budget: 1 });
     let result;
     try {
-      result = await generateEntries(model, sets, requested, {
-        fixed: kept.map((entry) => entry.submittedPicks ?? entry.solution.picks),
-        signal: controller.signal,
-        onProgress: setGenerating,
-      });
+      if (people !== undefined) {
+        const pair = sets.pool_pairs?.[people];
+        const invalid = {
+          ok: false as const,
+          message: "This pool pair is unavailable or invalid. Your entries are unchanged.",
+        };
+        if (!Array.isArray(pair) || pair.length !== 2 || !pair.every(Array.isArray)) return invalid;
+        const a = picksFromSet(model, sets.games, pair[0]);
+        const b = picksFromSet(model, sets.games, pair[1]);
+        if (!a || !b || picksKey(model, a) === picksKey(model, b)) return invalid;
+        result = { picks: [a, b] };
+      } else
+        result = await generateEntries(model, sets, requested, {
+          fixed: kept.map((entry) => entry.submittedPicks ?? entry.solution.picks),
+          signal: controller.signal,
+          onProgress: setGenerating,
+        });
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") {
         return { ok: false, message: "Canceled. Your entries are unchanged." };
@@ -559,6 +578,8 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
       return (next.find((entry) => !isBenchmark(entry)) ?? next[0]).id;
     });
     setNotice(null);
+    if (people !== undefined)
+      return { ok: true, message: `Showing two brackets chosen for a ${people}-person pool.` };
     return {
       ok: true,
       message: kept.length

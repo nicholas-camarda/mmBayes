@@ -1,7 +1,6 @@
 #' First-place credit in a simulated bracket pool (#96)
 #'
-#' Research helpers for #96. They are not called by the live entry pipeline,
-#' the dashboards or the annual replay.
+#' Shared by the research study and optional dashboard pool selection.
 #'
 #' Every person in the pool enters exactly two brackets. Each simulated
 #' tournament awards one unit of first-place credit, split equally among all

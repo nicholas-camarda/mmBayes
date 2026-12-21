@@ -127,6 +127,7 @@ export interface BuilderPayload {
    * was built with.
    */
   entry_sets?: {
+    pool_pairs?: Record<10 | 50 | 500, [string[], string[]]>;
     default_count: number;
     /** The 63 scored game ids; picks and simulated winners align with them. */
     games: string[];

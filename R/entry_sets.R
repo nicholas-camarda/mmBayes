@@ -395,6 +395,12 @@ build_entry_sets_payload <- function(chosen) {
 #' @export
 generate_configured_entries <- function(all_teams, model_results, draws = 1000, actual_play_in_results = NULL,
                                         pool_settings = resolve_pool_settings(list()), ...) {
+    snapshot <- pool_settings$public_snapshot
+    if (!is.null(snapshot) && !(identical(pool_settings$selection, "best_of_set") &&
+        pool_settings$entries == 2L && pool_settings$champion_margin_points == 1 &&
+        isTRUE(all.equal(pool_settings$round_points, default_round_weights())))) {
+        stop_with_message("Pool options require two best-of-set entries, standard scoring and margin 1")
+    }
     if (identical(pool_settings$selection, "expected_score")) {
         return(generate_pool_entries(all_teams, model_results, draws, actual_play_in_results,
             n_entries = pool_settings$entries, round_weights = pool_settings$round_points,
@@ -418,7 +424,12 @@ generate_configured_entries <- function(all_teams, model_results, draws = 1000, 
         candidates[[i]]$path_support_label <- "Chosen by expected pool score."
     }
     attr(candidates, "tree") <- prepared$tree
-    attr(candidates, "entry_sets") <- build_entry_sets_payload(chosen)
+    sets <- build_entry_sets_payload(chosen)
+    if (!is.null(snapshot)) {
+        sets$pool_pairs <- build_pool_options(snapshot, as.integer(unique(as.character(all_teams$Year))),
+            chosen$games, chosen$vectors, baseline$picks, prepared$teams_by_name, model_results, prepared$draws)
+    }
+    attr(candidates, "entry_sets") <- sets
     attr(candidates, "entry_set_search") <- list(budget = chosen$budget, search = chosen$search)
     candidates
 }

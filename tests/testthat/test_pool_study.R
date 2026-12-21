@@ -515,3 +515,35 @@ test_that("the empirical Bernstein decision interval matches the formula and blo
     expect_false(pool_rule_summary(rows(rare_bound[["lower"]]))$rule)
     expect_true(pool_rule_summary(rows(empirical_bernstein_interval(clear, delta)[["lower"]]))$rule)
 })
+
+test_that("dashboard pairs use the nested two-entry fields and reject malformed inputs", {
+    setup <- study_setup()
+    games <- setup$games
+    outcomes <- setup$enumerated$outcomes
+    starts <- list(app = list(outcomes[1, ], outcomes[8, ]))
+    pairs <- pool_option_pairs(games, outcomes, study_shares, starts, 71L)
+    study <- run_pool_study(games, outcomes, outcomes[8:1, ], pool_person_types(games, study_shares),
+        strategies = starts, baseline = "app", scenarios = approved_pool_scenarios()["main"],
+        selection_seed = 71L, evaluation_seed = 72L)
+    expect_named(pairs, c("10", "50", "500"))
+    for (i in seq_along(pairs)) {
+        for (j in 1:2) {
+            expect_identical(as.character(pairs[[i]][[j]]), games$teams[study$proposed[[i]][[j]]])
+        }
+    }
+    settings <- resolve_pool_settings(list())
+    settings$public_snapshot <- "unused"
+    settings$entries <- 3L
+    expect_error(generate_configured_entries(NULL, NULL, pool_settings = settings), "two best-of-set")
+    for (pair in pairs) {
+        expect_length(pair, 2)
+        expect_false(identical(pair[[1]], pair[[2]]))
+        for (picks in pair) {
+            expect_true(any(apply(outcomes, 1, function(row) all(games$teams[row] == picks))))
+        }
+    }
+    expect_error(pool_option_pairs(games, outcomes, list(), starts, 71L))
+    file <- tempfile()
+    writeLines("unapproved", file)
+    expect_error(build_pool_options(file, 2026, games, NULL, NULL, NULL, NULL, NULL), "Unapproved")
+})
