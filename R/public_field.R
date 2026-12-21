@@ -67,8 +67,8 @@ build_public_snapshot <- function(directory) {
         digest::digest(file = path, algo = "sha256")
     }, character(1), USE.NAMES = FALSE)
     before <- hashes()
-    data <- read.csv(paths[1], colClasses = c(capture_utc = "character"))
-    old <- read.csv(paths[2], colClasses = c(capture_utc = "character"))
+    data <- utils::read.csv(paths[1], colClasses = c(capture_utc = "character"))
+    old <- utils::read.csv(paths[2], colClasses = c(capture_utc = "character"))
     cols <- c("R64_pct", "R32_pct", "S16_pct", "E8_pct", "F4_pct", "NCG_pct")
     stopifnot(setequal(data$season, years), !anyNA(data$season),
               all(table(data$season) == 64L), !anyDuplicated(data[c("season", "team")]),
@@ -157,11 +157,49 @@ align_public_field <- function(data, year, games) {
          max_change_pct = 100 * max(abs(unlist(shares) - original)))
 }
 
-#' Run the paired study with observed pick rates and retain source quality.
+#' Reviewed private snapshot for the historical pool comparison
 #' @keywords internal
-run_public_pool_study <- function(snapshot, year, games, ...) {
+approved_public_snapshot <- function() {
+    "b686d4841c26b8f976729c2022829ff6ca5d2ec1954eb3b8e713e3468db9b6d5"
+}
+
+#' Detect edits or substitution of the inputs used for a historical verdict.
+#' @keywords internal
+pool_input_record <- function(study) {
+    run <- study$provenance
+    object_fingerprint(list(study$public_input, run$types, run$weights, run$app_pair,
+                            run$results_fingerprint, run$outcome_streams, study$proposed))
+}
+
+#' Construct the reference pairs from the same forecast and approved scoring.
+#' @keywords internal
+run_public_pool_study <- function(snapshot, year, tree, teams, model, draws,
+                                  selection_outcomes, evaluation_outcomes,
+                                  selection_seed, evaluation_seed, max_moves = 200L) {
+    weights <- default_round_weights()
+    games <- flatten_bracket_games(tree, weights)
+    stopifnot(identical(unique(as.character(teams$Year)), as.character(year)),
+              setequal(teams$Team, games$teams), !anyDuplicated(teams$Team))
+    if (!identical(digest::digest(file = snapshot, algo = "sha256"), approved_public_snapshot())) {
+        stop_with_message("Unapproved public snapshot")
+    }
     field <- read_public_field(snapshot, year, games)
-    result <- run_pool_study(games = games, types = pool_person_types(games, field$shares), ...)
+    stopifnot(identical(field$snapshot_sha256, approved_public_snapshot()))
+    for (outcomes in list(selection_outcomes, evaluation_outcomes)) {
+        if (!identical(outcome_stream(outcomes)$field, object_fingerprint(games))) {
+            stop_with_message("Tournament stream does not match the scored forecast")
+        }
+    }
+    original <- choose_pool_entries(tree, teams, n_entries = 2L, champion_margin = 1)$picks
+    app <- choose_entry_set(tree, original, split(teams, teams$Team), model, draws, weights)
+    pairs <- list(v1 = lapply(original, function(x) picks_to_vector(games, x)),
+                  current_app = app$vectors, public_favorites = public_favorite_pair(games, field$shares))
+    result <- run_pool_study(games, selection_outcomes, evaluation_outcomes,
+        types = pool_person_types(games, field$shares), strategies = pairs, baseline = "current_app",
+        selection_seed = selection_seed, evaluation_seed = evaluation_seed, max_moves = max_moves)
     result$public_input <- field[c("season", "quality", "max_change_pct", "snapshot_sha256")]
+    result$provenance$weights <- games$weight
+    result$provenance$app_pair <- app$vectors
+    result$provenance$input_record <- pool_input_record(result)
     result
 }

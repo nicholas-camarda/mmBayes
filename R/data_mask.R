@@ -1,5 +1,7 @@
 # Bare data-mask columns used in dplyr expressions and the pipe pronoun.
 utils::globalVariables(c(
+    "bound_lower", "difference", "difference_se", "main_lower", "people", "pool", "rule",
+    "scenario", "strategy", "worst_stress_difference",
     ".", ".line", ".line_a", ".pair", ".recency_weight", "3P%", "3P%D", "a", "accuracy",
     "actual_outcome", "actual_winner", "Adj T.", "adj_a", "adj_b", "AdjDE", "AdjOE",
     "alternate_rationale", "Assigned_Seed", "away_conference_id", "away_id", "away_location",

@@ -422,6 +422,13 @@ test("two tabs contend for one save without replacing the winning record", async
   await expect.poll(async()=> (await page.getByRole("alert").count())+(await other.getByRole("alert").count())).toBe(1);
   const saved = await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
   expect(saved.filter(e=>e.submittedPicks)).toHaveLength(1);
+  const losing = await page.getByRole("alert").count() ? page : other;
+  await losing.reload();
+  losing.once("dialog", dialog => dialog.accept());
+  await losing.getByRole("button",{name:"Use saved brackets"}).click();
+  await expect(losing.getByRole("alert")).toHaveCount(0);
+  expect(await losing.evaluate(k=>sessionStorage.getItem(k),key)).toBeNull();
+  expect(await losing.evaluate(k=>JSON.parse(localStorage.getItem(k)),key)).toEqual(saved);
 });
 
 test("reloading before the storage lock opens recovers a pending submission", async ({ page, context })=>{

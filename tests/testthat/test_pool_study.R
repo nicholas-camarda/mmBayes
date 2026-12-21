@@ -234,7 +234,39 @@ test_that("the paired study runs at 10, 50 and 500 people on shared, independent
         expect_true(all(abs(herded$rate - herded$share) < 5 * sqrt(0.25 / nrow(evaluation))), info = name)
     }
     # Only the proposed pair against the current app pair gets a verdict.
+    expect_true(all(is.na(promising_strategies(study)$promising)))
+    expect_true(all(is.na(promising_strategies(study, decided = "v1")$promising)))
+    fixture <- tempfile()
+    writeLines("fixture", fixture)
+    testthat::local_mocked_bindings(
+        approved_public_snapshot = function() digest::digest(file = fixture, algo = "sha256"),
+        default_round_weights = function() weights,
+        read_public_field = function(...) list(shares = public, season = 2019L,
+            quality = "synthetic", max_change_pct = 0, snapshot_sha256 = approved_public_snapshot()),
+        choose_entry_set = function(...) list(vectors = app))
+    seeds$Year <- 2019L
+    bad <- games
+    bad$weight[1] <- 99
+    wrong <- simulate_study_outcomes(bad, list(), list(engine = "fake"), 1L, 30L, 4L)
+    expect_error(run_public_pool_study(fixture, 2019L, tree, seeds, list(engine = "fake"), 1L,
+        wrong, evaluation, 101, 202), "scored forecast")
+    other <- tempfile()
+    writeLines("other", other)
+    expect_error(run_public_pool_study(other, 2019L, tree, seeds, list(engine = "fake"), 1L,
+        selection, evaluation, 101, 202), "Unapproved")
+    study <- run_public_pool_study(fixture, 2019L, tree, seeds, list(engine = "fake"), 1L,
+        selection, evaluation, selection_seed = 101, evaluation_seed = 202, max_moves = 3L)
     verdict <- promising_strategies(study)
+    expect_true(all(is.na(promising_strategies(study, decided = "v1")$promising)))
+    for (change in c("snapshot", "weights", "app", "shares", "season")) {
+        altered <- study
+        if (change == "snapshot") altered$public_input$snapshot_sha256 <- "changed"
+        if (change == "weights") altered$provenance$weights[1] <- 99
+        if (change == "app") altered$provenance$app_pair <- rev(app)
+        if (change == "shares") altered$provenance$types$public <- list()
+        if (change == "season") altered$public_input$season <- 2020L
+        expect_true(all(is.na(promising_strategies(altered)$promising)), info = change)
+    }
     expect_equal(nrow(verdict), 3L * 4L)
     expect_true(all(verdict$missing == ""))
     expect_true(all(verdict$blocked[verdict$strategy == "proposed"] == ""))
@@ -288,7 +320,7 @@ test_that("the paired study runs at 10, 50 and 500 people on shared, independent
             max_moves = 3L, ...)
     }
     control <- rerun()
-    expect_identical(blocked_by(control), "")
+    expect_match(blocked_by(control), "unverified")
     plain <- rerun(selection_outcomes = unclass(simulate(40L, 11L))[seq_len(40), ],
         evaluation_outcomes = unclass(simulate(40L, 12L))[seq_len(40), ])
     expect_match(blocked_by(plain), "generation record")

@@ -168,14 +168,14 @@ interface PendingWrite {
   next: string;
 }
 
-function loadSaved(builder: BuilderPayload, model: BracketModel) {
+function loadSaved(builder: BuilderPayload, model: BracketModel, sharedOnly = false) {
   let raw: string | null;
   let pending: PendingWrite | null;
   let saved: Entry[];
   try {
     const key = storageKey(builder);
     raw = window.localStorage.getItem(key);
-    const staged = window.sessionStorage.getItem(key);
+    const staged = sharedOnly ? null : window.sessionStorage.getItem(key);
     pending = staged === null ? null : JSON.parse(staged);
     if (
       staged !== null &&
@@ -289,6 +289,7 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
   const previous = useRef(saved.pending ? saved.pending.previous : saved.raw);
   const [pending, setPending] = useState(saved.pending);
   const [saveFailed, setSaveFailed] = useState(saved.raw === undefined);
+  const [conflict, setConflict] = useState(false);
   const saveState = saveFailed ? "failed" : pending ? "pending" : "ok";
   const key = storageKey(builder);
   const nextId = useRef(Math.max(...saved.entries.map((e) => e.id)) + 1);
@@ -322,11 +323,13 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
         const stored = window.localStorage.getItem(key);
         if (stored !== pending.next) {
           if (stored !== pending.previous) {
+            setConflict(true);
             setSaveFailed(true);
             return;
           }
           window.localStorage.setItem(key, pending.next);
         }
+        setConflict(false);
         previous.current = pending.next;
         window.sessionStorage.removeItem(key);
         setPending(null);
@@ -339,6 +342,33 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
       canceled = true;
     };
   }, [key, pending]);
+
+  function useSharedCopy() {
+    if (
+      !pending ||
+      busy.current ||
+      !window.confirm(
+        "Discard this tab’s unsaved changes and open the saved brackets? Download your picks first if you want to keep them.",
+      )
+    )
+      return;
+    const shared = loadSaved(builder, model, true);
+    if (shared.raw === undefined || shared.raw === null) return;
+    try {
+      if (window.sessionStorage.getItem(key) !== JSON.stringify(pending)) return;
+      window.sessionStorage.removeItem(key);
+    } catch {
+      return;
+    }
+    previous.current = shared.raw;
+    nextId.current = Math.max(...shared.entries.map((e) => e.id)) + 1;
+    setPending(null);
+    setConflict(false);
+    setSaveFailed(false);
+    setCurrentEntries(shared.entries);
+    setActiveId(shared.entries[0].id);
+    setNotice(shared.notice);
+  }
 
   const views: EntryView[] = useMemo(
     () =>
@@ -564,6 +594,7 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
 
   const removeEntry = (id: number) => {
     if (busy.current) return;
+    if (frozenIds.has(id)) return;
     if (entries.length <= 1 || entries.find((entry) => entry.id === id)?.submittedPicks) return;
     setEntries((current) => current.filter((entry) => entry.id !== id));
     if (id === activeId) setActiveId(entries.find((entry) => entry.id !== id)!.id);
@@ -589,6 +620,7 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
     isBenchmark,
     removeEntry,
     saveState,
+    useSharedCopy: conflict && pending ? useSharedCopy : null,
     recordSubmission,
     notice,
   };
