@@ -49,3 +49,17 @@ Each search resamples 4,000 whole tournament strength vectors and uses fresh out
 Check raw keys before deduplication and compare cached file hashes. The upstream field screen requires at least 15 games at cutoff. Unknown conference labels affect schedule summaries. Compare the observed spread of margins, home advantage, extreme margins and total score dispersion with 200 replicated schedules per year at the original prior weight. Replicate paired scores conditional on the observed possession counts, matchups and venues. These checks can reveal mismatches in the Gaussian assumptions but cannot verify the coverage of the latent matchup interval.
 
 The approach draws on [Lopez and Matthews on possession-based NCAA prediction](https://doi.org/10.1515/jqas-2014-0058), [Gneiting and Raftery on proper scoring rules](https://doi.org/10.1198/016214506000001437) and [Stan's predictive checks](https://mc-stan.org/docs/stan-users-guide/ppcs.html). The specific prior weights and promotion rule are project decisions.
+
+## Data coverage audit
+
+Use Python 3.10 or newer. Stage the four men's CSVs named in coverage.sha256 in directories named for the corresponding Git commits under a private input root. The sources are public mirrors of the same competition data. The [complete copy](https://github.com/LegUpPicks/MARCH_MADNESS_2026/tree/ce1c4fa360d16d8e914498451b98cdd2082613f9/data_2026) supplies the candidate. The [earlier copy](https://github.com/alexmueller07/MarchMadness2026-Agent/tree/6471d601d5c7ab261bb32a8634361db6a14a2e87/march_madness/data/raw/kaggle) checks overlap. Neither proves that corrected statistics were available at bracket lock. Keep raw files and derived game rows local.
+
+```sh
+python3 -B scripts/rating94/test_coverage.py
+python3 scripts/rating94/coverage.py "$INPUT_ROOT" "$ESPN_RAW_DIR" "$NEW_AUDIT_DIR"
+Rscript scripts/rating94/plot_coverage.R "$NEW_AUDIT_DIR"
+```
+
+The R check requires the original season caches. Compare the same 18 seasons and verify day 132 against Selection Sunday. Infer a separate one-to-one mapping each year using dates with a unique final score pairing in the schedule. Require three supporting games, 75% agreement and three exact schedule results after mapping both teams. Keep competing votes in mapping.csv. Compare games on team IDs, winner and score within one day to accommodate calendar differences. For consecutive identical results, require exact dates. Reject reuse. A missing nearby match can reflect a date or identity error. Games outside the comparison have at least one participant absent from that season's detailed-results field. Archive membership is a proxy for official division status.
+
+Recompute possessions from attempts, offensive rebounds and turnovers using the same 0.475 free throw weight. Keep overtime and source disagreement flags in games.csv. The common 40 to 110 screen is applied only in the eligible count. The unmatched existing boxes are in unpaired.csv. The audit does not pool sources or alter the production workbook.
