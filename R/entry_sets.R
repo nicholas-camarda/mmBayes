@@ -426,8 +426,9 @@ generate_configured_entries <- function(all_teams, model_results, draws = 1000, 
     attr(candidates, "tree") <- prepared$tree
     sets <- build_entry_sets_payload(chosen)
     if (!is.null(snapshot)) {
-        sets$pool_pairs <- build_pool_options(snapshot, as.integer(unique(as.character(all_teams$Year))),
+        options <- build_pool_options(snapshot, as.integer(unique(as.character(all_teams$Year))),
             chosen$games, chosen$vectors, baseline$picks, prepared$teams_by_name, model_results, prepared$draws)
+        sets[names(options)] <- options
     }
     attr(candidates, "entry_sets") <- sets
     attr(candidates, "entry_set_search") <- list(budget = chosen$budget, search = chosen$search)

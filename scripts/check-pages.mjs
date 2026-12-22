@@ -23,7 +23,7 @@ try {
     });
     await page.goto(root);
     const menu = page.getByRole("combobox", { name: /Strategy/ });
-    await menu.waitFor();
+    await page.locator(".strategy-control").waitFor();
     assert.equal(page.url(), new URL("output/app/index.html", root).href);
     assert.equal(await menu.inputValue(), "");
     for (const [size, count] of [
@@ -31,12 +31,13 @@ try {
       [50, 12],
       [10, 6],
     ]) {
+      if (!(await menu.isVisible())) await page.locator(".strategy-control>button").click();
       await menu.selectOption(String(size));
       await page.getByText("Show pool pair", { exact: true }).click();
       await page
         .getByText(count + " of 126 picks changed", { exact: true })
         .waitFor();
-      assert.equal(await page.locator(".bb-strategy button").count(), count);
+      assert.equal(await page.locator(".bb-strategy .why").count(), count);
     }
     // Wait for the asynchronous save before simulating a returning visitor.
     await page.waitForFunction(() => {
@@ -45,6 +46,7 @@ try {
     });
     await page.reload();
     await page.getByText("6 of 126 picks changed", { exact: true }).waitFor();
+    await page.locator(".strategy-control>button").click();
     assert.equal(await menu.inputValue(), "10");
     assert.equal(await page.locator(".is-strategy").count(), 5);
     assert.ok(
@@ -55,19 +57,20 @@ try {
     await page.getByText("View changes", { exact: true }).click();
     await page.getByText("Close calls", { exact: true }).click();
     await page.getByText("Strategy changes", { exact: true }).click();
-    await page.locator(".bb-strategy button").last().click();
+    await page.locator(".bb-strategy button:has(.bb-switch-row)").last().click();
     await page
       .locator('.bb-game.is-selected[data-game="South|Round of 64|2"]')
       .waitFor();
     if (width === 390)
       await page.getByRole("button", { name: "Close", exact: true }).click();
+    await page.locator(".entry-tools summary").click();
     const download = page.waitForEvent("download");
     await page.getByText("Download picks", { exact: true }).click();
     assert.equal(await (await download).failure(), null);
     await page.getByRole("link", { name: "Diagnostics" }).click();
     await page.getByRole("heading", { name: "2026 model evidence" }).waitFor();
     await page.getByRole("link", { name: "Bracket", exact: true }).click();
-    await menu.waitFor();
+    await page.locator(".strategy-control").waitFor();
     assert.deepEqual(errors, []);
     console.log(
       width,

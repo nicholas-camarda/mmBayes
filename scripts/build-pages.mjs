@@ -13,7 +13,7 @@ const hash = (data) => createHash("sha256").update(data).digest("hex");
 const data = readFileSync("output/app/dashboard_payloads.js");
 if (
   hash(data) !==
-  "43e6d6c33a94b06d130ab6927748ff2e54a29cd3b61c083f70e6cc52fb3b0d0a"
+  "d50fd983314c20a9446ce0d146aa28442f900a275936893edc75095b22eff64c"
 ) {
   throw new Error(
     "Review the public demo data before updating the approved SHA-256.",

@@ -1,3 +1,4 @@
+import { Hint } from "../Hint";
 import { useMemo } from "react";
 import type { BuilderPayload } from "../../types/payload";
 import type { BracketModel, Picks } from "../../lib/bracketModel";
@@ -65,14 +66,16 @@ export function ResultsView({ builder, model, entries, activeId }: Props) {
             ? "Your draft and recorded submission scores"
             : "How the entries scored"}
         </h2>
+        <Hint term="Scoring">
+          Correct picks earn more in later rounds. A championship pick can outweigh several correct
+          early picks. Submitted entries use the picks you recorded. Drafts follow your edits.
+        </Hint>
         <p className="bb-note">
           {complete
             ? `All ${MAIN_BRACKET_GAMES} main-bracket games are played.`
             : `${played.played} of ${MAIN_BRACKET_GAMES} main-bracket games are played.`}{" "}
-          Recorded submissions use the saved picks. Draft scores follow the editable bracket. Each
-          pick earns its round's points when that team wins the game ({MAX_POINTS(model.points)}{" "}
-          points in all).
-          {complete ? "" : " Max possible adds every remaining pick whose team is still in."}
+          {MAX_POINTS(model.points)} points in all.
+          {complete ? "" : " Max possible counts every pick whose team is still in."}
         </p>
         <table className="bb-results">
           <thead>
@@ -210,12 +213,9 @@ function CalibrationCard({ calibration }: { calibration: YearCalibration }) {
     <section className="bb-card bb-wide" aria-labelledby="results-calibration">
       <h2 id="results-calibration">Were this year's probabilities honest?</h2>
       <p className="bb-note">
-        Each row groups the {calibration.games} main-bracket games played by the favorite's chance
-        in the matchup that happened. The bar is the range of favorite wins the model expected and
-        the dot is how many favorites actually won; if the model's chances were right, each dot
-        would land inside its bar 9 times in 10. Favorites won {pct(calibration.favoriteWinRate)} of
-        these games; log loss {calibration.logLoss.toFixed(3)}, Brier score{" "}
-        {calibration.brier.toFixed(3)} (lower is better for both).
+        Dots inside their bars (90% ranges) match what the model expected. Favorites won{" "}
+        {pct(calibration.favoriteWinRate)} of {calibration.games} main-bracket games. Log loss{" "}
+        {calibration.logLoss.toFixed(3)}, Brier {calibration.brier.toFixed(3)}, lower is better.
       </p>
       <svg
         viewBox={`0 0 ${W} ${H}`}

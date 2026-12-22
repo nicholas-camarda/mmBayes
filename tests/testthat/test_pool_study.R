@@ -521,7 +521,7 @@ test_that("dashboard pairs use the nested two-entry fields and reject malformed 
     games <- setup$games
     outcomes <- setup$enumerated$outcomes
     starts <- list(app = list(outcomes[1, ], outcomes[8, ]))
-    pairs <- pool_option_pairs(games, outcomes, study_shares, starts, 71L)
+    pairs <- encode_pool_pairs(games, pool_option_pairs(games, outcomes, study_shares, starts, 71L))
     study <- run_pool_study(games, outcomes, outcomes[8:1, ], pool_person_types(games, study_shares),
         strategies = starts, baseline = "app", scenarios = approved_pool_scenarios()["main"],
         selection_seed = 71L, evaluation_seed = 72L)
@@ -546,4 +546,52 @@ test_that("dashboard pairs use the nested two-entry fields and reject malformed 
     file <- tempfile()
     writeLines("unapproved", file)
     expect_error(build_pool_options(file, 2026, games, NULL, NULL, NULL, NULL, NULL), "Unapproved")
+})
+
+test_that("pool explanations score legal switches and withhold impossible switches", {
+    setup <- study_setup()
+    g <- setup$games
+    y <- setup$enumerated$outcomes
+    fields <- option_fields(g, y, study_shares, 42L)
+    base <- list(c(1L, 3L, 1L), c(2L, 3L, 3L))
+    pair <- list(c(2L, 3L, 2L), c(1L, 3L, 3L))
+    pairs <- lapply(fields, function(f) pair)
+    evidence <- pool_evidence(g, base, pairs, y, fields, study_shares,
+        function(a, b, round) c(.2, .4, .6, .8))
+    expect_length(evidence$changes, 9)
+    for (key in names(fields)) {
+        field <- fields[[key]]
+        size <- pool_credit_plan()$people[[key]]
+        rows <- Filter(function(r) r$size == size, evidence$changes)
+        expect_identical(rows[[1]]$linked, list(g$id[3]))
+        expect_identical(rows[[2]]$linked, list(g$id[3]))
+        expect_null(rows[[1]]$effect)
+        expect_null(rows[[2]]$effect)
+        expect_equal(rows[[3]]$entry, 2)
+        expect_equal(rows[[3]]$effect$mean, .5)
+        credit <- function(p) {
+            scores <- cbind(pool_entry_scores(g, y, p), field$scores)
+            won <- scores == apply(scores, 1, max)
+            rowSums(won[, 1:2]) / rowSums(won)
+        }
+        delta <- credit(pair) - credit(list(pair[[1]], base[[2]]))
+        expect_equal(rows[[3]]$effect$gain, mean(delta))
+        expect_equal(rows[[3]]$effect$equal, sum(delta == 0))
+        expect_equal(evidence$estimates[[as.character(size)]]$pool, mean(credit(pair)))
+    }
+    unchanged <- pool_evidence(g, base, lapply(fields, function(f) base), y, fields,
+        study_shares, function(...) stop("unexpected forecast"))
+    expect_length(unchanged$changes, 0)
+})
+
+test_that("reverting to an identical pair is not a legal switch", {
+    setup <- study_setup()
+    g <- setup$games
+    y <- setup$enumerated$outcomes
+    fields <- option_fields(g, y, study_shares, 42L)
+    base <- list(c(1L, 3L, 3L), c(2L, 4L, 4L))
+    pairs <- lapply(fields, function(f) list(c(2L, 3L, 3L), base[[1]]))
+    rows <- pool_evidence(g, base, pairs, y, fields, study_shares, function(...) c(.4, .6))$changes
+    expect_true(isTRUE(rows[[1]]$duplicate))
+    expect_null(rows[[1]]$effect)
 })

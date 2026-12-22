@@ -1,3 +1,5 @@
+import { Hint } from "../components/Hint";
+import { Replay } from "./Replay";
 import { useEffect, useMemo, useState } from "react";
 import type { BracketPayload } from "../types/payload";
 import { buildBracketModel, matchup, solve } from "../lib/bracketModel";
@@ -15,6 +17,7 @@ import "../styles/builder.css";
 
 export function BracketApp({ payload }: { payload: BracketPayload }) {
   const builder = payload.builder;
+  const evidence = builder.entry_sets?.pool_evidence;
   const model = useMemo(() => buildBracketModel(builder), [builder]);
   const teams = useMemo(() => Object.fromEntries(builder.teams.map((t) => [t.team, t])), [builder]);
   const best = useMemo(() => solve(model, {})!, [model]);
@@ -58,6 +61,7 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
   );
   const [panelOpen, setPanelOpen] = useState(false);
 
+  const [configuring, configure] = useState(false);
   const [applied, setApplied] = useState<PoolSize>();
   const [highlight, setHighlight] = useState(true);
   const [changes, setChanges] = useState(true);
@@ -108,7 +112,7 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
   useEffect(() => {
     if (!panelOpen) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (document.querySelector("dialog[open]") || event.key !== "Escape") return;
       setPanelOpen(false);
       if (selected) document.querySelector<HTMLElement>(`[data-game="${selected}"]`)?.focus();
     };
@@ -158,6 +162,11 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
       <header className={view === "entry" ? "bb-header bb-copy" : "bb-header"}>
         <div className="bb-title">
           <h1>{payload.bracket_year} bracket</h1>
+          <Hint term="Two ways to choose">
+            Best Score tries to get one of your brackets as many points as possible. Pool mode asks
+            how often your pair finishes first against other entries.
+          </Hint>
+          {evidence && <small>Public pick simulation</small>}
           <nav className="bb-viewtabs" aria-label="View">
             <button
               type="button"
@@ -176,8 +185,16 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
             >
               Enter on ESPN
             </button>
-            <button type="button" aria-pressed={view === "model"} onClick={() => setView("model")}>
-              How the model sees it
+            <button
+              aria-label="How the model sees it"
+              type="button"
+              aria-pressed={view === "model"}
+              onClick={() => setView("model")}
+            >
+              <span className="long">How the model sees it</span>
+              <span className="short" aria-hidden="true">
+                Model
+              </span>
             </button>
             {showResults && (
               <button
@@ -242,100 +259,134 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
           )}
         </div>
         {view !== "entry" && builder.entry_sets && (
-          <CountControl
-            count={personalCount}
-            poolOptions={!!builder.entry_sets.pool_pairs}
-            generating={generating}
-            score={countScore}
-            personalLabel={builder.frozen_entries ? "personal" : undefined}
-            initialSize={comparison?.size}
-            onSet={async (count, size) => {
-              const result = await setCount(count, size);
-              if (result.ok) {
-                setApplied(size);
-                setSelected(null);
-                setPanelOpen(false);
-                setChanges(true);
-                setHighlight(true);
-              }
-              return result;
-            }}
-            onCancel={cancelGeneration}
-          />
+          <div className="strategy-control">
+            {comparison && (
+              <button
+                type="button"
+                aria-expanded={configuring}
+                onClick={() => configure(!configuring)}
+              >
+                Strategy ·{" "}
+                {comparison.size
+                  ? comparison.size + " people" + (comparison.size === 500 ? "" : " · experimental")
+                  : "Pool pair"}{" "}
+                · 2 each {configuring ? "▴" : "▾"}
+              </button>
+            )}
+            <div hidden={!!comparison && !configuring && !generating}>
+              <CountControl
+                count={personalCount}
+                poolOptions={!!builder.entry_sets.pool_pairs}
+                generating={generating}
+                score={countScore}
+                personalLabel={builder.frozen_entries ? "personal" : undefined}
+                initialSize={comparison?.size}
+                onSet={async (count, size) => {
+                  const result = await setCount(count, size);
+                  if (result.ok) {
+                    setApplied(size);
+                    configure(false);
+                    setSelected(null);
+                    setPanelOpen(false);
+                    setChanges(true);
+                    setHighlight(true);
+                  }
+                  return result;
+                }}
+                onCancel={cancelGeneration}
+              />
+            </div>
+          </div>
         )}
         {view !== "entry" && (
           <>
-            <div className="bb-kpis bb-headkpis">
-              <div>
-                <strong>{active.solution.score.toFixed(1)}</strong>
-                <span>{active.submittedPicks ? "Draft expected pts" : "expected pts"}</span>
-              </div>
-              <div>
-                <strong>{signed(active.solution.score - best.score)}</strong>
-                <span>vs best possible</span>
-              </div>
-              <div>
-                <strong>{active.ownPicks}</strong>
-                <span>{builder.entry_sets?.pool_pairs ? "Manual edits" : "your changes"}</span>
-              </div>
-              {savedScore ? (
-                <div
-                  role="group"
-                  aria-label="ESPN championship tiebreaker"
-                  className="bb-final-scores"
-                >
-                  <span>
-                    {active.submittedPicks ? "Submitted score" : "ESPN championship tiebreaker"}
-                  </span>
-                  <strong>
-                    {savedScore.champion} {savedScore.winnerScore}
-                  </strong>
-                  <strong>
-                    {savedScore.runnerUp} {savedScore.runnerUpScore}
-                  </strong>
-                </div>
-              ) : (
+            <details
+              className="entry-tools"
+              key={comparison ? "pool" : "score"}
+              open={
+                !comparison || !!generating || saveState === "failed" || saveState === "pending"
+              }
+            >
+              <summary>
+                Entry tools · {active.solution.score.toFixed(1)} expected pts · Score &amp;
+                tiebreaker
+              </summary>
+              <Hint term="Expected points">
+                Imagine scoring this entry in thousands of possible tournaments. This is its average
+                score. A riskier pick can lower that average and still help you finish first.
+              </Hint>
+              <div className="bb-kpis bb-headkpis">
                 <div>
-                  <strong>
-                    {(active.submittedPicks ? active.submittedTiebreaker : tiebreaker) ?? "–"}
-                  </strong>
-                  <span>{active.submittedPicks ? "Submitted tiebreaker" : "tiebreaker"}</span>
+                  <strong>{active.solution.score.toFixed(1)}</strong>
+                  <span>{active.submittedPicks ? "Draft expected pts" : "expected pts"}</span>
                 </div>
-              )}
-            </div>
-            <div className="bb-actions">
-              <button
-                type="button"
-                onClick={undo}
-                disabled={!active.history.length || !!generating}
-              >
-                Undo
-              </button>
-              <button type="button" onClick={reset} disabled={!active.ownPicks || !!generating}>
-                Reset entry
-              </button>
-              <button type="button" onClick={() => downloadPicks(!!active.submittedPicks)}>
-                {active.submittedPicks ? "Download submitted picks" : "Download picks"}
-              </button>
-              {active.submittedPicks && (
-                <button type="button" onClick={() => downloadPicks(false)}>
-                  Download draft picks
+                <div>
+                  <strong>{signed(active.solution.score - best.score)}</strong>
+                  <span>vs highest expected single score</span>
+                </div>
+                <div>
+                  <strong>{active.ownPicks}</strong>
+                  <span>{builder.entry_sets?.pool_pairs ? "Manual edits" : "your changes"}</span>
+                </div>
+                {savedScore ? (
+                  <div
+                    role="group"
+                    aria-label="ESPN championship tiebreaker"
+                    className="bb-final-scores"
+                  >
+                    <span>
+                      {active.submittedPicks ? "Submitted score" : "ESPN championship tiebreaker"}
+                    </span>
+                    <strong>
+                      {savedScore.champion} {savedScore.winnerScore}
+                    </strong>
+                    <strong>
+                      {savedScore.runnerUp} {savedScore.runnerUpScore}
+                    </strong>
+                  </div>
+                ) : (
+                  <div>
+                    <strong>
+                      {(active.submittedPicks ? active.submittedTiebreaker : tiebreaker) ?? "–"}
+                    </strong>
+                    <span>{active.submittedPicks ? "Submitted tiebreaker" : "tiebreaker"}</span>
+                  </div>
+                )}
+              </div>
+              <div className="bb-actions">
+                <button
+                  type="button"
+                  onClick={undo}
+                  disabled={!active.history.length || !!generating}
+                >
+                  Undo
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={() => recordSubmission(tiebreaker, finalScore)}
-                disabled={!!active.submittedPicks || !!generating}
-              >
-                {active.submittedPicks
-                  ? saveState === "pending"
-                    ? "Saving…"
-                    : saveState === "failed"
-                      ? "Save unconfirmed"
-                      : "Submitted picks recorded"
-                  : "Record submitted picks"}
-              </button>
-            </div>
+                <button type="button" onClick={reset} disabled={!active.ownPicks || !!generating}>
+                  Reset entry
+                </button>
+                <button type="button" onClick={() => downloadPicks(!!active.submittedPicks)}>
+                  {active.submittedPicks ? "Download submitted picks" : "Download picks"}
+                </button>
+                {active.submittedPicks && (
+                  <button type="button" onClick={() => downloadPicks(false)}>
+                    Download draft picks
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => recordSubmission(tiebreaker, finalScore)}
+                  disabled={!!active.submittedPicks || !!generating}
+                >
+                  {active.submittedPicks
+                    ? saveState === "pending"
+                      ? "Saving…"
+                      : saveState === "failed"
+                        ? "Save unconfirmed"
+                        : "Submitted picks recorded"
+                    : "Record submitted picks"}
+                </button>
+              </div>
+            </details>
           </>
         )}
         {saveState === "failed" && (
@@ -401,13 +452,21 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
                 <button type="button" onClick={showList}>
                   View changes
                 </button>
+                {comparison.size && (
+                  <Replay
+                    ids={comparison.groups.map((g) => g.id)}
+                    source={evidence}
+                    size={comparison.size}
+                    year={payload.bracket_year}
+                  />
+                )}
               </div>
             ) : (
-              <p className="bb-intro">
-                The bracket is filled with the model's picks. Click any game to see the evidence and
-                change the pick; games that depended on it refill with the best remaining choices.
-                Bold is the pick; purple marks your changes; an amber dot marks a close call.
-              </p>
+              <details className="bb-intro">
+                <summary>How to read and edit your bracket</summary>
+                Click any game to see why or change the pick. Later games refill to match. Bold is
+                the pick, purple is your change and an amber dot is a close call.
+              </details>
             )}
             <BracketBoard
               poolChanges={
@@ -443,6 +502,7 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
                     </div>
                     {changes && (
                       <StrategyChanges
+                        evidence={evidence}
                         comparison={comparison}
                         jump={(entry, id) => {
                           setActiveId(entry);

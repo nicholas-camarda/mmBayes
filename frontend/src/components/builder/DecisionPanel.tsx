@@ -1,3 +1,4 @@
+import { Hint } from "../Hint";
 import { useEffect, useRef } from "react";
 import type { BuilderTeam } from "../../types/payload";
 import {
@@ -77,9 +78,7 @@ function DecisionList({ model, picks, onSelect }: Props) {
         Decisions worth a look
       </h2>
       <p className="bb-note">
-        Close calls in this bracket where the most expected points ride on the outcome: the chance
-        both teams get there, times the round's points, times the chance of the less likely winner.
-        Click a game in the bracket or below to see the evidence and change the pick.
+        Close calls with the most points at stake. Click one to see why or change it.
       </p>
       <ol className="bb-list">
         {top.map(({ game, stake }) => {
@@ -215,8 +214,8 @@ function Evidence({
       </p>
       {modelTakesUnderdog && (
         <p className="bb-note">
-          The model picks <strong>{bestPick[gameId]}</strong> even though it is the slight underdog
-          here, because it is more likely to win the later rounds, which are worth more points.
+          The model picks <strong>{bestPick[gameId]}</strong>, a slight underdog, for its better
+          chance in later rounds.
         </p>
       )}
       <div className="bb-vs">
@@ -225,9 +224,8 @@ function Evidence({
       </div>
       <h3 className="bb-subhead">Why</h3>
       <p className="bb-note">
-        The model uses one number: the gap in Barthag, an overall strength rating. Here the gap is{" "}
-        <strong>{Math.abs(pairing.gap).toFixed(2)}</strong> on the logit scale in {strongest}'s
-        favor. The rows below are context; the model does not use them.
+        Only the Barthag gap drives the model: <strong>{Math.abs(pairing.gap).toFixed(2)}</strong>{" "}
+        in {strongest}'s favor (logit scale). The other rows are context.
       </p>
       <table className="bb-stats">
         <thead>
@@ -239,7 +237,13 @@ function Evidence({
         </thead>
         <tbody>
           <tr>
-            <th scope="row">Barthag (used by the model)</th>
+            <th scope="row">
+              Barthag (used by the model)
+              <Hint term="Barthag">
+                A rating that estimates how often this team would beat an average Division I
+                opponent. Against another strong team, its chances can be much lower.
+              </Hint>
+            </th>
             <StatCells a={teams[a].barthag} b={teams[b].barthag} digits={3} higherIsBetter />
           </tr>
           {STATS.map((stat) => (

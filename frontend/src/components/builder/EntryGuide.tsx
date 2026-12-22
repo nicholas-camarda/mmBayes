@@ -1,3 +1,4 @@
+import { Hint } from "../Hint";
 import { useState } from "react";
 import {
   matchup,
@@ -90,7 +91,12 @@ export function EntryGuide({ model, year, active, entries, score, total }: Props
           </button>
         )}
       </div>
-      <p>Enter the highlighted winners on ESPN. Return to Bracket to record your submission.</p>
+      <p>
+        Enter the highlighted winners on ESPN. Return to Bracket to record your submission.
+        <Hint term="Recording picks">
+          This keeps a copy for scoring. You still enter and submit your picks on ESPN yourself.
+        </Hint>
+      </p>
       {compare ? (
         differences.length ? (
           <div className="bb-guide-diffs">{differences.map(gameCard)}</div>
