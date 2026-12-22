@@ -58,15 +58,13 @@ function GapCurve({ builder }: { builder: BuilderPayload }) {
     <section className="bb-card bb-wide" aria-labelledby="gap-curve">
       <h2 id="gap-curve">How a rating gap becomes a win chance</h2>
       <Hint term="Rating gap">
-        The ratings come from games through Selection Sunday. Earlier tournaments teach us how much
-        that difference has mattered in March.
+        The Barthag gap is the model's only input. Ratings use games through Selection Sunday. The
+        band holds 90% of the model's estimates. Each dot is a tenth of past tournament games, and
+        the ticks are this year's first-round games.
       </Hint>
       <p className="bb-note">
-        The winner model has one input: the gap in Barthag between the two teams. The line is the
-        fitted chance that the stronger team wins, and the band holds 90% of posterior draws. Dots
-        are past tournament games ({history_years} tournaments) in ten equal-size groups by gap:
-        when they sit on the line, the probabilities are honest. Ticks along the bottom are this
-        year's first-round games.
+        Past games ({history_years} tournaments) sit near the line when the model's chances are
+        right.
       </p>
       <svg
         viewBox={`0 0 ${W} ${H}`}
@@ -152,9 +150,7 @@ function PathHeatmap({ model }: { model: BracketModel }) {
         A team with a 60% chance to win each of two games has a 36% chance to win both. Every
         earlier round matters.
       </Hint>
-      <p className="bb-note">
-        Chance to win each round. The 24 teams most likely to reach the Sweet 16.
-      </p>
+      <p className="bb-note">Chance to win each round, top 24 teams.</p>
       <table className="bb-heat">
         <thead>
           <tr>
@@ -224,8 +220,8 @@ function SeedComparison({ builder, model }: { builder: BuilderPayload; model: Br
     <section className="bb-card" aria-labelledby="seed-vs-model">
       <h2 id="seed-vs-model">Where the model disagrees with seeding</h2>
       <p className="bb-note">
-        Model chance to reach the Sweet 16 minus how often that seed line got there in past
-        tournaments, in percentage points. Blue: rated above its seed. Red: below.
+        Chance to reach the Sweet 16: model vs past teams with that seed. Blue is above its seed,
+        red below.
       </p>
       <svg
         viewBox={`0 0 ${W} ${H}`}
@@ -371,9 +367,7 @@ function RoadDifficulty({
     <section className="bb-card" aria-labelledby="road">
       <h2 id="road">How hard each contender's road is</h2>
       <p className="bb-note">
-        For the four title favorites: the chance of winning each round if they get there, and the
-        average Barthag of the opponent they would face, weighted by how likely each opponent is
-        (from the Round of 32, since every first-round opponent is a low seed).
+        The four title favorites. Opponent strength is averaged over likely opponents.
       </p>
       <div className="bb-two">
         {panel("winIfReached", 0.4, 1, pct, "Chance to win the round, if they reach it", 0)}
@@ -416,9 +410,7 @@ function MostLikely({ model }: { model: BracketModel }) {
     <section className="bb-card bb-wide" aria-labelledby="most-likely">
       <h2 id="most-likely">Expected score versus the favorite-in-every-game bracket</h2>
       <p className="bb-note">
-        The favorites bracket picks the more likely winner in each matchup. The entries instead
-        maximize expected pool points, which weights later rounds more. They usually differ only
-        where a slight underdog is likelier to win later, higher-value games.
+        Later rounds are worth more, so the best entry sometimes takes a slight underdog.
       </p>
       <div className="bb-kpis">
         <div>

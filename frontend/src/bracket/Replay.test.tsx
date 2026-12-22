@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { it, expect } from "vitest";
 import { Replay } from "./Replay";
 
@@ -26,10 +26,10 @@ it("keeps pool estimates tied to their replay, size and starting pair", () => {
   );
   expect(container).toBeEmptyDOMElement();
   rerender(<Replay ids={[3, 4]} source={source} year={2024} size={10} />);
-  fireEvent.click(screen.getByText(/Too close to call/));
+  expect(screen.getByText(/Too close to call/)).toBeVisible();
   expect(screen.getByText("13.00%")).toBeVisible();
   rerender(<Replay ids={[3, 4]} source={source} year={2024} size={50} />);
-  fireEvent.click(screen.getByText(/Pool pair ahead/));
+  expect(screen.getByText(/Pool pair ahead/)).toBeVisible();
   expect(screen.getByText("14.00%")).toBeVisible();
   expect(screen.queryByText(/Explore all six/)).toBeNull();
   rerender(<Replay ids={[3, 4]} source={source} year={2024} size={500} />);

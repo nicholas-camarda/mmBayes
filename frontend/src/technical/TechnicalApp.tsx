@@ -1,5 +1,6 @@
 import { Hint } from "../components/Hint";
-import { useState } from "react";
+import { Fragment } from "react";
+import { RangeBar } from "../components/RangeBar";
 import type {
   BacktestPayload,
   CalibrationRow,
@@ -95,7 +96,6 @@ function ProductionModel({ overview }: { overview?: ModelOverviewPayload }) {
 }
 
 function Comparison({ comparison }: { comparison?: ModelComparisonPayload }) {
-  const [metric, setMetric] = useState("2");
   if (!comparison?.candidates.length) {
     return (
       <section className="bb-card bb-wide" aria-labelledby="comparison">
@@ -110,6 +110,11 @@ function Comparison({ comparison }: { comparison?: ModelComparisonPayload }) {
   const { run_info, candidates, paired_differences, baselines } = comparison;
   const years = run_info.holdout_years;
   const best = candidates[0];
+  const gapLimit =
+    1000 *
+    Math.max(
+      ...paired_differences.map((d) => Math.abs(d.mean_log_loss_difference) + 2 * d.se_difference),
+    );
   const paired = Object.fromEntries(paired_differences.map((d) => [d.model, d]));
   const rows: (ComparisonRow & { group: string })[] = [
     ...candidates.map((row) => ({ ...row, group: "Bayesian candidates" })),
@@ -121,60 +126,36 @@ function Comparison({ comparison }: { comparison?: ModelComparisonPayload }) {
     <section className="bb-card bb-wide" aria-labelledby="comparison">
       <h2 id="comparison">Which winner model</h2>
       <p>
-        <strong>{label(best.model)} had the lowest average log loss.</strong> It led the Bayesian
-        candidates across {years.length} held-out tournaments. Lower log loss rewards better
-        probability estimates.
+        <strong>{label(best.model)}</strong> has the lowest average error (log loss).
+        <Hint term="How the comparison works">
+          {`Each model learns from earlier seasons only, then predicts the next tournament (${years.length} tournaments, ${years[0]}-${years[years.length - 1]}). Log loss punishes confident misses, so lower is better. A calibration slope near 1 means the confidence is about right.`}
+        </Hint>
       </p>
-      <label className="metric">
-        Compare by{" "}
-        <select value={metric} onChange={(e) => setMetric(e.target.value)}>
-          {[
-            "Log loss (SE)",
-            "Brier score",
-            "Accuracy",
-            "Bracket points",
-            "Calibration slope",
-            "Versus best",
-          ].map((m, i) => (
-            <option key={m} value={i + 2}>
-              {m}
-            </option>
+      {paired_differences.length > 0 && (
+        <div className="versus-best">
+          <div className="ends">
+            <span>← Better</span>
+            <span>Worse →</span>
+          </div>
+          {paired_differences.map((d) => (
+            <Fragment key={d.model}>
+              <span>{label(d.model)}</span>
+              <RangeBar
+                value={1000 * d.mean_log_loss_difference}
+                lo={1000 * (d.mean_log_loss_difference - 2 * d.se_difference)}
+                hi={1000 * (d.mean_log_loss_difference + 2 * d.se_difference)}
+                limit={gapLimit}
+                digits={1}
+                labels
+              />
+            </Fragment>
           ))}
-          <option value="all">All metrics</option>
-        </select>
-      </label>
-      <Hint term="Log loss">
-        Calling a winner at 90% earns a little more credit than at 60%. If that team loses, the 90%
-        forecast pays a much bigger penalty.
-      </Hint>
-      <p className="bb-note">
-        {
-          {
-            "2": "SE is the standard error of the average. Small leads may be uncertain.",
-            "3": "Lower is better. This measures the average squared prediction error.",
-            "4": "Share of games predicted correctly.",
-            "5": "Average bracket score out of 192.",
-            "6": "A slope near one suggests appropriate confidence.",
-            "7": "Extra log loss relative to the leading candidate. Smaller is better.",
-          }[metric]
-        }
-      </p>
-      <details>
-        <summary>How the comparison works</summary>
-        <p className="bb-note">
-          Each model is refit for every holdout tournament on earlier seasons only and scored on
-          that tournament's main-bracket games ({years.length} tournaments, {years[0]}-
-          {years[years.length - 1]}
-          {years[0] < 2020 && years[years.length - 1] > 2020 && !years.includes(2020)
-            ? ", no 2020"
-            : ""}
-          ). Lower log loss means more honest probabilities; a calibration slope near 1 means the
-          probabilities are neither too confident nor too timid. The last column compares each
-          Bayesian candidate with the best one tournament by tournament: a difference within about
-          two standard errors is within the noise of {years.length} tournaments.
-        </p>
-      </details>
-      <div className={"bb-scroll compare-table metric-" + metric}>
+          <p className="caption ends">
+            Extra log loss x 1,000, with two standard errors either way
+          </p>
+        </div>
+      )}
+      <div className="bb-scroll">
         <table className="bb-results bb-table">
           <thead>
             <tr>
@@ -257,15 +238,11 @@ function Calibration({ backtest }: { backtest: BacktestPayload }) {
     <section className="bb-card" aria-labelledby="calibration">
       <h2 id="calibration">Are the probabilities honest?</h2>
       <Hint term="Calibration">
-        Take 100 games where the favorite had a 70% chance. You would expect about 70 wins. A few
-        more or fewer is normal.
+        Take 100 games where a team had a 70% chance. You would expect about 70 wins. Each bar shows
+        where the result should land 9 times in 10 if the chances are right.
       </Hint>
       <p className="bb-note">
-        Every held-out game from the rolling backtest, grouped by the model's chance for team A.
-        Each dot is the share of those games team A won, at the group's average predicted chance.
-        The bar is where that share would fall 9 times in 10 if the chances were exactly right, so a
-        dot inside its bar is consistent with honest probabilities. The diagonal is perfect
-        calibration.
+        Dots inside their bars mean the model's confidence matched what happened.
       </p>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Predicted against observed win rate">
         {ticks.map((t) => (
@@ -310,26 +287,29 @@ function Calibration({ backtest }: { backtest: BacktestPayload }) {
           );
         })}
       </svg>
-      <table className="bb-results bb-table bb-compact">
-        <thead>
-          <tr>
-            <th scope="col">Model's chance</th>
-            <th scope="col">Games</th>
-            <th scope="col">Predicted</th>
-            <th scope="col">Observed</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.bin}>
-              <th scope="row">{row.bin}</th>
-              <td>{row.n_games}</td>
-              <td>{pct(row.mean_predicted)}</td>
-              <td>{pct(row.empirical_rate)}</td>
+      <details>
+        <summary>Show the numbers</summary>
+        <table className="bb-results bb-table bb-compact">
+          <thead>
+            <tr>
+              <th scope="col">Model's chance</th>
+              <th scope="col">Games</th>
+              <th scope="col">Predicted</th>
+              <th scope="col">Observed</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.bin}>
+                <th scope="row">{row.bin}</th>
+                <td>{row.n_games}</td>
+                <td>{pct(row.mean_predicted)}</td>
+                <td>{pct(row.empirical_rate)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
     </section>
   );
 }
@@ -346,57 +326,111 @@ function YearlyTable({
     <section className="bb-card" aria-labelledby="yearly">
       <h2 id="yearly">Backtest by tournament</h2>
       <Hint term="Backtest">
-        For each season we train on earlier tournaments, then score predictions against the games we
-        set aside. This tests how well the model travels to a new year.
+        {`Each season is predicted using earlier tournaments only.${
+          comparisonYears?.length
+            ? ` The model comparison above covers ${comparisonYears[0]}-${comparisonYears[comparisonYears.length - 1]} and main-bracket games only, so its averages differ.`
+            : ""
+        }`}
       </Hint>
-      <p className="bb-note">
-        The production model, refit for each tournament on earlier seasons only and scored on all of
-        that tournament's games. Held-out tournaments: {backtest.backtest_years}. Bracket points (of
-        192) score the bracket the model would have filled in.{" "}
-        {comparisonYears?.length
-          ? `The model comparison above uses the ${comparisonYears[0]}-${
-              comparisonYears[comparisonYears.length - 1]
-            } holdouts and main-bracket games only, so its averages differ.`
-          : ""}
-      </p>
-      <div className="bb-scroll">
-        <table className="bb-results bb-table">
-          <thead>
-            <tr>
-              <th scope="col">Year</th>
-              <th scope="col">Log loss</th>
-              <th scope="col">Brier</th>
-              <th scope="col">Accuracy</th>
-              <th scope="col">Bracket points</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(yearly ?? []).map((row) => (
-              <tr key={row.year}>
-                <th scope="row">{row.year}</th>
-                <td>{num(row.log_loss)}</td>
-                <td>{num(row.brier)}</td>
-                <td>{pct(row.accuracy)}</td>
-                <td>{row.bracket_score ?? "–"}</td>
+      <YearChart yearly={yearly ?? []} mean={summary.mean_bracket_score} />
+      <details>
+        <summary>Show the numbers</summary>
+        <div className="bb-scroll">
+          <table className="bb-results bb-table">
+            <thead>
+              <tr>
+                <th scope="col">Year</th>
+                <th scope="col">Log loss</th>
+                <th scope="col">Brier</th>
+                <th scope="col">Accuracy</th>
+                <th scope="col">Bracket points</th>
               </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr>
-              <th scope="row">Mean</th>
-              <td>{num(summary.mean_log_loss)}</td>
-              <td>{num(summary.mean_brier)}</td>
-              <td>{pct(summary.mean_accuracy)}</td>
-              <td>
-                {summary.mean_bracket_score === undefined
-                  ? "–"
-                  : summary.mean_bracket_score.toFixed(1)}
-              </td>
-            </tr>
-          </tfoot>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {(yearly ?? []).map((row) => (
+                <tr key={row.year}>
+                  <th scope="row">{row.year}</th>
+                  <td>{num(row.log_loss)}</td>
+                  <td>{num(row.brier)}</td>
+                  <td>{pct(row.accuracy)}</td>
+                  <td>{row.bracket_score ?? "–"}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <th scope="row">Mean</th>
+                <td>{num(summary.mean_log_loss)}</td>
+                <td>{num(summary.mean_brier)}</td>
+                <td>{pct(summary.mean_accuracy)}</td>
+                <td>
+                  {summary.mean_bracket_score === undefined
+                    ? "–"
+                    : summary.mean_bracket_score.toFixed(1)}
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </details>
     </section>
+  );
+}
+
+/** Bracket points by tournament against their average. */
+function YearChart({
+  yearly,
+  mean,
+}: {
+  yearly: NonNullable<BacktestPayload["yearly"]>;
+  mean?: number;
+}) {
+  const rows = yearly.filter((row) => row.bracket_score !== undefined);
+  if (!rows.length || mean === undefined) return null;
+  const W = 520,
+    H = 250,
+    L = 34,
+    R = 62,
+    T = 14,
+    B = 26;
+  const top = 50 * Math.ceil(Math.max(...rows.map((row) => row.bracket_score!)) / 50);
+  const slot = (W - L - R) / rows.length;
+  const ys = (v: number) => T + (H - T - B) * (1 - v / top);
+  return (
+    <>
+      <p className="bb-note">Bracket points out of 192, each year predicted from earlier ones.</p>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Bracket points by tournament">
+        {Array.from({ length: top / 50 + 1 }, (_, i) => 50 * i).map((v) => (
+          <g key={v}>
+            <line x1={L} x2={W - R} y1={ys(v)} y2={ys(v)} className="bb-grid" />
+            <text x={L - 6} y={ys(v) + 4} textAnchor="end">
+              {v}
+            </text>
+          </g>
+        ))}
+        {rows.map((row, i) => (
+          <g key={row.year}>
+            <rect
+              x={L + slot * (i + 0.5) - Math.min(20, slot - 4) / 2}
+              y={ys(row.bracket_score!)}
+              width={Math.min(20, slot - 4)}
+              height={ys(0) - ys(row.bracket_score!)}
+              rx={3}
+              className="bb-year-bar"
+            >
+              <title>{`${row.year}: ${row.bracket_score} points`}</title>
+            </rect>
+            <text x={L + slot * (i + 0.5)} y={H - 8} textAnchor="middle">
+              {"\u2019" + String(row.year).slice(2)}
+            </text>
+          </g>
+        ))}
+        <line x1={L} x2={W - R} y1={ys(mean)} y2={ys(mean)} className="bb-mean-line" />
+        <text x={W - R + 6} y={ys(mean) + 4}>
+          Mean {mean.toFixed(1)}
+        </text>
+      </svg>
+    </>
   );
 }
 
@@ -405,10 +439,7 @@ function RoundTable({ backtest }: { backtest: BacktestPayload }) {
   return (
     <section className="bb-card bb-wide" aria-labelledby="rounds">
       <h2 id="rounds">Backtest by round</h2>
-      <p className="bb-note">
-        The same held-out games pooled by round. Later rounds have few games each year, so their
-        numbers move a lot from one tournament to the next.
-      </p>
+      <p className="bb-note">Later rounds have few games, so their numbers jump around.</p>
       <div className="bb-scroll">
         <table className="bb-results bb-table">
           <thead>

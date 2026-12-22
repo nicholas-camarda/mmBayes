@@ -11,10 +11,16 @@ describe("TechnicalApp", () => {
     render(<TechnicalApp payload={fixture} />);
     const section = screen.getByRole("region", { name: "Which winner model" });
     expect(
-      within(section).getByText("Barthag gap only, Bayesian (production)"),
+      within(section).getByRole("rowheader", { name: "Barthag gap only, Bayesian (production)" }),
     ).toBeInTheDocument();
     expect(within(section).getByText("+0.0052 (SE 0.0035); worse in 2 of 3")).toBeInTheDocument();
     expect(within(section).getByText(/at commit fixture/)).toBeInTheDocument();
+    // Every measure shows at once so the models can be compared.
+    expect(within(section).getAllByRole("columnheader")).toHaveLength(7);
+    expect(within(section).queryByRole("combobox")).toBeNull();
+    // Worse than production sits right of zero.
+    for (const dot of section.querySelectorAll<HTMLElement>(".range-bar b"))
+      expect(parseFloat(dot.style.left)).toBeGreaterThan(50);
     // The fitted Barthag-only logistic duplicates the production row and is left out.
     expect(within(section).queryByText("Barthag gap only, fitted logistic")).toBeNull();
   });

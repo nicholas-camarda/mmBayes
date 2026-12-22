@@ -464,9 +464,8 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
             ) : (
               <details className="bb-intro">
                 <summary>How to read and edit your bracket</summary>
-                The bracket is filled with the model's picks. Click any game to see the evidence and
-                change the pick; games that depended on it refill with the best remaining choices.
-                Bold is the pick; purple marks your changes; an amber dot marks a close call.
+                Click any game to see why or change the pick. Later games refill to match. Bold is
+                the pick, purple is your change and an amber dot is a close call.
               </details>
             )}
             <BracketBoard
