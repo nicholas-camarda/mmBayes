@@ -264,6 +264,55 @@ test_that("a damaged capture or phone page does not cost the pool strategies", {
     expect_null(status$picks)
 })
 
+test_that("a failed build asks ESPN again on the next run, even with recent picks", {
+    release <- ready_release()
+    release$set("ready")
+    now <- pick_deadline - 7200
+    reads <- 0L
+    broken <- TRUE
+    testthat::local_mocked_bindings(
+        write_picks_page = function(payloads, path) path,
+        add_live_pool_options = function(results, capture, payloads) if (broken) stop("rejected") else payloads)
+    run <- function() {
+        run_pool_release(2027, release$config, release$vault, function() now, function(year, clock) {
+            reads <<- reads + 1L
+            fixture_capture(at = clock())
+        })
+    }
+    expect_identical(run()$phase, "needs_attention")
+    now <- now + 600
+    broken <- FALSE
+    expect_identical(run()$captured_at, "2027-03-18T14:25:00Z")
+    expect_identical(reads, 2L)
+})
+
+test_that("the scheduled script runs to the end and fails only on official problems", {
+    root <- withr::local_tempdir()
+    for (path in c("R", "scripts")) dir.create(file.path(root, path))
+    file.copy(testthat::test_path("../../scripts/run_selection_week.R"), file.path(root, "scripts"))
+    writeLines(c("Package: stubs", "Version: 0.0.1", "Title: Stubs"), file.path(root, "DESCRIPTION"))
+    # The real script with the work stubbed, so its own code runs in a fresh R process.
+    writeLines(c("load_dotenv_file <- function(...) NULL", "initialize_logging <- function(...) NULL",
+        "load_project_config <- function() list(runtime = list(root = getwd()))",
+        "normalize_project_paths <- function(config) config",
+        "deliver_selection_week <- function(year, config, project_root, notify) {",
+        "    notify('ready', 'summary')",
+        "    list(official = list(phase = Sys.getenv('OFFICIAL_PHASE'), detail = 'official detail'),",
+        "        pool = list(phase = Sys.getenv('POOL_PHASE'), detail = 'pool detail'))", "}"), file.path(root, "R", "stubs.R"))
+    run <- function(official, pool) {
+        withr::local_envvar(OFFICIAL_PHASE = official, POOL_PHASE = pool)
+        output <- suppressWarnings(system2(file.path(R.home("bin"), "Rscript"),
+            c(shQuote(file.path(root, "scripts", "run_selection_week.R")), "--year=2027"), stdout = TRUE, stderr = TRUE))
+        list(text = paste(output, collapse = "\n"), status = attr(output, "status") %||% 0L)
+    }
+    normal <- run("ready", "needs_attention")
+    expect_identical(normal$status, 0L, info = normal$text)
+    expect_match(normal$text, "Selection Week 2027 [ready]", fixed = TRUE)
+    expect_match(normal$text, "Pool strategies 2027 [needs_attention]", fixed = TRUE)
+    expect_identical(run("preview", "collecting")$status, 0L)
+    expect_identical(run("missed_deadline", "missed")$status, 1L)
+})
+
 test_that("official alerts go out before pool work, which cannot stop them", {
     events <- character()
     phase <- "ready"
