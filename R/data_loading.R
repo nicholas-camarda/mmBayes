@@ -390,48 +390,7 @@ build_explicit_matchup_history <- function(team_features, game_results) {
         )
     }
 
-    forward_rows <- purrr::pmap_dfr(
-        joined,
-        function(...) {
-            row <- tibble::as_tibble(list(...))
-            team_a <- tibble::tibble(
-                Year = row$Year,
-                Team = row$teamA,
-                Seed = row$Seed_teamA,
-                Region = row$Region_teamA,
-                Conf = row$Conf_teamA
-            )
-            team_b <- tibble::tibble(
-                Year = row$Year,
-                Team = row$teamB,
-                Seed = row$Seed_teamB,
-                Region = row$Region_teamB,
-                Conf = row$Conf_teamB
-            )
-
-            for (feature_name in pre_tournament_feature_columns()) {
-                team_a[[feature_name]] <- row[[paste0(feature_name, "_teamA")]]
-                team_b[[feature_name]] <- row[[paste0(feature_name, "_teamB")]]
-            }
-
-            build_matchup_feature_row(
-                team_a = team_a,
-                team_b = team_b,
-                round_name = row$round,
-                actual_outcome = as.numeric(row$winner == row$teamA),
-                metadata = list(
-                    Year = row$Year,
-                    region = row$region,
-                    game_index = row$game_index,
-                    teamA = row$teamA,
-                    teamB = row$teamB,
-                    winner = row$winner
-                )
-            )
-        }
-    )
-
-    orient_games_for_training(forward_rows) %>%
+    orient_games_for_training(joined_matchup_rows(joined)) %>%
         dplyr::mutate(
             round = factor(round, levels = round_levels())
         )

@@ -163,3 +163,32 @@ test_that("model cache keys change when the model specification changes", {
         winner_model_specification(c("barthag_logit_diff", "seed_diff"))
     ))
 })
+
+test_that("feature rows built together match rows built one matchup at a time", {
+    teams <- current_fixture_teams()
+    teams$Conf[1:4] <- c("A", " A ", NA, "")
+    teams$AdjOE[2] <- NA
+    a <- teams[c(1, 1, 3, 5), ]
+    b <- teams[c(2, 6, 4, 1), ]
+    one_by_one <- function(build, ...) {
+        purrr::map_dfr(1:4, function(i) build(a[i, ], b[i, ], "Sweet 16", ...))
+    }
+    expect_identical(build_matchup_feature_rows(a, b, "Sweet 16"), one_by_one(build_matchup_feature_row))
+    expect_identical(build_total_points_feature_rows(a, b, "Sweet 16"), one_by_one(build_total_points_feature_row))
+    # A shared conference counts only when both teams name it.
+    expect_identical(build_matchup_feature_rows(a, b, "Sweet 16")$same_conf[c(1, 3)], c(1L, 0L))
+    outcomes <- build_matchup_feature_rows(a, b, "Sweet 16", actual_outcome = c(1, 0, NA, 1))
+    expect_identical(outcomes$winner, c(a$Team[1], b$Team[2], NA, a$Team[4]))
+
+    by_name <- split(teams, teams$Team)
+    rows <- pairwise_prediction_rows(a$Team, b$Team, "Sweet 16", by_name)
+    expect_identical(rows$teamA, a$Team)
+    expect_identical(rows$teamB, b$Team)
+    expect_identical(rows$barthag_logit_diff, a$barthag_logit - b$barthag_logit)
+    # Unknown, repeated and unpaired teams stop instead of shifting other rows.
+    expect_error(pairwise_prediction_rows(a$Team, c(b$Team[1:3], "Nobody"), "Sweet 16", by_name), "exactly one feature row")
+    by_name[[a$Team[1]]] <- teams[c(1, 1), ]
+    expect_error(pairwise_prediction_rows(a$Team, b$Team, "Sweet 16", by_name), "exactly one feature row")
+    expect_error(build_matchup_feature_rows(a, b[1:3, ], "Sweet 16"), "one row per matchup")
+    expect_error(build_matchup_feature_rows(a[setdiff(names(a), "WAB")], b, "Sweet 16"), "WAB is missing")
+})

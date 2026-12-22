@@ -789,48 +789,14 @@ build_total_points_training_rows <- function(actual_results) {
         return(tibble::tibble())
     }
 
-    rows <- purrr::pmap_dfr(
-        actual_results,
-        function(...) {
-            row <- tibble::as_tibble(list(...))
-            team_a <- tibble::tibble(
-                Year = row$Year,
-                Team = row$teamA,
-                Seed = row$Seed_teamA,
-                Region = row$Region_teamA,
-                Conf = row$Conf_teamA
-            )
-            team_b <- tibble::tibble(
-                Year = row$Year,
-                Team = row$teamB,
-                Seed = row$Seed_teamB,
-                Region = row$Region_teamB,
-                Conf = row$Conf_teamB
-            )
-
-            for (feature_name in pre_tournament_feature_columns()) {
-                team_a[[feature_name]] <- row[[paste0(feature_name, "_teamA")]]
-                team_b[[feature_name]] <- row[[paste0(feature_name, "_teamB")]]
-            }
-
-            build_total_points_feature_row(
-                team_a = team_a,
-                team_b = team_b,
-                round_name = row$round,
-                total_points = row$total_points,
-                metadata = list(
-                    Year = row$Year,
-                    region = row$region,
-                    game_index = row$game_index,
-                    teamA = row$teamA,
-                    teamB = row$teamB
-                )
-            )
-        }
+    build_total_points_feature_rows(
+        team_a = joined_team_rows(actual_results, "teamA"),
+        team_b = joined_team_rows(actual_results, "teamB"),
+        round_name = actual_results$round,
+        total_points = actual_results$total_points,
+        metadata = actual_results[c("Year", "region", "game_index", "teamA", "teamB")]
     ) %>%
         dplyr::mutate(round = factor(round, levels = round_levels()))
-
-    rows
 }
 
 #' Fit the tournament total-points model
@@ -1075,49 +1041,8 @@ actual_results_to_matchup_rows <- function(actual_results) {
         return(tibble::tibble())
     }
 
-    rows <- purrr::pmap_dfr(
-        actual_results,
-        function(...) {
-            row <- tibble::as_tibble(list(...))
-            team_a <- tibble::tibble(
-                Year = row$Year,
-                Team = row$teamA,
-                Seed = row$Seed_teamA,
-                Region = row$Region_teamA,
-                Conf = row$Conf_teamA
-            )
-            team_b <- tibble::tibble(
-                Year = row$Year,
-                Team = row$teamB,
-                Seed = row$Seed_teamB,
-                Region = row$Region_teamB,
-                Conf = row$Conf_teamB
-            )
-
-            for (feature_name in pre_tournament_feature_columns()) {
-                team_a[[feature_name]] <- row[[paste0(feature_name, "_teamA")]]
-                team_b[[feature_name]] <- row[[paste0(feature_name, "_teamB")]]
-            }
-
-            build_matchup_feature_row(
-                team_a = team_a,
-                team_b = team_b,
-                round_name = row$round,
-                actual_outcome = as.numeric(row$winner == row$teamA),
-                metadata = list(
-                    Year = row$Year,
-                    region = row$region,
-                    game_index = row$game_index,
-                    teamA = row$teamA,
-                    teamB = row$teamB,
-                    winner = row$winner
-                )
-            )
-        }
-    ) %>%
+    joined_matchup_rows(actual_results) %>%
         dplyr::mutate(round = factor(round, levels = round_levels()))
-
-    rows
 }
 
 #' Matchup columns that do not change when the two teams are swapped

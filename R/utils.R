@@ -556,51 +556,70 @@ empty_game_results_table <- function() {
 #'
 #' @param team_a A one-row team feature data frame for team A.
 #' @param team_b A one-row team feature data frame for team B.
-#' @param round_name The round label for the matchup.
-#' @param actual_outcome Optional observed outcome for team A.
-#' @param metadata Optional metadata such as year, region, team names, and winner.
-#' @param betting_features Optional named betting feature values for the matchup.
+#' @param ... Passed to [build_matchup_feature_rows()].
 #'
 #' @return A one-row matchup feature tibble.
 #' @keywords internal
-build_matchup_feature_row <- function(team_a, team_b, round_name, actual_outcome = NA_real_, metadata = list(), betting_features = NULL) {
+build_matchup_feature_row <- function(team_a, team_b, ...) {
     if (nrow(team_a) != 1 || nrow(team_b) != 1) {
         stop_with_message("Matchup feature rows require exactly one row for each team")
     }
+    build_matchup_feature_rows(team_a, team_b, ...)
+}
 
-    conf_a <- stringr::str_squish(dplyr::coalesce(as.character(team_a$Conf[1]), ""))
-    conf_b <- stringr::str_squish(dplyr::coalesce(as.character(team_b$Conf[1]), ""))
-    same_conf_value <- if (nzchar(conf_a) && nzchar(conf_b) && conf_a == conf_b) 1L else 0L
+#' Build matchup feature rows for many pairings at once
+#'
+#' @param team_a Team feature data frame, one row per matchup, for team A.
+#' @param team_b Team feature data frame for team B, in the same matchup order.
+#' @param round_name The round label, one for all matchups or one per matchup.
+#' @param actual_outcome Optional observed outcomes for team A.
+#' @param metadata Optional metadata such as year, region, team names, and winner.
+#' @param betting_features Optional named betting feature values.
+#'
+#' @return A matchup feature tibble with one row per pairing.
+#' @keywords internal
+build_matchup_feature_rows <- function(team_a, team_b, round_name, actual_outcome = NA_real_, metadata = list(), betting_features = NULL) {
+    n_games <- nrow(team_a)
+    if (n_games < 1L || nrow(team_b) != n_games) {
+        stop_with_message("Matchup feature rows require one row per matchup for each team")
+    }
 
-    available_features <- intersect(pre_tournament_feature_columns(), intersect(names(team_a), names(team_b)))
-    diff_values <- purrr::map_dbl(available_features, function(feature_name) {
-        safe_numeric(team_a[[feature_name]][1]) - safe_numeric(team_b[[feature_name]][1])
-    })
-    names(diff_values) <- paste0(available_features, "_diff")
+    conf_a <- stringr::str_squish(dplyr::coalesce(as.character(team_a$Conf), ""))
+    conf_b <- stringr::str_squish(dplyr::coalesce(as.character(team_b$Conf), ""))
+
+    diff_feature <- function(feature_name) {
+        if (!all(c(feature_name %in% names(team_a), feature_name %in% names(team_b)))) {
+            stop_with_message(sprintf("Matchup feature %s is missing", feature_name))
+        }
+        safe_numeric(team_a[[feature_name]]) - safe_numeric(team_b[[feature_name]])
+    }
     betting_features <- betting_features %||% default_matchup_betting_features()
+    actual_outcome <- rep_len(safe_numeric(actual_outcome, default = NA_real_), n_games)
+    observed_winner <- ifelse(actual_outcome %in% 1, as.character(team_a$Team),
+        ifelse(actual_outcome %in% 0, as.character(team_b$Team), NA_character_))
 
     tibble::tibble(
-        Year = as.character(metadata$Year %||% team_a$Year[1]),
-        region = as.character(metadata$region %||% team_a$Region[1]),
+        Year = as.character(metadata$Year %||% team_a$Year),
+        region = as.character(metadata$region %||% team_a$Region),
         round = as.character(round_name),
         game_index = safe_numeric(metadata$game_index %||% NA_real_, default = NA_real_),
-        teamA = as.character(metadata$teamA %||% team_a$Team[1]),
-        teamB = as.character(metadata$teamB %||% team_b$Team[1]),
-        winner = as.character(metadata$winner %||% if (isTRUE(actual_outcome == 1)) team_a$Team[1] else if (isTRUE(actual_outcome == 0)) team_b$Team[1] else NA_character_),
-        actual_outcome = safe_numeric(actual_outcome, default = NA_real_),
-        same_conf = same_conf_value,
-        seed_diff = safe_numeric(team_a$Seed[1]) - safe_numeric(team_b$Seed[1]),
-        barthag_logit_diff = diff_values[["barthag_logit_diff"]] %||% 0,
-        AdjOE_diff = diff_values[["AdjOE_diff"]] %||% 0,
-        AdjDE_diff = diff_values[["AdjDE_diff"]] %||% 0,
-        WAB_diff = diff_values[["WAB_diff"]] %||% 0,
-        TOR_diff = diff_values[["TOR_diff"]] %||% 0,
-        TORD_diff = diff_values[["TORD_diff"]] %||% 0,
-        ORB_diff = diff_values[["ORB_diff"]] %||% 0,
-        DRB_diff = diff_values[["DRB_diff"]] %||% 0,
-        `3P%_diff` = diff_values[["3P%_diff"]] %||% 0,
-        `3P%D_diff` = diff_values[["3P%D_diff"]] %||% 0,
-        `Adj T._diff` = diff_values[["Adj T._diff"]] %||% 0,
+        teamA = as.character(metadata$teamA %||% team_a$Team),
+        teamB = as.character(metadata$teamB %||% team_b$Team),
+        winner = as.character(metadata$winner %||% observed_winner),
+        actual_outcome = actual_outcome,
+        same_conf = as.integer(nzchar(conf_a) & nzchar(conf_b) & conf_a == conf_b),
+        seed_diff = safe_numeric(team_a$Seed) - safe_numeric(team_b$Seed),
+        barthag_logit_diff = diff_feature("barthag_logit"),
+        AdjOE_diff = diff_feature("AdjOE"),
+        AdjDE_diff = diff_feature("AdjDE"),
+        WAB_diff = diff_feature("WAB"),
+        TOR_diff = diff_feature("TOR"),
+        TORD_diff = diff_feature("TORD"),
+        ORB_diff = diff_feature("ORB"),
+        DRB_diff = diff_feature("DRB"),
+        `3P%_diff` = diff_feature("3P%"),
+        `3P%D_diff` = diff_feature("3P%D"),
+        `Adj T._diff` = diff_feature("Adj T."),
         betting_prob_centered = safe_numeric(betting_features$implied_prob_teamA %||% 0.5) - 0.5,
         betting_spread_teamA = safe_numeric(betting_features$spread_teamA %||% 0),
         betting_bookmakers = safe_numeric(betting_features$n_bookmakers %||% 0),
@@ -611,52 +630,92 @@ build_matchup_feature_row <- function(team_a, team_b, round_name, actual_outcome
     )
 }
 
+#' One side of each joined historical game as a team feature table
+#'
+#' @param joined One row per game, with `_teamA` and `_teamB` feature columns.
+#' @param side Either `"teamA"` or `"teamB"`.
+#'
+#' @return Team features in game order.
+#' @keywords internal
+joined_team_rows <- function(joined, side) {
+    columns <- c("Seed", "Region", "Conf", pre_tournament_feature_columns())
+    teams <- stats::setNames(joined[paste0(columns, "_", side)], columns)
+    tibble::add_column(teams, Year = joined$Year, Team = joined[[side]], .before = 1L)
+}
+
+#' Matchup rows for historical games joined to both teams' features
+#'
+#' @param joined One row per game, with `_teamA` and `_teamB` feature columns.
+#'
+#' @return Matchup rows in source order.
+#' @keywords internal
+joined_matchup_rows <- function(joined) {
+    if (!nrow(joined)) return(tibble::tibble())
+    build_matchup_feature_rows(
+        team_a = joined_team_rows(joined, "teamA"),
+        team_b = joined_team_rows(joined, "teamB"),
+        round_name = joined$round,
+        actual_outcome = as.numeric(joined$winner == joined$teamA),
+        metadata = joined[c("Year", "region", "game_index", "teamA", "teamB", "winner")]
+    )
+}
+
 #' Build a single total-points feature row
 #'
 #' @param team_a A one-row team feature data frame for team A.
 #' @param team_b A one-row team feature data frame for team B.
-#' @param round_name The round label for the matchup.
-#' @param total_points Optional observed combined score for the matchup.
-#' @param metadata Optional metadata such as year, region, game index, and team
-#'   names.
-#' @param betting_features Optional named betting feature values for the matchup.
+#' @param ... Passed to [build_total_points_feature_rows()].
 #'
 #' @return A one-row matchup feature tibble for total-points modeling.
 #' @keywords internal
-build_total_points_feature_row <- function(team_a, team_b, round_name, total_points = NA_real_, metadata = list(), betting_features = NULL) {
+build_total_points_feature_row <- function(team_a, team_b, ...) {
     if (nrow(team_a) != 1 || nrow(team_b) != 1) {
         stop_with_message("Total-points feature rows require exactly one row for each team")
     }
+    build_total_points_feature_rows(team_a, team_b, ...)
+}
 
-    conf_a <- stringr::str_squish(dplyr::coalesce(as.character(team_a$Conf[1]), ""))
-    conf_b <- stringr::str_squish(dplyr::coalesce(as.character(team_b$Conf[1]), ""))
-    same_conf_value <- if (nzchar(conf_a) && nzchar(conf_b) && conf_a == conf_b) 1L else 0L
+#' Build total-points feature rows for many pairings at once
+#'
+#' @param team_a Team feature data frame, one row per matchup, for team A.
+#' @param team_b Team feature data frame for team B, in the same matchup order.
+#' @param round_name The round label, one for all matchups or one per matchup.
+#' @param total_points Optional observed combined scores.
+#' @param metadata Optional metadata such as year, region, game index, and team
+#'   names.
+#' @param betting_features Optional named betting feature values.
+#'
+#' @return A total-points feature tibble with one row per pairing.
+#' @keywords internal
+build_total_points_feature_rows <- function(team_a, team_b, round_name, total_points = NA_real_, metadata = list(), betting_features = NULL) {
+    if (nrow(team_a) < 1L || nrow(team_b) != nrow(team_a)) {
+        stop_with_message("Total-points feature rows require one row per matchup for each team")
+    }
+
+    conf_a <- stringr::str_squish(dplyr::coalesce(as.character(team_a$Conf), ""))
+    conf_b <- stringr::str_squish(dplyr::coalesce(as.character(team_b$Conf), ""))
 
     # Build aggregate predictors from the paired team rows.
-    sum_feature <- function(feature_name) {
-        safe_numeric(team_a[[feature_name]][1]) + safe_numeric(team_b[[feature_name]][1])
-    }
+    value_a <- function(feature_name) safe_numeric(team_a[[feature_name]])
+    value_b <- function(feature_name) safe_numeric(team_b[[feature_name]])
+    sum_feature <- function(feature_name) value_a(feature_name) + value_b(feature_name)
     # Average tempo-like features across the two teams.
-    mean_feature <- function(feature_name) {
-        mean(c(safe_numeric(team_a[[feature_name]][1]), safe_numeric(team_b[[feature_name]][1])), na.rm = TRUE)
-    }
+    mean_feature <- function(feature_name) sum_feature(feature_name) / 2
     # Track matchup spread for features where distance matters more than level.
-    gap_feature <- function(feature_name) {
-        abs(safe_numeric(team_a[[feature_name]][1]) - safe_numeric(team_b[[feature_name]][1]))
-    }
+    gap_feature <- function(feature_name) abs(value_a(feature_name) - value_b(feature_name))
     betting_features <- betting_features %||% default_total_points_betting_features()
     implied_prob_teamA <- safe_numeric(betting_features$implied_prob_teamA %||% 0.5)
 
     tibble::tibble(
-        Year = as.character(metadata$Year %||% team_a$Year[1]),
-        region = as.character(metadata$region %||% team_a$Region[1]),
+        Year = as.character(metadata$Year %||% team_a$Year),
+        region = as.character(metadata$region %||% team_a$Region),
         round = as.character(round_name),
         game_index = safe_numeric(metadata$game_index %||% NA_real_, default = NA_real_),
-        teamA = as.character(metadata$teamA %||% team_a$Team[1]),
-        teamB = as.character(metadata$teamB %||% team_b$Team[1]),
-        same_conf = same_conf_value,
-        seed_sum = safe_numeric(team_a$Seed[1]) + safe_numeric(team_b$Seed[1]),
-        seed_gap = abs(safe_numeric(team_a$Seed[1]) - safe_numeric(team_b$Seed[1])),
+        teamA = as.character(metadata$teamA %||% team_a$Team),
+        teamB = as.character(metadata$teamB %||% team_b$Team),
+        same_conf = as.integer(nzchar(conf_a) & nzchar(conf_b) & conf_a == conf_b),
+        seed_sum = safe_numeric(team_a$Seed) + safe_numeric(team_b$Seed),
+        seed_gap = abs(safe_numeric(team_a$Seed) - safe_numeric(team_b$Seed)),
         barthag_logit_sum = sum_feature("barthag_logit"),
         barthag_logit_gap = gap_feature("barthag_logit"),
         AdjOE_sum = sum_feature("AdjOE"),

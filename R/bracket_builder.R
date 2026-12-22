@@ -37,9 +37,7 @@ collect_possible_pairings <- function(tree, teams_by_name, model_results, draws)
     summaries <- purrr::map_dfr(names(rounds), function(round_name) {
         index <- rounds[[round_name]]
         draws_matrix <- pairwise_win_draws(pairs$a[index], pairs$b[index], round_name, teams_by_name, model_results, draws)
-        gap <- purrr::map2_dbl(pairs$a[index], pairs$b[index], function(a, b) {
-            prepare_prediction_row(teams_by_name[[a]], teams_by_name[[b]], round_name)$barthag_logit_diff
-        })
+        gap <- pairwise_prediction_rows(pairs$a[index], pairs$b[index], round_name, teams_by_name)$barthag_logit_diff
         tibble::tibble(
             row = index,
             p = colMeans(draws_matrix),
@@ -73,14 +71,13 @@ predict_championship_totals <- function(current_teams, total_points_model, draws
         unlist(lapply(regions, function(region) field$Team[field$Region == region]), use.names = FALSE)
     })
     grid <- expand.grid(a = finalists[[1]], b = finalists[[2]], stringsAsFactors = FALSE)
-    rows <- purrr::map2_dfr(grid$a, grid$b, function(a, b) {
-        build_total_points_feature_row(
-            team_a = teams_by_name[[a]],
-            team_b = teams_by_name[[b]],
-            round_name = "Championship",
-            metadata = list(Year = teams_by_name[[a]]$Year[[1]], region = "National", game_index = 1L, teamA = a, teamB = b)
-        )
-    })
+    team_a <- dplyr::bind_rows(teams_by_name[grid$a])
+    rows <- build_total_points_feature_rows(
+        team_a = team_a,
+        team_b = dplyr::bind_rows(teams_by_name[grid$b]),
+        round_name = "Championship",
+        metadata = list(Year = team_a$Year, region = "National", game_index = 1L, teamA = grid$a, teamB = grid$b)
+    )
     totals <- withr::with_seed(bracket_posterior_seed, predict_total_points_rows(rows, total_points_model, draws = draws))
     predictions <- tibble::tibble(a = grid$a, b = grid$b, draws = asplit(totals, 2L))
     if (is.null(historical_results)) return(predictions)
