@@ -175,35 +175,59 @@ other_side_probabilities <- function(games, shares, g, child) {
     rest / sum(rest)
 }
 
+#' Fixed quantities for drawing brackets from one set of pick shares
+#'
+#' @param games,shares As in [check_pick_shares()].
+#' @return `champion`, the cumulative title shares, and `sides`, one entry per
+#'   game that feeds a later game: which teams can win it and the cumulative
+#'   [other_side_probabilities()].
+#' @keywords internal
+public_draw_plan <- function(games, shares) {
+    check_pick_shares(games, shares)
+    n_games <- length(games$round)
+    sides <- vector("list", n_games)
+    for (g in seq_len(n_games)) {
+        for (child in c(games$left[[g]], games$right[[g]])) {
+            if (child == 0L) next
+            sides[[child]] <- list(eligible = seq_along(games$teams) %in% games$eligible[[child]],
+                cumulative = cumsum(other_side_probabilities(games, shares, g, child)))
+        }
+    }
+    list(champion = cumsum(shares[[n_games]]), sides = sides)
+}
+
 #' Legal brackets drawn from public team-by-round pick shares
 #'
 #' @param games,shares As in [check_pick_shares()].
 #' @param uniforms Brackets x games matrix of uniform draws; entry `[i, g]`
 #'   decides game `g` of bracket `i` when that game is not already fixed by a
 #'   later pick.
+#' @param plan [public_draw_plan()] for these games and shares.
 #' @return Brackets x games matrix of picked team ids. Every bracket is legal,
 #'   and over draws each team wins each game at its share.
 #' @keywords internal
-draw_public_brackets <- function(games, shares, uniforms) {
-    check_pick_shares(games, shares)
+draw_public_brackets <- function(games, shares, uniforms, plan = public_draw_plan(games, shares)) {
+    force(plan)
     n_games <- length(games$round)
     if (!is.matrix(uniforms) || ncol(uniforms) != n_games || anyNA(uniforms) ||
         any(uniforms < 0 | uniforms > 1)) {
         stop_with_message("Uniform draws need one column per game")
     }
-    pick_from <- function(teams, p, u) teams[pmin(findInterval(u, cumsum(p), left.open = TRUE) + 1L, length(teams))]
+    pick_from <- function(teams, cumulative, u) {
+        teams[pmin(findInterval(u, cumulative, left.open = TRUE) + 1L, length(teams))]
+    }
     picks <- matrix(0L, nrow(uniforms), n_games)
-    picks[, n_games] <- pick_from(games$eligible[[n_games]], shares[[n_games]], uniforms[, n_games])
+    picks[, n_games] <- pick_from(games$eligible[[n_games]], plan$champion, uniforms[, n_games])
     for (g in rev(seq_len(n_games))) {
         for (child in c(games$left[[g]], games$right[[g]])) {
             if (child == 0L) next
-            inherited <- picks[, g] %in% games$eligible[[child]]
-            picks[inherited, child] <- picks[inherited, g]
-            fresh <- !inherited
-            if (any(fresh)) {
-                picks[fresh, child] <- pick_from(games$eligible[[child]],
-                    other_side_probabilities(games, shares, g, child), uniforms[fresh, child])
+            side <- plan$sides[[child]]
+            winners <- picks[, g]
+            fresh <- which(!side$eligible[winners])
+            if (length(fresh)) {
+                winners[fresh] <- pick_from(games$eligible[[child]], side$cumulative, uniforms[fresh, child])
             }
+            picks[, child] <- winners
         }
     }
     picks

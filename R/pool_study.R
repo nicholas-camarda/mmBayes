@@ -175,12 +175,15 @@ entry_overlap <- function(games, first, second) {
 #'   bracket's champion, using `redraw()` for fresh uniforms, until it differs.
 #' @param redraw Function of a row count returning that many rows of uniforms.
 #' @param max_tries Redraw limit before refusing.
+#' @param plan [public_draw_plan()] for these games and shares.
 #' @return A list with `first` and `second` pick matrices.
 #' @keywords internal
 entry_pair_from_uniforms <- function(games, shares, first, fresh, shared, distinct_champions = FALSE,
-                                     redraw = NULL, max_tries = 200L) {
-    picks_first <- draw_public_brackets(games, shares, first)
-    picks_second <- draw_public_brackets(games, shares, ifelse(shared, first, fresh))
+                                     redraw = NULL, max_tries = 200L,
+                                     plan = public_draw_plan(games, shares)) {
+    picks_first <- draw_public_brackets(games, shares, first, plan)
+    fresh[shared] <- first[shared]
+    picks_second <- draw_public_brackets(games, shares, fresh, plan)
     if (distinct_champions) {
         root <- length(games$round)
         tries <- 0L
@@ -191,7 +194,7 @@ entry_pair_from_uniforms <- function(games, shares, first, fresh, shared, distin
             if (tries > max_tries) {
                 stop_with_message("Could not draw a different champion; check the championship shares")
             }
-            picks_second[same, ] <- draw_public_brackets(games, shares, redraw(length(same)))
+            picks_second[same, ] <- draw_public_brackets(games, shares, redraw(length(same)), plan)
         }
     }
     list(first = picks_first, second = picks_second)
@@ -245,6 +248,7 @@ simulate_opponent_scores <- function(games, outcomes, types, mix = NULL, opponen
     pooled_cells <- 0
     shared_cells <- 0
     uniform <- function(rows) matrix(stats::runif(rows * n_games), rows, n_games)
+    plans <- lapply(checked$types, function(shares) public_draw_plan(games, shares))
     withr::with_seed(seed, {
         common <- uniform(n)
         for (j in seq_len(opponents)) {
@@ -264,7 +268,8 @@ simulate_opponent_scores <- function(games, outcomes, types, mix = NULL, opponen
                 rows <- which(type == type_names[[t]])
                 if (!length(rows)) next
                 drawn <- entry_pair_from_uniforms(games, checked$types[[t]], first[rows, , drop = FALSE],
-                    fresh[rows, , drop = FALSE], shared[rows, , drop = FALSE], distinct_champions, uniform)
+                    fresh[rows, , drop = FALSE], shared[rows, , drop = FALSE], distinct_champions, uniform,
+                    plan = plans[[t]])
                 pair$first[rows, ] <- drawn$first
                 pair$second[rows, ] <- drawn$second
                 people_by_type[[t]] <- people_by_type[[t]] + length(rows)

@@ -35,6 +35,9 @@ jobs:
       - name: Run testthat suite (4 parallel workers)
         env:
           TESTTHAT_CPUS: 4
+          # One math thread per worker, so four workers do not compete for four cores.
+          OMP_NUM_THREADS: 1
+          OPENBLAS_NUM_THREADS: 1
         run: Rscript tests/testthat.R
 
   frontend:

@@ -45,6 +45,24 @@ build_bracket_tree <- function(current_teams, year) {
     list(type = "game", round = "Championship", region = "National", index = 1L, left = semifinals[[1]], right = semifinals[[2]])
 }
 
+#' Feature rows for named pairings
+#'
+#' @param team_a,team_b Character vectors of team names (same length).
+#' @param round_name Round label.
+#' @param teams_by_name Named list of one-row team tibbles.
+#'
+#' @return One matchup feature row per pairing.
+#' @keywords internal
+pairwise_prediction_rows <- function(team_a, team_b, round_name, teams_by_name) {
+    wanted <- unique(c(team_a, team_b))
+    teams <- teams_by_name[wanted]
+    if (length(team_a) != length(team_b) || !all(vapply(teams, function(team) is.data.frame(team) && nrow(team) == 1L, logical(1)))) {
+        stop_with_message("Every pairing needs exactly one feature row for each team")
+    }
+    teams <- dplyr::bind_rows(teams)
+    build_matchup_feature_rows(teams[match(team_a, wanted), ], teams[match(team_b, wanted), ], round_name)
+}
+
 #' Posterior draws of P(team A beats team B) for many pairs at once
 #'
 #' @param team_a,team_b Character vectors of team names (same length).
@@ -62,9 +80,7 @@ build_bracket_tree <- function(current_teams, year) {
 #' @return A draws x pairs matrix of win probabilities for `team_a`.
 #' @keywords internal
 pairwise_win_draws <- function(team_a, team_b, round_name, teams_by_name, model_results, draws, seed = bracket_posterior_seed) {
-    rows <- purrr::map2_dfr(team_a, team_b, function(a, b) {
-        prepare_prediction_row(teams_by_name[[a]], teams_by_name[[b]], round_name)
-    })
+    rows <- pairwise_prediction_rows(team_a, team_b, round_name, teams_by_name)
     probabilities <- withr::with_seed(seed, predict_matchup_rows(rows, model_results, draws = draws))
     if (!identical(dim(probabilities), c(as.integer(draws), nrow(rows)))) {
         stop_with_message("Pool advancement received unexpected posterior draw dimensions")
