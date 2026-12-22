@@ -545,7 +545,7 @@ test_that("dashboard pairs use the nested two-entry fields and reject malformed 
     expect_error(pool_option_pairs(games, outcomes, list(), starts, 71L))
     file <- tempfile()
     writeLines("unapproved", file)
-    expect_error(build_pool_options(file, 2026, games, NULL, NULL, NULL, NULL, NULL), "Unapproved")
+    expect_error(approved_public_field(file, 2026, games), "Unapproved")
 })
 
 test_that("pool explanations score legal switches and withhold impossible switches", {

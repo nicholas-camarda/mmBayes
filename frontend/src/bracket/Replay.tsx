@@ -14,6 +14,7 @@ type Estimate = {
 };
 export type PoolEvidence = {
   year: number;
+  captured_at?: string;
   estimates: Record<PoolSize, Estimate>;
   changes: Change[];
 };

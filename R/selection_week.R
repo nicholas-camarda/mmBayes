@@ -13,14 +13,14 @@ read_espn_bracket_deadline <- function(year) {
     parse_espn_bracket_deadline(httr::content(response, as = "text", encoding = "UTF-8"), year)
 }
 
-#' Extract the deadline from the published ESPN challenge page
+#' Find one year's challenge record in the published ESPN page
 #'
 #' @param html HTML from the public challenge page.
 #' @param year Tournament year to accept.
-#' @return The entry lock as a POSIXct time, or `NULL` when no challenge for
-#'   the requested year is present.
+#' @return ESPN's challenge record, or `NULL` when no challenge for the
+#'   requested year is present.
 #' @keywords internal
-parse_espn_bracket_deadline <- function(html, year) {
+parse_espn_challenge <- function(html, year) {
     marker <- "window['__project-chui__']="
     page <- rvest::read_html(html)
     scripts <- rvest::html_text(rvest::html_elements(page, "script"))
@@ -34,8 +34,22 @@ parse_espn_bracket_deadline <- function(html, year) {
     start <- regexpr(marker, script, fixed = TRUE)
     payload <- sub(";[[:space:]]*$", "", trimws(substring(script, start + nchar(marker))))
     challenge <- jsonlite::fromJSON(payload, simplifyVector = FALSE)$page$content$challenge
-    expected_key <- sprintf("tournament-challenge-bracket-%s", year)
-    if (!identical(challenge$key, expected_key)) {
+    if (!identical(challenge$key, sprintf("tournament-challenge-bracket-%s", year))) {
+        return(NULL)
+    }
+    challenge
+}
+
+#' Extract the deadline from the published ESPN challenge page
+#'
+#' @param html HTML from the public challenge page.
+#' @param year Tournament year to accept.
+#' @return The entry lock as a POSIXct time, or `NULL` when no challenge for
+#'   the requested year is present.
+#' @keywords internal
+parse_espn_bracket_deadline <- function(html, year) {
+    challenge <- parse_espn_challenge(html, year)
+    if (is.null(challenge)) {
         return(NULL)
     }
     milliseconds <- challenge$propositionLockDate

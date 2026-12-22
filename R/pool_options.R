@@ -17,22 +17,28 @@ pool_option_pairs <- function(games, outcomes, shares, starts, seed) {
     pairs
 }
 
-build_pool_options <- function(snapshot, year, games, app, original, teams, model, draws) {
+#' Read one season from the approved historical snapshot
+#' @keywords internal
+approved_public_field <- function(snapshot, year, games) {
     if (!identical(digest::digest(file = snapshot, algo = "sha256"), approved_public_snapshot())) {
         stop_with_message("Unapproved public snapshot")
     }
     field <- read_public_field(snapshot, year, games)
     stopifnot(identical(field$snapshot_sha256, approved_public_snapshot()))
+    field
+}
+
+build_pool_options <- function(shares, year, games, app, original, teams, model, draws) {
     starts <- list(v1 = lapply(original, function(x) picks_to_vector(games, x)),
-        current_app = app, public_favorites = public_favorite_pair(games, field$shares))
+        current_app = app, public_favorites = public_favorite_pair(games, shares))
     seed <- as.integer(year) * 100L
     outcomes <- simulate_study_outcomes(games, teams, model, draws, 4000L, seed + 1L,
         posterior_seed = bracket_posterior_seed + seed + 1L)
-    pairs <- pool_option_pairs(games, outcomes, field$shares, starts, seed + 3L)
+    pairs <- pool_option_pairs(games, outcomes, shares, starts, seed + 3L)
     evaluation <- simulate_study_outcomes(games, teams, model, draws, 5000L, seed + 2L,
         posterior_seed = bracket_posterior_seed + seed + 2L)
-    fields <- option_fields(games, evaluation, field$shares, seed + 4L)
-    evidence <- pool_evidence(games, app, pairs, evaluation, fields, field$shares,
+    fields <- option_fields(games, evaluation, shares, seed + 4L)
+    evidence <- pool_evidence(games, app, pairs, evaluation, fields, shares,
         function(a, b, round) calculate_win_probabilities(teams[[b]], teams[[a]],
             round, model, draws, deterministic = TRUE)$draws)
     evidence$year <- year

@@ -25,24 +25,35 @@ if (!is.null(result$bracket)) {
     cat(result$bracket, "\n")
 }
 if (!is.null(result$annual_tuning)) cat(result$annual_tuning, "\n")
+
+# The official brackets are finished first. This step cannot change their status.
+pool <- run_pool_release(year, config)
+cat(sprintf("Pool strategies %s [%s]\n", year, pool$phase))
+if (!is.null(pool$detail)) cat(pool$detail, "\n")
+
+notify_once <- function(alert, summary) {
+    marker <- file.path(log_dir, paste0("notified-", alert))
+    if (file.exists(marker)) return(invisible())
+    code <- c("on run argv", "display notification item 1 of argv with title \"mmBayes Selection Week\"", "end run")
+    status <- system2("/usr/bin/osascript", c(unlist(lapply(code, function(line) c("-e", shQuote(line)))),
+        shQuote(summary)))
+    if (status == 0L) file.create(marker)
+}
 if ("--notify" %in% args && Sys.which("osascript") != "") {
-    alert <- if (result$phase %in% c("ready", "deadline_unconfirmed", "missed_deadline")) result$phase else NULL
-    if (is.null(alert) && !is.null(result$deadline) && result$phase != "running" &&
+    near_lock <- !is.null(result$deadline) && result$phase != "running" &&
         difftime(as.POSIXct(result$deadline, format = "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"),
-            Sys.time(), units = "hours") <= 2) {
-        alert <- "deadline-at-risk"
+            Sys.time(), units = "hours") <= 2
+    if (result$phase %in% c("deadline_unconfirmed", "missed_deadline")) {
+        notify_once(result$phase, result$detail)
+    } else if (result$phase == "ready") {
+        notify_once("ready", paste(result$detail, result$bracket))
+    } else if (near_lock) {
+        notify_once("deadline-at-risk", paste("The entry deadline is approaching.", result$detail))
     }
-    if (!is.null(alert)) {
-        marker <- file.path(log_dir, paste0("notified-", alert))
-        if (!file.exists(marker)) {
-            summary <- result$detail
-            if (identical(alert, "deadline-at-risk")) summary <- paste("The entry deadline is approaching.", summary)
-            if (identical(alert, "ready")) summary <- paste(summary, result$bracket)
-            code <- c("on run argv", "display notification item 1 of argv with title \"mmBayes Selection Week\"", "end run")
-            status <- system2("/usr/bin/osascript", c(unlist(lapply(code, function(line) c("-e", shQuote(line)))),
-                shQuote(summary)))
-            if (status == 0L) file.create(marker)
-        }
+    if (pool$phase == "ready") {
+        notify_once("pool-ready", paste(pool$detail, pool$picks))
+    } else if (near_lock && !pool$phase %in% c("inactive", "running")) {
+        notify_once("pool-at-risk", paste("Pool strategies are not ready. Your official brackets are separate.", pool$detail))
     }
 }
 if (result$phase %in% c("deadline_unconfirmed", "missed_deadline", "needs_attention")) {

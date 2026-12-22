@@ -1146,9 +1146,9 @@ If you are trying to understand a run from raw data to final outputs, read in th
 11. Diagnostics Page
 12. Decision Sheet Logic
 
-### Optional first-place pairs for historical replays
+### Optional first-place pairs
 
-Set `config$pool$public_snapshot` to the absolute path of the reviewed ESPN snapshot before calling `run_tournament_simulation(config)`. Leave it unset for normal score generation. The snapshot covers the studied seasons through 2026. An unapproved file, missing season, unresolved opening field or incompatible pool configuration stops the requested replay. New seasons require separately verified public picks. The dashboard receives the chosen pairs without the source file.
+Set `config$pool$public_snapshot` to the absolute path of the reviewed ESPN snapshot before calling `run_tournament_simulation(config)`. Leave it unset for normal score generation. The snapshot covers the studied seasons through 2026. An unapproved file, missing season, unresolved opening field or incompatible pool configuration stops the requested replay. For 2027 and later, Selection Week uses live ESPN percentages that pass the checks in the [runbook](selection-week.md#pool-strategies). The historical study keeps its pinned file. The dashboard receives the chosen pairs without the source file.
 
 With standard scoring, two best-of-set entries and champion margin 1, the builder also prepares two personal brackets for each of 10, 50 and 500 people, including you. In **Strategy**, choose a pool size and **Show pool pair**. Edited or submitted personal entries block replacement. Official entries remain separate. Return to **Best score** to generate a different number of personal brackets.
 

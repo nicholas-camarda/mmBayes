@@ -180,11 +180,7 @@ run_public_pool_study <- function(snapshot, year, tree, teams, model, draws,
     games <- flatten_bracket_games(tree, weights)
     stopifnot(identical(unique(as.character(teams$Year)), as.character(year)),
               setequal(teams$Team, games$teams), !anyDuplicated(teams$Team))
-    if (!identical(digest::digest(file = snapshot, algo = "sha256"), approved_public_snapshot())) {
-        stop_with_message("Unapproved public snapshot")
-    }
-    field <- read_public_field(snapshot, year, games)
-    stopifnot(identical(field$snapshot_sha256, approved_public_snapshot()))
+    field <- approved_public_field(snapshot, year, games)
     for (outcomes in list(selection_outcomes, evaluation_outcomes)) {
         if (!identical(outcome_stream(outcomes)$field, object_fingerprint(games))) {
             stop_with_message("Tournament stream does not match the scored forecast")
