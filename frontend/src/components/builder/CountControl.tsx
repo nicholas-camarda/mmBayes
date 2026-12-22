@@ -105,7 +105,7 @@ export function CountControl({
           ? `Choosing brackets together (${generating.moves} improvements so far). Your entries stay as they are until this finishes.`
           : (result?.message ??
             (people
-              ? "Uses historical public picks. Replaces untouched personal brackets only."
+              ? "Uses ESPN public picks. Replaces untouched personal brackets only."
               : "Any whole number. Picks must differ; champions may repeat."))}
       </span>
       {score && !generating && (

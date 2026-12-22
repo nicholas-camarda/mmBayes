@@ -166,7 +166,23 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
             Best Score tries to get one of your brackets as many points as possible. Pool mode asks
             how often your pair finishes first against other entries.
           </Hint>
-          {evidence && <small>Public pick simulation</small>}
+          {evidence && (
+            <small>
+              {evidence.captured_at
+                ? "ESPN picks as of " +
+                  new Date(evidence.captured_at).toLocaleString("en-US", {
+                    weekday: "short",
+                    hour: "numeric",
+                    minute: "2-digit",
+                    timeZone: "America/New_York",
+                  }) +
+                  " ET"
+                : "Public pick simulation"}
+            </small>
+          )}
+          {!builder.entry_sets?.pool_pairs && builder.frozen_entries && (
+            <small>Pool strategies come in a separate copy</small>
+          )}
           <nav className="bb-viewtabs" aria-label="View">
             <button
               type="button"

@@ -396,9 +396,7 @@ build_entry_sets_payload <- function(chosen) {
 generate_configured_entries <- function(all_teams, model_results, draws = 1000, actual_play_in_results = NULL,
                                         pool_settings = resolve_pool_settings(list()), ...) {
     snapshot <- pool_settings$public_snapshot
-    if (!is.null(snapshot) && !(identical(pool_settings$selection, "best_of_set") &&
-        pool_settings$entries == 2L && pool_settings$champion_margin_points == 1 &&
-        isTRUE(all.equal(pool_settings$round_points, default_round_weights())))) {
+    if (!is.null(snapshot) && !supports_pool_options(pool_settings)) {
         stop_with_message("Pool options require two best-of-set entries, standard scoring and margin 1")
     }
     if (identical(pool_settings$selection, "expected_score")) {
@@ -426,8 +424,8 @@ generate_configured_entries <- function(all_teams, model_results, draws = 1000, 
     attr(candidates, "tree") <- prepared$tree
     sets <- build_entry_sets_payload(chosen)
     if (!is.null(snapshot)) {
-        options <- build_pool_options(snapshot, as.integer(unique(as.character(all_teams$Year))),
-            chosen$games, chosen$vectors, baseline$picks, prepared$teams_by_name, model_results, prepared$draws)
+        year <- as.integer(unique(as.character(all_teams$Year)))
+        options <- build_pool_options(approved_public_field(snapshot, year, chosen$games)$shares, year, chosen$games, chosen$vectors, baseline$picks, prepared$teams_by_name, model_results, prepared$draws)
         sets[names(options)] <- options
     }
     attr(candidates, "entry_sets") <- sets
