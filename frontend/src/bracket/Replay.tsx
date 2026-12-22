@@ -69,9 +69,9 @@ export function Replay({
     <details className="replay" open={innerWidth > 800}>
       <summary>
         {lower > 0
-          ? "Pool pair ahead in this replay"
+          ? "Pool pair ahead in simulations"
           : upper < 0
-            ? "Best Score ahead in this replay"
+            ? "Best Score ahead in simulations"
             : "Too close to call"}
       </summary>
       <div className="replay-charts">

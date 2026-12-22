@@ -54,9 +54,10 @@ write_picks_page <- function(payloads, path) {
     section <- function(title, pairs) {
         c(sprintf("<h2>%s</h2>", title), unlist(lapply(seq_along(pairs), function(i) {
             picks <- as.character(unlist(pairs[[i]]))
-            groups <- interaction(region, round, drop = TRUE, lex.order = FALSE)
-            lines <- vapply(unique(as.character(groups)), function(group) {
-                at <- which(groups == group)
+            # Regions first, then the Final Four and the title.
+            groups <- split(seq_along(picks), paste(match(region == "National", c(FALSE, TRUE)),
+                match(region, bracket_region_levels()), match(round, round_levels())))
+            lines <- vapply(groups, function(at) {
                 sprintf("<p><b>%s, %s</b><br>%s</p>", region[at[1]], round[at[1]], escape(paste(picks[at], collapse = ", ")))
             }, character(1))
             c(sprintf("<details><summary>Bracket %d: %s</summary><p><b>Championship score</b><br>%s</p>", i,

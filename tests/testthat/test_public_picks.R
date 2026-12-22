@@ -287,6 +287,10 @@ test_that("live picks add legal pool pairs and a phone page to a copy of the das
     champion <- games$teams[official[[1]][length(games$round)]]
     expect_match(text, paste("Bracket 1:", champion), fixed = TRUE)
     expect_match(text, paste(champion, "71, "), fixed = TRUE)
+    first <- strsplit(text, "</details>", fixed = TRUE)[[1]][[1]]
+    headings <- regmatches(first, gregexpr("<b>[A-Z][a-z]+, [^<]+", first))[[1]]
+    expect_length(headings, 18L)
+    expect_identical(headings[c(1, 17, 18)], c("<b>East, Round of 64", "<b>National, Final Four", "<b>National, Championship"))
 
     payloads$bracket$builder$entry_sets$entries[[1]]$picks[[63]] <- "Nobody"
     expect_error(add_live_pool_options(results, capture, payloads), "could not be read back")
