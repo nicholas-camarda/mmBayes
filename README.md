@@ -56,7 +56,7 @@ The winner model uses team ratings through Selection Sunday. The bracket optimiz
 
 ## Selection Sunday runbook
 
-The 2027 Mac jobs deliver two entry-ready brackets and the tuning report in the dated release folder. Open `deliverables/app/index.html` when the forecast is ready and copy the picks and both championship scores into ESPN by hand. The [runbook](docs/selection-week.md) covers scheduling, the preview, and automatic scoring.
+The 2027 Mac jobs deliver two entry-ready brackets and the tuning report in the dated release folder. Open `deliverables/app/index.html` when the forecast is ready and copy the picks and both championship scores into ESPN by hand. The pool strategies follow in `pool/app/`, and `picks.html` lists every bracket on a page that opens on a phone. The [runbook](docs/selection-week.md) covers scheduling, the preview, and automatic scoring.
 
 ## Limits
 

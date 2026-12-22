@@ -29,6 +29,8 @@ The same job adds the 10-, 50- and 500-person strategies in a separate step afte
 
 Progress is in `runtime/selection-week/2027/pool-status.json`. `collecting` means good percentages are saved, `ready` means the pool version is delivered, and `missed` means entries locked first. `no_picks` and `needs_attention` give the reason. A notification appears when the pool version is ready, if it fails after the official brackets are ready, or within two hours of lock.
 
+**In two separate pools,** enter the two Best Score brackets in one and the two 10-person brackets in the other. Different pairs keep one upset from ending both. [The evidence is exploratory.](methods-and-interpretation.md#two-separate-pools)
+
 The Mac must be awake, online and logged in. Entries on ESPN stay manual. The 10- and 50-person strategies are experimental, and the percentages describe ESPN's public brackets, not your pool.
 
 ## Results

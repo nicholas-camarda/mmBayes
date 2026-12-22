@@ -84,7 +84,8 @@ The choices below were made on the linked issues, with the evidence recorded the
 | Dashboard | A bracket builder that opens filled with the model's picks and refills after any change, with model views and, once games are played, a results view; a separate diagnostics page holds the model comparison, calibration and backtest | Design chosen from three rendered options | [#14](https://github.com/nicholas-camarda/mmBayes/issues/14), [#18](https://github.com/nicholas-camarda/mmBayes/issues/18) |
 | Tiebreaker | Keep the total-points model | Held-out error 13.1 points per game against 13.3 for a four-term baseline | [#15](https://github.com/nicholas-camarda/mmBayes/issues/15) |
 | Betting lines | Not used: a first-game market adjustment added nothing measurable to Barthag | Held-out log loss change -0.0011 (SE 0.0032), better in 5 of 10 tournaments; the market alone matched Barthag on first-round games | [#25](https://github.com/nicholas-camarda/mmBayes/issues/25) |
-| Ratings method | Unchanged: a preseason prior, recency weighting and a blowout cap were each tested and none met the adoption rule (better by more than 2 SE) | Best: prior weighted as 6 games, -0.0023 (SE 0.0040), better in 3 of 10 | [#24](https://github.com/nicholas-camarda/mmBayes/issues/24) |
+| Ratings method | Unchanged: a preseason prior, recency weighting and a blowout cap were each tested and none met the adoption rule (better by more than 2 SE) | Best: prior weighted as 6 games, -0.0023 (SE 0.0040), better in 3 of 10. A later combined version improved late-season forecasts in all ten seasons, but its tournament gain, -0.0044 (95% interval -0.0137 to +0.0049), was not settled, so it was not adopted | [#24](https://github.com/nicholas-camarda/mmBayes/issues/24), [#116](https://github.com/nicholas-camarda/mmBayes/issues/116) |
+| Pool strategies | Optional pairs for 10, 50 and 500 people, chosen for first place against simulated opponents. Best Score stays the default | Only the 500-person pair passed the agreed simulation rule | [#96](https://github.com/nicholas-camarda/mmBayes/issues/96), [#114](https://github.com/nicholas-camarda/mmBayes/issues/114) |
 
 ## Operational Entrypoints
 
@@ -790,7 +791,7 @@ The run writes `replay.md`, `seasons.csv`, `picks.csv` and `evidence.rds` under 
 
 ### First-place credit in simulated pools
 
-`R/pool_credit.R` scores simulated pools for the pool-size study ([#96](https://github.com/nicholas-camarda/mmBayes/issues/96)). The entry pipeline and dashboards do not use it. The pools have 10, 50 and 500 people including us, and every person enters exactly two brackets, so 20, 100 and 1,000 brackets. In each simulated tournament one unit of first-place credit is split equally among all brackets tied for the highest score, with no tiebreaker. Our credit is the number of our brackets at the top score divided by the number of brackets at that score. A strategy's value is its mean credit over simulated tournaments. Points use the project's round weights. ESPN's points are ten times larger, which changes no ranking or tie.
+`R/pool_credit.R` scores simulated pools for the pool-size study ([#96](https://github.com/nicholas-camarda/mmBayes/issues/96)). The same calculation chooses the [first-place pairs](#optional-first-place-pairs) in the app. The study's pools have 10, 50 and 500 people including us, and every person enters exactly two brackets, so 20, 100 and 1,000 brackets. In each simulated tournament one unit of first-place credit is split equally among all brackets tied for the highest score, with no tiebreaker. Our credit is the number of our brackets at the top score divided by the number of brackets at that score. A strategy's value is its mean credit over simulated tournaments. Points use the project's round weights. ESPN's points are ten times larger, which changes no ranking or tie.
 
 *How to read it.* If our two brackets and one other bracket tie for first, our credit is 2/3. If our two tie alone, it is 1, and if one of ours is alone on top it is also 1, never 2. Identical brackets entered by different people are separate entries and each takes a share. Credits across all people sum to one in every tournament, so an even share is 1/10, 1/50 or 1/500. Our credit depends on the opponents only through their top score and the number of their brackets at it, so one summary of each simulated field serves every pair compared on that field. Opponent brackets are simulated; [#92](https://github.com/nicholas-camarda/mmBayes/issues/92) found no public pool records to check them against.
 
@@ -809,6 +810,27 @@ The run writes `replay.md`, `seasons.csv`, `picks.csv` and `evidence.rds` under 
 ### Effective historical seasons
 
 The configured `history_window` is the number of most recent completed tournaments to train on, or `all` for every completed tournament strictly before the bracket year in the canonical workbooks (2020 had none). The runtime records `effective_historical_years`, `historical_years` and skipped years in the saved result bundle and the dashboard model overview.
+
+### Optional first-place pairs
+
+Set `config$pool$public_snapshot` to the absolute path of the reviewed ESPN snapshot before calling `run_tournament_simulation(config)`. Leave it unset for normal score generation. The snapshot covers the studied seasons through 2026. An unapproved file, missing season, unresolved opening field or incompatible pool configuration stops the requested replay. For 2027 and later, Selection Week uses live ESPN percentages that pass the checks in the [runbook](selection-week.md#pool-strategies). The historical study keeps its pinned file. The dashboard receives the chosen pairs without the source file.
+
+With standard scoring, two best-of-set entries and champion margin 1, the builder also prepares two personal brackets for each of 10, 50 and 500 people, including you. In **Strategy**, choose a pool size and **Show pool pair**. Edited or submitted personal entries block replacement. Official entries remain separate. Return to **Best score** to generate a different number of personal brackets.
+
+For each size the search maximizes simulated first-place credit across 4,000 tournaments, splitting ties equally among top entries. It uses the study's main opponent setting with two entries per person and 50% reuse of random draws. The search can miss a global optimum. Only the 500-person setting cleared the nine-season simulation checks. Smaller sizes are experimental. A selected pair has no guaranteed advantage in a real pool.
+
+### Two separate pools
+
+The best pair for one pool is also exposed to the same upset in every pool. Entering a different pair in each pool spreads that risk.
+
+An exploratory replay ([#116](https://github.com/nicholas-camarda/mmBayes/issues/116)) covered the ten tournaments from 2016 to 2026, each with two pools of 14 brackets, two of them ours. Opponents were simulated from public pick shares. An average person would win at least one of the two pools about 27% of the time.
+
+| Entries | Won at least one, tournaments as played | Won at least one, simulated tournaments |
+|---|---|---|
+| Best Score in both pools | 48% | 59% |
+| Best Score in one, 10-person pair in the other | 56% | 61% |
+
+*How to read it.* Each tournament as played counts once, so one unusual year moves the average by several points. In 2022 the Best Score pair had almost no chance in either pool and the mixed plan had 70%. In 2025 the mixed plan was worse, 48% against 68%. The simulated column assumes the forecast is right.
 
 ## Bracket Builder
 
@@ -1145,11 +1167,3 @@ If you are trying to understand a run from raw data to final outputs, read in th
 10. Results View
 11. Diagnostics Page
 12. Decision Sheet Logic
-
-### Optional first-place pairs
-
-Set `config$pool$public_snapshot` to the absolute path of the reviewed ESPN snapshot before calling `run_tournament_simulation(config)`. Leave it unset for normal score generation. The snapshot covers the studied seasons through 2026. An unapproved file, missing season, unresolved opening field or incompatible pool configuration stops the requested replay. For 2027 and later, Selection Week uses live ESPN percentages that pass the checks in the [runbook](selection-week.md#pool-strategies). The historical study keeps its pinned file. The dashboard receives the chosen pairs without the source file.
-
-With standard scoring, two best-of-set entries and champion margin 1, the builder also prepares two personal brackets for each of 10, 50 and 500 people, including you. In **Strategy**, choose a pool size and **Show pool pair**. Edited or submitted personal entries block replacement. Official entries remain separate. Return to **Best score** to generate a different number of personal brackets.
-
-For each size the search maximizes simulated first-place credit across 4,000 tournaments, splitting ties equally among top entries. It uses the study's main opponent setting with two entries per person and 50% reuse of random draws. The search can miss a global optimum. Only the 500-person setting cleared the nine-season simulation checks. Smaller sizes are experimental. A selected pair has no guaranteed advantage in a real pool.
