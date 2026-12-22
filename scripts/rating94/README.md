@@ -84,12 +84,22 @@ ARCHIVE is the commit-named folder holding the complete archive copy, inside the
 ```sh
 Rscript scripts/rating94/archive_joint.R audit07 archiveJoint01
 Rscript scripts/rating94/select.R archiveJoint01 joint
-Rscript scripts/rating94/history.R "$ARCHIVE" history94a
+Rscript scripts/rating94/history.R "$ARCHIVE" history94a audit07
 Rscript scripts/rating94/select.R history94a control overtime history both
 Rscript scripts/rating94/history_report.R history94a archiveJoint01 archive01
 ```
 
 Apply the promotion rule above to each arm against ESPN. Five archive arms share the same nine tournaments and were chosen after seeing earlier results, so the unadjusted intervals are exploratory.
+
+## What the comparisons support
+
+No alternative met the promotion rule. That is a lack of demonstrated improvement. It does not show the alternatives are equivalent. With nine tournaments, the smallest Brier improvement detectable with 80% power is about 0.0003 for the archive, 0.0004 with the overtime screen, 0.0007 to 0.0008 with longer history, and 0.0025 to 0.0027 for the arms using posterior strengths at the original prior weight.
+
+- The archive came closest. Its error was lower in seven of nine tournaments, by 0.00021 on average (approximate paired 95% interval -0.00045 to +0.00003). The t-test gives p = 0.08 and an exact sign-flip test gives p = 0.02, before any allowance for about ten comparisons.
+- The overtime screen adds three games in the evaluation seasons. One 2021 game accounts for almost all of its difference from the archive, so it is not nine seasons of evidence.
+- Varying strengths jointly, compared with using their posterior means, changed the error by +0.00009 (-0.00008 to +0.00027). Most of the joint arm's deficit against fixed ratings comes from the shrunken point estimates.
+- Compare the archive joint arm with the archive control, which shares its games and training seasons. Its error was higher by 0.00078 (-0.00084 to +0.00241). The comparison with ESPN mixes the source and model changes.
+- The Gaussian score model understates blowouts in all 18 seasons and overstates the spread of total scores in 17. Treat its matchup intervals with caution.
 
 ## Source discrepancies and annual inputs
 
@@ -101,4 +111,4 @@ python3 -B scripts/rating94/test_annual.py
 python3 -B scripts/rating94/annual_check.py "$RELEASE_DIR" 2026 2026-03-15 68
 ```
 
-All 30 score conflicts keep the same winner, and the ESPN schedule agrees with the ESPN box score in each. Two suspended games are matched by their documented dates. The other 339 archive games have no ESPN box score match and remain unexplained. The annual check requires complete games through the cutoff, consistent results, known teams and the expected number of seeds. It reads dates in the 2026 release format and rejects other formats.
+All 30 score conflicts keep the same winner, and the ESPN schedule agrees with the ESPN box score in each. Two suspended games are matched by their documented dates. The other 339 archive games have no ESPN box score match and remain unexplained. The annual check requires a game on the cutoff date, matching games and results in both result files, known teams and the expected number of seeds. A game missing from both files would pass, so compare the reported game count with an independent source. It reads dates in the 2026 release format and rejects other formats.

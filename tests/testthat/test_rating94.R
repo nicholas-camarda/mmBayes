@@ -117,3 +117,38 @@ test_that("pace screening uses the duration of overtime only for eligibility", {
     expect_error(valid_pace(90,1.5))
     expect_error(valid_pace(90,NA))
 })
+
+test_that("archive ratings recover known strengths and home advantage without error", {
+    source(testthat::test_path("../../scripts/rating94/archive_model.R"),local=TRUE)
+    attack <- c(a=9,b=2,c=-4,d=-7)
+    allow <- c(a=-6,b=1,c=3,d=2)
+    pairs <- t(combn(names(attack),2))
+    g <- do.call(rbind,lapply(c(1,0,-1),function(side) data.frame(x=pairs[,1],y=pairs[,2],side)))
+    # An uneven home schedule keeps a sign error from cancelling out.
+    g <- g[-(13:16),]
+    score <- function(team,rival,side) .6975*(100+attack[team]+allow[rival]+3*side)
+    first <- score(g$x,g$y,g$side)
+    second <- score(g$y,g$x,-g$side)
+    won <- first>second
+    d <- data.frame(date=as.Date("2020-01-01")+seq_along(won),w=ifelse(won,g$x,g$y),
+        l=ifelse(won,g$y,g$x),ws=pmax(first,second),ls=pmin(first,second),
+        location=ifelse(won,g$side,-g$side),WFGA=60,LFGA=60,WOR=5,LOR=5,WTO=10,LTO=10,
+        WFTA=10,LFTA=10,poss=69.75,ot=0)
+    known <- unname(11.5*log((100+attack)/(100+allow)))
+    expect_equal(archive_rating(d,names(attack),max(d$date)),known)
+    # A long game counts only under the pace screen that allows for its overtime.
+    long <- transform(d[1,],date=date+100,ls=1,WFGA=110.25,LFGA=110.25,poss=120,ot=2)
+    all_games <- rbind(d,long)
+    expect_equal(archive_rating(all_games,names(attack),long$date),known)
+    expect_false(isTRUE(all.equal(archive_rating(all_games,names(attack),long$date,TRUE),known)))
+})
+
+test_that("effective draws fall when a few strength draws dominate", {
+    Rcpp::sourceCpp(testthat::test_path("../../scripts/rating94/integrate.cpp"),env=environment())
+    d <- rbind(c(6,5),c(-6,-5),c(-4,-6),c(.5,-.5))
+    w <- apply(plogis(1.5*d),1,prod)
+    calc <- integrate_grid(d,0,.5,5)
+    expect_equal(calc[4,2],sum(w)^2/sum(w^2))
+    expect_lt(calc[4,2],2)
+    expect_equal(calc[1,2],4)
+})
