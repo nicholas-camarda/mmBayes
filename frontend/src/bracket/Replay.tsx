@@ -1,7 +1,7 @@
 import { Evidence, type Change } from "./Evidence";
 import { Hint } from "../components/Hint";
 import { RangeBar } from "../components/RangeBar";
-import type { PoolSize } from "../components/builder/StrategyChanges";
+import type { PoolSize } from "../lib/poolSizes";
 
 type Estimate = {
   baseline: number;

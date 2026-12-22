@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { RangeBar } from "../components/RangeBar";
-import type { PoolSize } from "../components/builder/StrategyChanges";
+import type { PoolSize } from "../lib/poolSizes";
 
 type Effect = {
   keep: number;

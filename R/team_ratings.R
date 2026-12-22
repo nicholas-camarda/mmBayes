@@ -123,7 +123,7 @@ espn_team_box_columns <- function() {
     c(
         "game_id", "game_date", "team_id", "team_location", "team_home_away",
         "team_score", "field_goals_attempted", "three_point_field_goals_made",
-        "three_point_field_goals_attempted", "free_throws_attempted",
+        "three_point_field_goals_attempted", "free_throws_made", "free_throws_attempted",
         "offensive_rebounds", "defensive_rebounds", "total_turnovers",
         "opponent_team_id", "opponent_team_score"
     )
@@ -214,6 +214,7 @@ build_espn_team_games <- function(team_box, schedule, min_games = 15L, cutoff_da
             opp_fga = field_goals_attempted,
             opp_3pm = three_point_field_goals_made,
             opp_3pa = three_point_field_goals_attempted,
+            opp_ftm = free_throws_made,
             opp_fta = free_throws_attempted,
             opp_oreb = offensive_rebounds,
             opp_dreb = defensive_rebounds,
@@ -523,7 +524,116 @@ espn_conference_names <- function() {
     )
 }
 
+#' Settings of the strength rating behind the winner model (#116)
+#'
+#' Chosen on late-season games from 2006 to 2015 and then fixed before the
+#' 2016 to 2026 checks. Change them only with a new comparison.
+#'
+#' @return A list: `three_point_luck` and `free_throw_luck`, the share of each
+#'   shooting surprise removed; `margin_scale`, where large margins flatten (points
+#'   per 100 possessions); `half_life_days`; `prior_games`, the weight of last
+#'   season; `new_team_quantile`, the starting point of a team without one; and
+#'   `barthag_scale`, strength points per unit of log-odds.
+#' @keywords internal
+team_strength_settings <- function() {
+    list(three_point_luck = 0.25, free_throw_luck = 0.5, margin_scale = 60, half_life_days = 90,
+        prior_games = 2, new_team_quantile = 0.15, barthag_scale = 8)
+}
+
+#' One row per game with a luck-adjusted, flattened margin
+#'
+#' Three-point and free-throw makes move part of the way to that season's
+#' average accuracy, for both teams. The margin per 100 possessions is then
+#' flattened with `margin_scale * tanh(margin / margin_scale)`.
+#'
+#' @param games Team-game rows from [build_espn_team_games()].
+#' @param cutoff_date Last game date (inclusive) to use.
+#' @param settings [team_strength_settings()].
+#' @return A tibble with `team_id`, `opponent_team_id`, `location`, `game_date`,
+#'   `margin` and `weight` (possessions relative to the average game).
+#' @keywords internal
+strength_game_rows <- function(games, cutoff_date, settings = team_strength_settings()) {
+    shooting <- c("three_point_field_goals_made", "three_point_field_goals_attempted", "free_throws_made",
+        "free_throws_attempted", "opp_3pm", "opp_3pa", "opp_ftm", "opp_fta")
+    window <- games %>%
+        dplyr::filter(game_date <= as.Date(cutoff_date), is.finite(poss), poss >= 40, poss <= 110)
+    complete <- stats::complete.cases(window[shooting])
+    if (mean(complete) < 0.95 || !any(complete)) {
+        stop_with_message(sprintf("Shooting detail is missing from too many games through %s", cutoff_date))
+    }
+    if (any(!complete)) {
+        logger::log_warn("Leaving {sum(!complete)} team-game rows without shooting detail out of the strength ratings")
+    }
+    window <- window[complete, ]
+    three <- sum(window$three_point_field_goals_made) / sum(window$three_point_field_goals_attempted)
+    free <- sum(window$free_throws_made) / sum(window$free_throws_attempted)
+    window %>%
+        dplyr::filter(team_id < opponent_team_id) %>%
+        dplyr::mutate(
+            three_surprise = 3 * ((three_point_field_goals_made - three * three_point_field_goals_attempted) -
+                (opp_3pm - three * opp_3pa)),
+            free_surprise = (free_throws_made - free * free_throws_attempted) - (opp_ftm - free * opp_fta),
+            margin = 100 * (team_score - opponent_team_score - settings$three_point_luck * three_surprise -
+                settings$free_throw_luck * free_surprise) / poss,
+            margin = settings$margin_scale * tanh(margin / settings$margin_scale),
+            weight = poss / mean(poss)
+        ) %>%
+        dplyr::select(team_id, opponent_team_id, location, game_date, margin, weight)
+}
+
+#' Fit team strengths, each pulled toward a starting value
+#'
+#' Weighted least squares on `margin = strength[team] - strength[opponent] +
+#' home * location`, with each team also carrying `prior_games` average games at
+#' its starting value.
+#'
+#' @param rows Rows from [strength_game_rows()].
+#' @param cutoff_date Date the ratings describe.
+#' @param prior Named starting strengths. A team missing from it starts at the
+#'   `new_team_quantile` of `prior`. `NULL` starts everyone at zero.
+#' @param half_life_days Days for a game to lose half its weight (`Inf` for none).
+#' @param settings [team_strength_settings()].
+#' @return Strengths in points per 100 possessions, averaging zero, named by team.
+#' @keywords internal
+fit_team_strengths <- function(rows, cutoff_date, prior = NULL, half_life_days = Inf,
+                               settings = team_strength_settings()) {
+    teams <- sort(unique(c(rows$team_id, rows$opponent_team_id)))
+    n <- length(teams)
+    start <- rep(0, n)
+    if (!is.null(prior)) {
+        start <- unname(prior[teams])
+        start[is.na(start)] <- stats::quantile(prior, settings$new_team_quantile, names = FALSE)
+    }
+    # A game on the cutoff date counts as one day old: the ratings are used from the next day.
+    age <- as.numeric(as.Date(cutoff_date) - rows$game_date) + 1
+    weight <- rows$weight * 0.5^(age / half_life_days)
+    design <- matrix(0, nrow(rows), n + 1L)
+    design[cbind(seq_len(nrow(rows)), match(rows$team_id, teams))] <- 1
+    design[cbind(seq_len(nrow(rows)), match(rows$opponent_team_id, teams))] <- -1
+    design[, n + 1L] <- rows$location
+    pull <- c(rep(settings$prior_games, n), 0)
+    fit <- solve(crossprod(design, weight * design) + diag(pull),
+        crossprod(design, weight * rows$margin) + pull * c(start, 0))
+    strength <- fit[seq_len(n)]
+    stats::setNames(strength - mean(strength), teams)
+}
+
+#' Last date used from the season before a rated season
+#'
+#' The 2020 season ended on March 12 without a tournament.
+#' @param season Season year.
+#' @return A single Date.
+#' @keywords internal
+season_strength_cutoff <- function(season) {
+    if (as.integer(season) == 2020L) as.Date("2020-03-15") else ratings_cutoff_date(season)
+}
+
 #' Compute one season's team ratings through its Selection Sunday
+#'
+#' `Strength` is the winner model's rating (#116): opponent-adjusted scoring
+#' margin per 100 possessions, starting from last season's final strength.
+#' `Barthag` restates it as the chance of beating an average team on a neutral
+#' floor. The other columns describe this season's games only.
 #'
 #' @param season Tournament year.
 #' @param raw_dir Directory holding raw ESPN downloads.
@@ -533,12 +643,32 @@ espn_conference_names <- function() {
 #' @return A team ratings tibble with a `Year` column.
 #' @keywords internal
 compute_season_team_ratings <- function(season, raw_dir, cutoff_date = ratings_cutoff_date(season), refresh = FALSE) {
-    paths <- download_espn_season_files(season, raw_dir, refresh = refresh)
-    season_data <- read_espn_season_files(paths)
-    games <- build_espn_team_games(season_data$team_box, season_data$schedule, cutoff_date = cutoff_date)
+    season <- as.integer(season)
+    season_games <- function(year, cutoff, refresh = FALSE) {
+        data <- read_espn_season_files(download_espn_season_files(year, raw_dir, refresh = refresh))
+        build_espn_team_games(data$team_box, data$schedule, cutoff_date = cutoff)
+    }
+    games <- season_games(season, cutoff_date, refresh)
+    last_cutoff <- season_strength_cutoff(season - 1L)
+    last <- fit_team_strengths(strength_game_rows(season_games(season - 1L, last_cutoff), last_cutoff), last_cutoff)
+    settings <- team_strength_settings()
+    strength <- fit_team_strengths(strength_game_rows(games, cutoff_date), cutoff_date, prior = last,
+        half_life_days = settings$half_life_days)
     compute_team_ratings(games, cutoff_date, conference_names = espn_conference_names()) %>%
-        dplyr::mutate(Year = as.character(season), .before = 1)
+        dplyr::mutate(
+            Year = as.character(season),
+            Strength = unname(strength[espn_team_id]),
+            Barthag = barthag_from_strength(Strength)
+        ) %>%
+        dplyr::relocate(Year) %>%
+        dplyr::relocate(Strength, .before = Barthag)
 }
+
+#' Chance of beating an average team, from strength
+#' @param strength Points per 100 possessions better than average.
+#' @return Probabilities.
+#' @keywords internal
+barthag_from_strength <- function(strength) stats::plogis(strength / team_strength_settings()$barthag_scale)
 
 
 #' Read the independent archived May 1 ratings used for comparison

@@ -12,7 +12,7 @@ it("refuses stale, mismatched, repeated or missing explanations", () => {
     best: 11,
     score: 10,
   };
-  const changes = [10, 50, 500].map((size) => ({
+  const changes = [10, 13, 50, 500].map((size) => ({
     size,
     entry: 1,
     id: "game",
@@ -38,7 +38,7 @@ it("refuses stale, mismatched, repeated or missing explanations", () => {
   }));
   const evidence = {
     year: 2026,
-    estimates: { 10: estimate, 50: estimate, 500: estimate },
+    estimates: { 10: estimate, 13: estimate, 50: estimate, 500: estimate },
     changes,
   };
   const p = {
@@ -47,7 +47,7 @@ it("refuses stale, mismatched, repeated or missing explanations", () => {
       entry_sets: {
         entries: [{ picks: ["A"] }, { picks: ["B"] }],
         games: ["game"],
-        pool_pairs: { 10: pair, 50: pair, 500: pair },
+        pool_pairs: { 10: pair, 13: pair, 50: pair, 500: pair },
         pool_evidence: evidence,
       },
     },

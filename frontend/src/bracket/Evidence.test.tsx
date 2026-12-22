@@ -32,7 +32,7 @@ it("uses the entry and pool size when both entries change the same game", () => 
   };
   const source: import("./Replay").PoolEvidence = {
     year: 2026,
-    estimates: { 10: estimate, 50: estimate, 500: estimate },
+    estimates: { 10: estimate, 13: estimate, 50: estimate, 500: estimate },
     changes: [
       item,
       { ...item, entry: 2, size: 50, pick: "Gold" },

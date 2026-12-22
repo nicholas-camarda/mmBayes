@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { POOL_SIZES, poolLabel, type PoolSize } from "../../lib/poolSizes";
 import type { CountResult, Progress } from "./useEntries";
 
 /** Chooses how many brackets to enter; the brackets are chosen together for the best score. */
@@ -14,16 +15,16 @@ export function CountControl({
 }: {
   count: number;
   poolOptions?: boolean;
-  initialSize?: 10 | 50 | 500;
+  initialSize?: PoolSize;
   generating: Progress | null;
   /** Names the user's own brackets when official deliveries share the tabs. */
   personalLabel?: string;
   score: { kind: "exact" | "independent"; value: number; v1?: number } | null;
-  onSet: (requested: number, people?: 10 | 50 | 500) => Promise<CountResult>;
+  onSet: (requested: number, people?: PoolSize) => Promise<CountResult>;
   onCancel: () => void;
 }) {
   // null follows the count shown, so removing an entry or loading a save updates the field.
-  const [size, setSize] = useState<10 | 50 | 500 | undefined>(initialSize);
+  const [size, setSize] = useState<PoolSize | undefined>(initialSize);
   const people = poolOptions ? size : undefined;
   const [typed, setDraft] = useState<string | null>(null);
   // No count is offered until the user has chosen one: a delivery starts with none of their own.
@@ -50,15 +51,15 @@ export function CountControl({
             disabled={!!generating}
             value={people ?? ""}
             onChange={(e) => {
-              setSize(e.target.value ? (Number(e.target.value) as 10 | 50 | 500) : undefined);
+              setSize(e.target.value ? (Number(e.target.value) as PoolSize) : undefined);
               setResult(null);
             }}
           >
             <option value="">Best score</option>
             <optgroup label="Optimize for first place">
-              {[10, 50, 500].map((n) => (
+              {POOL_SIZES.map((n) => (
                 <option key={n} value={n}>
-                  {n} people{n !== 500 ? " · experimental" : ""}
+                  {poolLabel(n)}
                 </option>
               ))}
             </optgroup>

@@ -396,7 +396,7 @@ test_that("live picks add legal pool pairs and a phone page to a copy of the das
             tibble::tibble(Year = "2027", game1_a = "East", game1_b = "West", game2_a = "South", game2_b = "Midwest")
         },
         simulate_study_outcomes = function(games, teams, model, draws, n_sims, seed, posterior_seed) {
-            simulate(games, teams, model, draws, 40L, seed, posterior_seed)
+            simulate(games, teams, model, draws, 45L, seed, posterior_seed)
         },
         calculate_win_probabilities = function(...) list(draws = seq(0.4, 0.6, length.out = 10)))
     field <- fixture_field()
@@ -417,7 +417,7 @@ test_that("live picks add legal pool pairs and a phone page to a copy of the das
     capture <- fixture_capture(field)
     added <- add_live_pool_options(results, capture, payloads)
     sets <- added$bracket$builder$entry_sets
-    expect_named(sets$pool_pairs, c("10", "50", "500"))
+    expect_named(sets$pool_pairs, c("10", "13", "50", "500"))
     for (pair in sets$pool_pairs) for (picks in pair) {
         vector <- games$resolved
         vector[scored] <- match(picks, games$teams)
@@ -432,7 +432,7 @@ test_that("live picks add legal pool pairs and a phone page to a copy of the das
     write_picks_page(added, page)
     text <- paste(readLines(page), collapse = "")
     expect_match(text, "ESPN picks as of Thu Mar 18, 11:15 AM ET", fixed = TRUE)
-    expect_identical(lengths(regmatches(text, gregexpr("<details>", text))), 8L)
+    expect_identical(lengths(regmatches(text, gregexpr("<details>", text))), 10L)
     champion <- games$teams[official[[1]][length(games$round)]]
     expect_match(text, paste("Bracket 1:", champion), fixed = TRUE)
     expect_match(text, paste(champion, "71, "), fixed = TRUE)

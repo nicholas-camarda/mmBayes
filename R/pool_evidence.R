@@ -1,6 +1,6 @@
 # Evaluate the selected pair and legal reversals on the same held-out field.
 pool_evidence <- function(g, base, pairs, y, fields, public, posterior) {
-    sizes <- pool_credit_plan()$people
+    sizes <- pool_option_sizes()
     stopifnot(identical(names(pairs), names(sizes)), identical(names(fields), names(sizes)))
     results <- compare_pool_strategies(g, y, fields, list(current_app = base, proposed = pairs), "current_app")
     estimates <- list()

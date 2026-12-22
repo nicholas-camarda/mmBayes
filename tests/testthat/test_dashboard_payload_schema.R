@@ -1,7 +1,7 @@
 test_that("dashboard schema files exist and declare expected versions", {
     bracket_schema <- jsonlite::fromJSON(dashboard_schema_path("bracket"), simplifyVector = FALSE)
     technical_schema <- jsonlite::fromJSON(dashboard_schema_path("technical"), simplifyVector = FALSE)
-    expect_equal(bracket_schema$properties$dashboard_schema_version$const, "1.3.0")
+    expect_equal(bracket_schema$properties$dashboard_schema_version$const, "1.4.0")
     expect_setequal(
         names(bracket_schema$properties),
         c("dashboard_schema_version", "dashboard", "bracket_year", "generated_at", "build_metadata", "builder")
@@ -15,7 +15,7 @@ test_that("dashboard schema files exist and declare expected versions", {
 
 test_that("validate_dashboard_payload accepts a minimal valid bracket payload", {
     payload <- list(
-        dashboard_schema_version = "1.3.0",
+        dashboard_schema_version = "1.4.0",
         dashboard = "bracket",
         bracket_year = 2026L,
         generated_at = "2026-06-12T10:00:00-0400",
@@ -29,7 +29,7 @@ test_that("validate_dashboard_payload accepts a minimal valid bracket payload", 
 
 test_that("validate_dashboard_payload fails closed on missing required fields", {
     payload <- list(
-        dashboard_schema_version = "1.3.0",
+        dashboard_schema_version = "1.4.0",
         dashboard = "bracket",
         bracket_year = 2026L,
         generated_at = "2026-06-12T10:00:00-0400",
@@ -117,7 +117,7 @@ test_that("build_bracket_dashboard_payload produces a valid versioned payload", 
         build_metadata = list(git_commit = "abc1234")
     )
     expect_invisible(validate_dashboard_payload(payload, "bracket"))
-    expect_equal(payload$dashboard_schema_version, "1.3.0")
+    expect_equal(payload$dashboard_schema_version, "1.4.0")
     expect_equal(payload$dashboard, "bracket")
     expect_equal(payload$build_metadata$git_commit, "abc1234")
     expect_identical(payload$builder, attr(candidates, "builder"))
@@ -220,7 +220,7 @@ test_that("dashboard payload JSON round-trips with rows orientation", {
     payload <- build_bracket_dashboard_payload(bracket_year = 2026L, candidates = candidates)
     json <- dashboard_payload_json(payload)
     parsed <- jsonlite::fromJSON(json, simplifyVector = FALSE)
-    expect_equal(parsed$dashboard_schema_version, "1.3.0")
+    expect_equal(parsed$dashboard_schema_version, "1.4.0")
     expect_equal(length(parsed$builder$entries), length(attr(candidates, "builder")$entries))
 })
 
@@ -257,7 +257,7 @@ test_that("write_dashboard_outputs writes validated React app payload artifacts 
         file.path(output_dir, "bracket_dashboard_payload.json"),
         simplifyVector = FALSE
     )
-    expect_equal(parsed$dashboard_schema_version, "1.3.0")
+    expect_equal(parsed$dashboard_schema_version, "1.4.0")
     expect_equal(parsed$dashboard, "bracket")
     technical <- jsonlite::fromJSON(file.path(output_dir, "technical_dashboard_payload.json"))
     expect_equal(technical$model_comparison$run_info$commit, "abc1234def")

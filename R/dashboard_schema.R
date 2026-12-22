@@ -6,7 +6,7 @@ dashboard_payload_schema_version <- function(dashboard = c("bracket", "technical
     dashboard <- match.arg(dashboard)
     switch(
         dashboard,
-        bracket = "1.3.0",
+        bracket = "1.4.0",
         technical = "2.0.0"
     )
 }

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { BuilderPayload } from "../../types/payload";
+import type { PoolSize } from "../../lib/poolSizes";
 import {
   EntryCountError,
   forecastSignature,
@@ -492,7 +493,7 @@ export function useEntries(builder: BuilderPayload, model: BracketModel) {
   const cancelGeneration = () => abort.current?.abort();
 
   /** Choose the requested number of personal brackets together, keeping every entry that holds the user's work. */
-  const setCount = async (requested: number, people?: 10 | 50 | 500): Promise<CountResult> => {
+  const setCount = async (requested: number, people?: PoolSize): Promise<CountResult> => {
     const sets = builder.entry_sets;
     if (!sets) return { ok: false, message: "This forecast offers one bracket at a time." };
     if (busy.current) return { ok: false, message: "Brackets are already being chosen." };

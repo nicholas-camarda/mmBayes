@@ -1,5 +1,5 @@
 /** Schema version each page was built for; a payload must share its major version. */
-export const SUPPORTED_SCHEMA_VERSIONS = { bracket: "1.3.0", technical: "2.0.0" } as const;
+export const SUPPORTED_SCHEMA_VERSIONS = { bracket: "1.4.0", technical: "2.0.0" } as const;
 
 export interface BuildMetadata {
   git_commit?: string;
@@ -128,7 +128,7 @@ export interface BuilderPayload {
    */
   entry_sets?: {
     pool_evidence?: import("../bracket/Replay").PoolEvidence;
-    pool_pairs?: Record<10 | 50 | 500, [string[], string[]]>;
+    pool_pairs?: Record<import("../lib/poolSizes").PoolSize, [string[], string[]]>;
     default_count: number;
     /** The 63 scored game ids; picks and simulated winners align with them. */
     games: string[];

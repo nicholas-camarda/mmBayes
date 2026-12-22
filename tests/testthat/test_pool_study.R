@@ -521,14 +521,16 @@ test_that("dashboard pairs use the nested two-entry fields and reject malformed 
     games <- setup$games
     outcomes <- setup$enumerated$outcomes
     starts <- list(app = list(outcomes[1, ], outcomes[8, ]))
-    pairs <- encode_pool_pairs(games, pool_option_pairs(games, outcomes, study_shares, starts, 71L))
+    pairs <- encode_pool_pairs(games, pool_option_pairs(games, outcomes, study_shares, starts, 71L,
+        outcomes[rep(1:8, 9), ], 171L))
     study <- run_pool_study(games, outcomes, outcomes[8:1, ], pool_person_types(games, study_shares),
         strategies = starts, baseline = "app", scenarios = approved_pool_scenarios()["main"],
         selection_seed = 71L, evaluation_seed = 72L)
-    expect_named(pairs, c("10", "50", "500"))
-    for (i in seq_along(pairs)) {
+    expect_named(pairs, c("10", "13", "50", "500"))
+    for (size in c("small", "medium", "large")) {
         for (j in 1:2) {
-            expect_identical(as.character(pairs[[i]][[j]]), games$teams[study$proposed[[i]][[j]]])
+            expect_identical(as.character(pairs[[as.character(pool_option_sizes()[[size]])]][[j]]),
+                games$teams[study$proposed[[size]][[j]]])
         }
     }
     settings <- resolve_pool_settings(list())
@@ -542,7 +544,7 @@ test_that("dashboard pairs use the nested two-entry fields and reject malformed 
             expect_true(any(apply(outcomes, 1, function(row) all(games$teams[row] == picks))))
         }
     }
-    expect_error(pool_option_pairs(games, outcomes, list(), starts, 71L))
+    expect_error(pool_option_pairs(games, outcomes, list(), starts, 71L, outcomes, 171L))
     file <- tempfile()
     writeLines("unapproved", file)
     expect_error(approved_public_field(file, 2026, games), "Unapproved")
@@ -558,10 +560,10 @@ test_that("pool explanations score legal switches and withhold impossible switch
     pairs <- lapply(fields, function(f) pair)
     evidence <- pool_evidence(g, base, pairs, y, fields, study_shares,
         function(a, b, round) c(.2, .4, .6, .8))
-    expect_length(evidence$changes, 9)
+    expect_length(evidence$changes, 12)
     for (key in names(fields)) {
         field <- fields[[key]]
-        size <- pool_credit_plan()$people[[key]]
+        size <- pool_option_sizes()[[key]]
         rows <- Filter(function(r) r$size == size, evidence$changes)
         expect_identical(rows[[1]]$linked, list(g$id[3]))
         expect_identical(rows[[2]]$linked, list(g$id[3]))
@@ -594,4 +596,40 @@ test_that("reverting to an identical pair is not a legal switch", {
     rows <- pool_evidence(g, base, pairs, y, fields, study_shares, function(...) c(.4, .6))$changes
     expect_true(isTRUE(rows[[1]]$duplicate))
     expect_null(rows[[1]]$effect)
+})
+
+test_that("the family-and-friends pair is chosen against every agreed rival setting", {
+    setup <- study_setup()
+    games <- setup$games
+    # Every setting sees the same eight tournaments, in blocks.
+    outcomes <- setup$enumerated$outcomes[rep(rep(1:8, 25), 9), ]
+    seen <- list()
+    simulate <- simulate_opponent_scores
+    testthat::local_mocked_bindings(simulate_opponent_scores = function(games, outcomes, types, mix, opponents, reuse,
+                                                                       herd, distinct_champions, seed) {
+        seen[[length(seen) + 1L]] <<- list(mix = mix, reuse = reuse, herd = herd, distinct = distinct_champions,
+            opponents = opponents, rows = nrow(outcomes), seed = seed)
+        simulate(games, outcomes, types, mix, opponents, reuse, herd, distinct_champions, seed)
+    })
+    field <- all_settings_field(games, outcomes, study_shares, 13L, 300L)
+    expect_length(field$top, nrow(outcomes))
+    expect_length(field$count, nrow(outcomes))
+    scenarios <- approved_pool_scenarios()
+    expect_length(seen, length(scenarios))
+    for (i in seq_along(seen)) {
+        expect_identical(seen[[i]]$reuse, scenarios[[i]]$reuse)
+        expect_identical(seen[[i]]$herd, scenarios[[i]]$herd %||% 0)
+        expect_identical(seen[[i]]$distinct, isTRUE(scenarios[[i]]$distinct_champions))
+        expect_identical(seen[[i]]$mix, scenarios[[i]]$mix)
+    }
+    # Twelve rivals each time, equal blocks and a different seed per setting.
+    expect_identical(unique(lapply(seen, `[`, c("opponents", "rows"))), list(list(opponents = 12L, rows = 200L)))
+    expect_identical(vapply(seen, `[[`, integer(1), "seed"), 300:308)
+    # Blocks keep tournament order: each block equals its setting simulated alone.
+    last <- scenarios[[9]]
+    alone <- nested_pool_fields(simulate(games, outcomes[1601:1800, ], pool_person_types(games, study_shares), last$mix,
+        12L, last$reuse, 0, FALSE, 308L), c(pool = 13L))[[1]]
+    expect_equal(field$top[1601:1800], alone$top)
+    expect_equal(field$count[1601:1800], alone$count)
+    expect_error(all_settings_field(games, outcomes[-1, ], study_shares, 13L, 300L), "equal blocks")
 })

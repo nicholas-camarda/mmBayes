@@ -31,6 +31,7 @@ empty_team_feature_table <- function() {
         Region = character(),
         Conf = character(),
         ratings_cutoff = character(),
+        Strength = numeric(),
         Barthag = numeric(),
         AdjOE = numeric(),
         AdjDE = numeric(),
@@ -218,6 +219,10 @@ assess_historical_year_cache <- function(existing_team_features, existing_game_r
 
         if (nrow(find_ratings_cutoff_issues(year_team_features)) > 0) {
             issues <- c(issues, "ratings not cut off at Selection Sunday")
+        }
+
+        if (nrow(find_strength_issues(year_team_features)) > 0) {
+            issues <- c(issues, "ratings from an earlier method")
         }
 
         missing_feature_rows <- year_team_features %>%
@@ -720,6 +725,7 @@ build_team_feature_dataset <- function(team_ratings, conf_assignments) {
                     team_key,
                     Conf,
                     ratings_cutoff,
+                    Strength,
                     Barthag,
                     AdjOE,
                     AdjDE,
@@ -739,7 +745,7 @@ build_team_feature_dataset <- function(team_ratings, conf_assignments) {
         )
 
     unresolved_roster <- joined %>%
-        dplyr::filter(dplyr::if_any(c(Conf, ratings_cutoff, Barthag, AdjOE, AdjDE, WAB, TOR, TORD, ORB, DRB, `3P%`, `3P%D`, `Adj T.`), is.na)) %>%
+        dplyr::filter(dplyr::if_any(c(Conf, ratings_cutoff, Strength, Barthag, AdjOE, AdjDE, WAB, TOR, TORD, ORB, DRB, `3P%`, `3P%D`, `Adj T.`), is.na)) %>%
         dplyr::distinct(Year, Team)
     if (nrow(unresolved_roster) > 0) {
         stop_with_message(
@@ -771,6 +777,7 @@ build_team_feature_dataset <- function(team_ratings, conf_assignments) {
             Conf,
             ratings_cutoff,
             dplyr::any_of("semifinal_entry"),
+            Strength,
             Barthag,
             AdjOE,
             AdjDE,

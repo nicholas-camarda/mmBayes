@@ -11,7 +11,8 @@ import { ResultsView } from "../components/builder/ResultsView";
 import { hasResults } from "../lib/results";
 import { startingBracket, useEntries } from "../components/builder/useEntries";
 import { signed } from "../components/builder/format";
-import { comparePool, StrategyChanges, type PoolSize } from "../components/builder/StrategyChanges";
+import { comparePool, StrategyChanges } from "../components/builder/StrategyChanges";
+import { poolLabel, type PoolSize } from "../lib/poolSizes";
 import { CountControl } from "../components/builder/CountControl";
 import "../styles/builder.css";
 
@@ -282,11 +283,8 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
                 aria-expanded={configuring}
                 onClick={() => configure(!configuring)}
               >
-                Strategy ·{" "}
-                {comparison.size
-                  ? comparison.size + " people" + (comparison.size === 500 ? "" : " · experimental")
-                  : "Pool pair"}{" "}
-                · 2 each {configuring ? "▴" : "▾"}
+                Strategy · {comparison.size ? poolLabel(comparison.size) : "Pool pair"} · 2 each{" "}
+                {configuring ? "▴" : "▾"}
               </button>
             )}
             <div hidden={!!comparison && !configuring && !generating}>
@@ -441,7 +439,7 @@ export function BracketApp({ payload }: { payload: BracketPayload }) {
                   <small>
                     {comparison.size
                       ? `${comparison.size} people · `
-                      : `Matches pools of ${comparison.matches.join(" and ")} · `}
+                      : `Matches pools of ${new Intl.ListFormat("en-GB").format(comparison.matches.map(String))} · `}
                     Starting pair vs Best Score
                   </small>
                   <div>

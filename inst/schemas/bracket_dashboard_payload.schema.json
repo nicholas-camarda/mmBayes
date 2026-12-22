@@ -14,7 +14,7 @@
   "properties": {
     "dashboard_schema_version": {
       "type": "string",
-      "const": "1.3.0"
+      "const": "1.4.0"
     },
     "dashboard": {
       "type": "string",
@@ -82,7 +82,7 @@
                 "year": {"type": "integer"},
                 "estimates": {
                   "type": "object",
-                  "required": ["10", "50", "500"],
+                  "required": ["10", "13", "50", "500"],
                   "additionalProperties": {
                     "type": "object",
                     "required": ["baseline", "pool", "lower", "upper", "trials", "score", "best"]
@@ -95,7 +95,7 @@
                     "required": ["size", "entry", "id", "pick", "back", "other", "model", "public", "linked"],
                     "properties": {
                       "entry": {"enum": [1,2]},
-                      "size": {"enum": [10,50,500]},
+                      "size": {"enum": [10,13,50,500]},
                       "linked": {"type": "array", "items": {"type": "string"}},
                       "duplicate": {"type": "boolean"},
                       "effect": {
@@ -109,8 +109,8 @@
             },
             "pool_pairs": {
               "type": "object",
-              "required": ["10", "50", "500"],
-              "propertyNames": { "enum": ["10", "50", "500"] },
+              "required": ["10", "13", "50", "500"],
+              "propertyNames": { "enum": ["10", "13", "50", "500"] },
               "additionalProperties": {
                 "type": "array",
                 "minItems": 2,

@@ -83,6 +83,7 @@ make_fixture_team_features <- function(current_year = 2025, history_years = 2022
                 dplyr::transmute(Year, ratings_cutoff = format(selection_sunday, "%Y-%m-%d")),
             by = "Year"
         ) %>%
+        dplyr::mutate(Strength = team_strength_settings()$barthag_scale * stats::qlogis(Barthag)) %>%
         dplyr::arrange(Year, Region, Seed, Team)
 }
 
@@ -436,6 +437,7 @@ make_fixture_bart_ratings <- function(team_features) {
             Team,
             Conf,
             ratings_cutoff,
+            Strength,
             Barthag,
             AdjOE,
             AdjDE,

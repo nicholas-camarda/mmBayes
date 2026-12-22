@@ -72,7 +72,8 @@ write_picks_page <- function(payloads, path) {
             c(sprintf("<p>Pool strategies use ESPN picks as of %s.</p>", format(as.POSIXct(captured,
                 format = "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"), "%a %b %d, %I:%M %p ET", tz = "America/New_York")),
                 unlist(lapply(names(sets$pool_pairs), function(size) {
-                    section(sprintf("%s people%s", size, if (size == "500") "" else " (experimental)"), sets$pool_pairs[[size]])
+                    section(sprintf("%s people%s", size, switch(size, "13" = " (family and friends)", "500" = "", " (experimental)")),
+                        sets$pool_pairs[[size]])
                 })))
         })
     staged <- tempfile(".picks-", dirname(path))
@@ -186,7 +187,7 @@ run_pool_release <- function(year, config, publish_root = default_publish_root()
         save_page()
         state$run_id <<- run_id
         state$bracket <<- bracket
-        save_status("ready", "Pool strategies for 10, 50 and 500 people are in the Project Vault")
+        save_status("ready", "Pool strategies for 10, 13, 50 and 500 people are in the Project Vault")
     }
     tryCatch(advance(), error = function(problem) save_status("needs_attention", conditionMessage(problem)))
 }

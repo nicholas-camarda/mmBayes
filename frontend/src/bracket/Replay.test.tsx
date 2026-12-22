@@ -16,6 +16,7 @@ it("keeps pool estimates tied to their replay, size and starting pair", () => {
     year: 2024,
     estimates: {
       10: generic,
+      13: generic,
       50: { ...generic, pool: 0.14, lower: 0.01 },
       500: { ...generic, pool: 0.1, upper: -0.01 },
     },

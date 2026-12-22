@@ -421,7 +421,7 @@ describe("choosing the number of brackets", () => {
     const payload = structuredClone(withSets);
     const sets = payload.builder.entry_sets!;
     const [a, b] = sets.entries.map((e) => e.picks);
-    sets.pool_pairs = { 10: [a, b], 50: [b, a], 500: [a, b] };
+    sets.pool_pairs = { 10: [a, b], 13: [a, b], 50: [b, a], 500: [a, b] };
     return payload;
   }
 
@@ -501,7 +501,7 @@ describe("choosing the number of brackets", () => {
     render(<BracketApp payload={payload} />);
     const control = screen.getByRole("combobox", { name: /Strategy/ });
     const key = "mmbayes-entries-" + payload.builder.year;
-    for (const n of [10, 50, 500] as const) {
+    for (const n of [10, 13, 50, 500] as const) {
       const before = localStorage.getItem(key);
       fireEvent.change(control, { target: { value: String(n) } });
       expect(localStorage.getItem(key)).toBe(before);

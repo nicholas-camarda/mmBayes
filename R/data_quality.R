@@ -121,6 +121,20 @@ find_ratings_cutoff_issues <- function(team_features) {
         dplyr::arrange(Year, Team)
 }
 
+#' Find team-feature rows not rated with the current strength method
+#'
+#' Old and new ratings are on different scales and must never be mixed. Rows
+#' written before #116 have no `Strength`, and their `Barthag` disagrees with it.
+#'
+#' @param team_features A team feature table.
+#' @return A tibble of offending rows with `Year` and `Team`.
+#' @keywords internal
+find_strength_issues <- function(team_features) {
+    strength <- if ("Strength" %in% names(team_features)) team_features$Strength else NA_real_
+    agrees <- abs(team_features$Barthag - barthag_from_strength(strength)) < 1e-6
+    team_features[is.na(agrees) | !agrees, c("Year", "Team")]
+}
+
 #' Evaluate canonical data quality for modeling readiness
 #'
 #' @param team_features A team feature table.
@@ -276,9 +290,11 @@ evaluate_canonical_data_quality <- function(team_features, game_results) {
 
     unresolved_teams <- find_unresolved_result_teams(team_features, game_results)
     ratings_cutoff_issues <- find_ratings_cutoff_issues(team_features)
+    strength_issues <- find_strength_issues(team_features)
     final_four_pairing_issues <- find_final_four_pairing_issues(team_features, game_results)
     passed <- all(games_per_year$ok) &&
         nrow(ratings_cutoff_issues) == 0 &&
+        nrow(strength_issues) == 0 &&
         nrow(final_four_pairing_issues) == 0 &&
         nrow(round_count_issues) == 0 &&
         nrow(current_year_round_scope_issues) == 0 &&
@@ -309,6 +325,7 @@ evaluate_canonical_data_quality <- function(team_features, game_results) {
         invalid_score_rows = nrow(invalid_score_rows),
         unresolved_team_rows = nrow(unresolved_teams),
         ratings_cutoff_issue_rows = nrow(ratings_cutoff_issues),
+        strength_issue_rows = nrow(strength_issues),
         final_four_pairing_issue_rows = nrow(final_four_pairing_issues),
         passed = passed
     )
@@ -331,6 +348,7 @@ evaluate_canonical_data_quality <- function(team_features, game_results) {
         invalid_score_rows = invalid_score_rows,
         unresolved_teams = unresolved_teams,
         ratings_cutoff_issues = ratings_cutoff_issues,
+        strength_issues = strength_issues,
         final_four_pairing_issues = final_four_pairing_issues,
         passed = isTRUE(passed)
     )
@@ -522,6 +540,12 @@ assert_canonical_data_quality <- function(team_features, game_results) {
                 paste(cutoff_text, collapse = "; ")
             )
         )
+    }
+    if (nrow(report$strength_issues) > 0) {
+        issues <- c(issues, sprintf(
+            "Team ratings for %s come from an earlier method; run scripts/rebuild_team_ratings.R",
+            paste(sort(unique(as.character(report$strength_issues$Year))), collapse = ", ")
+        ))
     }
     if (nrow(report$final_four_pairing_issues) > 0) {
         pairing_text <- report$final_four_pairing_issues %>%

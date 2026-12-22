@@ -1,4 +1,5 @@
 import type { BracketPayload } from "../types/payload";
+import { POOL_SIZES } from "./poolSizes";
 
 // Refuse stale or misaligned evidence before either the summary or individual picks render.
 export function checkEvidence(payload: BracketPayload) {
@@ -11,7 +12,7 @@ export function checkEvidence(payload: BracketPayload) {
   const probability = (x: number) => Number.isFinite(x) && x >= 0 && x <= 1;
   check(source.year === payload.bracket_year && !!sets.pool_pairs && sets.entries.length === 2);
   let expected = 0;
-  for (const size of [10, 50, 500] as const) {
+  for (const size of POOL_SIZES) {
     const pair = sets.pool_pairs![size];
     const stats = source.estimates[size];
     check(

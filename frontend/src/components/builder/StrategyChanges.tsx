@@ -1,10 +1,9 @@
 import { Evidence } from "../../bracket/Evidence";
 import type { BracketModel } from "../../lib/bracketModel";
 import type { EntrySetsPayload } from "../../lib/entrySets";
+import { POOL_SIZES, type PoolSize } from "../../lib/poolSizes";
 import type { EntryView } from "./useEntries";
 import { roundPlace } from "./format";
-
-export type PoolSize = 10 | 50 | 500;
 
 // Compare the generated starting pair by entry position. A pending menu choice,
 // a subsequent manual pick or an official entry must never supply the baseline.
@@ -16,7 +15,7 @@ export function comparePool(
 ) {
   const pairs = sets?.pool_pairs;
   if (!sets || !pairs || sets.entries.length !== 2 || personal.length !== 2) return;
-  const matches = ([10, 50, 500] as const).filter((n) => {
+  const matches = POOL_SIZES.filter((n) => {
     const pair = pairs[n];
     return (
       Array.isArray(pair) &&
