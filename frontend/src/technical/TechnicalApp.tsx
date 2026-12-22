@@ -190,7 +190,7 @@ function Comparison({ comparison }: { comparison?: ModelComparisonPayload }) {
                   {row.model === best.model
                     ? "best"
                     : paired[row.model]
-                      ? `+${paired[row.model].mean_log_loss_difference.toFixed(4)} (SE ${paired[
+                      ? `${paired[row.model].mean_log_loss_difference < 0 ? "" : "+"}${paired[row.model].mean_log_loss_difference.toFixed(4)} (SE ${paired[
                           row.model
                         ].se_difference.toFixed(
                           4,

@@ -36,9 +36,14 @@ fixture_feed <- function(field, listed = "teamA") {
         })
     })
 }
-fixture_capture <- function(field = fixture_field(), at = pick_deadline - 3600, ...) {
-    parse_public_picks(fixture_challenge(), fixture_feed(field, ...), 2027L, at)
-}
+# Reading the feed is the slow part, so tests that only move the clock share one copy.
+fixture_capture <- local({
+    saved <- NULL
+    function(field = fixture_field(), at = pick_deadline - 3600) {
+        if (is.null(saved)) saved <<- parse_public_picks(fixture_challenge(), fixture_feed(field), 2027L, at)
+        utils::modifyList(saved, list(captured_at = at))
+    }
+})
 
 test_that("ESPN picks are read by region and seed and rejected when anything is off", {
     field <- fixture_field()
@@ -67,12 +72,57 @@ test_that("ESPN picks are read by region and seed and rejected when anything is 
     }, "too few brackets")
 })
 
+test_that("rounds read seconds apart may drift slightly, but an old round is refused before it is kept", {
+    feed <- fixture_feed(fixture_field())
+    shift <- function(by) {
+        teams <- feed[[1]][[1]]$possibleOutcomes
+        teams[[1]]$choiceCounters[[1]]$percentage <- feed[[2]][[1]]$possibleOutcomes[[1]]$choiceCounters[[1]]$percentage - by
+        teams[[2]]$choiceCounters[[1]]$percentage <- 1 - teams[[1]]$choiceCounters[[1]]$percentage
+        feed[[1]][[1]]$possibleOutcomes <- teams
+        parse_public_picks(fixture_challenge(), feed, 2027L, pick_deadline)
+    }
+    drifted <- shift(0.0005)$slots
+    expect_true(all(as.matrix(drifted[paste0("round_", 2:6)]) <= as.matrix(drifted[paste0("round_", 1:5)]) + 1e-9))
+    expect_error(shift(0.01), "rounds disagree")
+    feed[[2]][[1]]$possibleOutcomes[4] <- feed[[2]][[2]]$possibleOutcomes[4]
+    expect_error(parse_public_picks(fixture_challenge(), feed, 2027L, pick_deadline), "rejected")
+})
+
+test_that("collection asks for the year's own challenge and ignores any other", {
+    field <- fixture_field()
+    feed <- fixture_feed(field)
+    asked <- character()
+    challenge <- fixture_challenge()
+    read <- function(url) {
+        asked <<- c(asked, url)
+        if (grepl("howtoplay", url)) {
+            return(paste0("<script>window['__project-chui__']=", jsonlite::toJSON(list(page = list(content =
+                list(challenge = challenge))), auto_unbox = TRUE, digits = NA), ";</script>"))
+        }
+        round <- as.integer(sub(".*%5B([1-6])%5D.*", "\\1", url))
+        as.character(jsonlite::toJSON(feed[[round]], auto_unbox = TRUE, digits = NA))
+    }
+    capture <- collect_public_picks(2027, function() pick_deadline - 60, read)
+    expect_equal(capture$slots, fixture_capture(field)$slots, tolerance = 1e-9)
+    expect_length(asked, 7L)
+    expect_true(all(grepl("challengeId=301&", asked[-1])))
+    for (key in c("tournament-challenge-bracket-2026", "tournament-challenge-bracket-women-2027")) {
+        challenge$key <- key
+        expect_null(collect_public_picks(2027, Sys.time, read))
+    }
+})
+
 test_that("the official field accepts one odd nickname and rejects swapped regions", {
     field <- fixture_field()
     capture <- fixture_capture(field)
     renamed <- capture
     renamed$slots$team[renamed$slots$region == "East" & renamed$slots$seed == 2L] <- "A Nickname"
     expect_error(check_public_slots(renamed, field$teams), NA)
+    # Half the names in one region wrong is another field, even with the right slots.
+    half <- capture
+    half$slots$team[half$slots$region == "East" & half$slots$seed > 8L] <- paste("Other", 9:16)
+    half$slots$team[half$slots$region == "East" & half$slots$seed %in% 2:5] <- paste("Other", 2:5)
+    expect_error(check_public_slots(half, field$teams), "do not match the official field")
     swapped <- capture
     swapped$slots$region <- c(East = "West", West = "East", South = "South", Midwest = "Midwest")[capture$slots$region]
     expect_error(check_public_slots(swapped, field$teams), "do not match the official field")
@@ -90,7 +140,7 @@ test_that("Opening Round slots pass their picks to the winner in a 76-team field
         flatten_bracket_games(prepare_pool_tree(field$teams, list(engine = "fake"), 10, opening, weights)$tree, weights)
     }
     # ESPN still lists the first team of each pair, while the second one won.
-    capture <- fixture_capture(field, listed = "teamA")
+    capture <- fixture_capture(field)
     resolved <- games(field$opening)
     shares <- live_public_shares(capture, field$teams, resolved)
     expect_silent(check_pick_shares(resolved, shares))
@@ -100,17 +150,6 @@ test_that("Opening Round slots pass their picks to the winner in a 76-team field
     expect_equal(shares[[first]][match(match(slot$winner, resolved$teams), resolved$eligible[[first]])],
         capture$slots$round_1[capture$slots$region == slot$Region & capture$slots$seed == slot$Seed])
     expect_error(live_public_shares(capture, field$teams, games(field$opening[-1, ])), "every Opening Round winner")
-    # Rounds read seconds apart may disagree slightly, never by a whole point.
-    drift <- function(by) {
-        moved <- capture
-        champion <- which.max(moved$slots$round_6)
-        title <- moved$slots$round_5[champion] + by
-        moved$slots$round_6[-champion] <- moved$slots$round_6[-champion] * (1 - title) / (1 - moved$slots$round_6[champion])
-        moved$slots$round_6[champion] <- title
-        moved
-    }
-    expect_silent(check_pick_shares(resolved, live_public_shares(drift(0.0005), field$teams, resolved)))
-    expect_error(live_public_shares(drift(0.01), field$teams, resolved))
 })
 
 # An official release that is already verified, as the pool step finds it.
@@ -149,7 +188,10 @@ test_that("the pool step keeps the last good picks, retries and never touches th
     }
     built_from <- NULL
     testthat::local_mocked_bindings(
-        write_picks_page = function(payloads, path) writeLines(names(payloads$bracket), path),
+        write_picks_page = function(payloads, path) {
+            writeLines(names(payloads$bracket), path)
+            path
+        },
         add_live_pool_options = function(results, capture, payloads) {
             if (broken_build) stop("simulated crash")
             built_from <<- capture$captured_at
@@ -177,6 +219,7 @@ test_that("the pool step keeps the last good picks, retries and never touches th
     outage <- TRUE
     expect_identical(run()$phase, "collecting")
     expect_equal(readRDS(file.path(release$run_root, "public-picks.rds"))$captured_at, good)
+    expect_identical(reads, 3L)
 
     release$set("ready")
     broken_build <- TRUE
@@ -184,18 +227,75 @@ test_that("the pool step keeps the last good picks, retries and never touches th
     pool_app <- file.path(project_publish_release_root("2027-03-17", release$vault), "pool", "app")
     expect_false(dir.exists(pool_app))
     expect_identical(readLines(file.path(dirname(dirname(pool_app)), "picks.html")), "official")
+    # A failed build asks ESPN again at once and still falls back to the good copy.
     broken_build <- FALSE
+    asked <- reads
     status <- run()
+    expect_identical(reads, asked + 1L)
     expect_identical(status$phase, "ready")
     expect_equal(built_from, good)
     expect_true(read_archived_dashboard(pool_app)$bracket$pool)
     expect_identical(readLines(status$picks), c("official", "pool"))
     expect_identical(official(), before)
-    # A finished pool release is left alone, even after lock.
+    # A finished pool release is left alone while the official re-check fails, and after lock.
     done <- reads
+    outage <- FALSE
+    now <- now + 7200
+    release$set("needs_attention")
+    expect_identical(run()$phase, "ready")
+    expect_equal(built_from, good)
     now <- pick_deadline + 60
     expect_identical(run()$phase, "ready")
     expect_identical(reads, done)
+})
+
+test_that("a damaged capture or phone page does not cost the pool strategies", {
+    release <- ready_release()
+    release$set("ready")
+    now <- pick_deadline - 7200
+    writeLines("damaged", file.path(release$run_root, "public-picks.rds"))
+    testthat::local_mocked_bindings(
+        write_picks_page = function(...) stop("page failed"),
+        add_live_pool_options = function(results, capture, payloads) payloads)
+    status <- run_pool_release(2027, release$config, release$vault, function() now,
+        function(year, clock) fixture_capture(at = clock()))
+    expect_identical(status$phase, "ready")
+    expect_true(file.exists(status$bracket))
+    expect_null(status$picks)
+})
+
+test_that("official alerts go out before pool work, which cannot stop them", {
+    events <- character()
+    phase <- "ready"
+    pool <- function(...) stop("pool crashed")
+    testthat::local_mocked_bindings(
+        run_selection_week = function(...) list(phase = phase, detail = "official", deadline = "2027-03-18T16:15:00Z", bracket = "app"),
+        run_pool_release = function(...) {
+            events <<- c(events, "pool work")
+            pool()
+        })
+    deliver <- function(hours) {
+        events <<- character()
+        deliver_selection_week(2027, list(), ".", function(alert, summary) events <<- c(events, alert),
+            function() pick_deadline - hours * 3600)
+    }
+    result <- deliver(10)
+    expect_identical(events, c("ready", "pool work", "pool-at-risk"))
+    expect_identical(result$official$phase, "ready")
+    expect_identical(result$pool$detail, "pool crashed")
+    pool <- function(...) list(phase = "ready", detail = "done", picks = "picks.html")
+    deliver(1)
+    expect_identical(events, c("ready", "pool work", "pool-ready"))
+    phase <- "preview"
+    pool <- function(...) list(phase = "collecting", detail = "waiting")
+    deliver(10)
+    expect_identical(events, "pool work")
+    deliver(1)
+    expect_identical(events, c("deadline-at-risk", "pool work", "pool-at-risk"))
+    phase <- "missed_deadline"
+    pool <- function(...) list(phase = "inactive")
+    deliver(-1)
+    expect_identical(events, c("missed_deadline", "pool work"))
 })
 
 test_that("the pool step refuses late, mismatched or foreign inputs", {
@@ -205,7 +305,7 @@ test_that("the pool step refuses late, mismatched or foreign inputs", {
     capture <- fixture_capture(at = now)
     built <- 0L
     testthat::local_mocked_bindings(
-        write_picks_page = function(payloads, path) file.create(path),
+        write_picks_page = function(payloads, path) path,
         add_live_pool_options = function(results, capture, payloads) {
             built <<- built + 1L
             now <<- pick_deadline

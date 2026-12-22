@@ -58,7 +58,8 @@ parse_public_picks <- function(challenge, rounds, year, captured_at) {
     tables <- lapply(1:6, function(round) {
         games <- rounds[[round]]
         if (length(games) != 2^(6 - round)) refuse(sprintf("round %d is incomplete", round))
-        dplyr::bind_rows(lapply(games, function(game) {
+        dplyr::bind_rows(lapply(seq_along(games), function(index) {
+            game <- games[[index]]
             if (!identical(as.integer(game$scoringPeriodId), round) || !isTRUE(game$lockDate == lock)) {
                 refuse(sprintf("round %d has a different round or lock time", round))
             }
@@ -75,7 +76,7 @@ parse_public_picks <- function(challenge, rounds, year, captured_at) {
                 abs(sum(rows$share) - 1) > 1e-6) {
                 refuse(sprintf("a round %d game does not add up", round))
             }
-            dplyr::mutate(rows, brackets = sum(count))
+            dplyr::mutate(rows, game = index, brackets = sum(count))
         }))
     })
     key <- function(x) paste(x$region, x$seed, x$team)
@@ -83,13 +84,46 @@ parse_public_picks <- function(challenge, rounds, year, captured_at) {
     if (anyDuplicated(slots[c("region", "seed")]) || !all(slots$seed %in% 1:16)) refuse("bracket slots repeat")
     for (round in 1:6) {
         if (!setequal(key(tables[[round]]), key(slots))) refuse(sprintf("round %d lists different teams", round))
-        slots[[paste0("round_", round)]] <- tables[[round]]$share[match(key(slots), key(tables[[round]]))]
     }
+    shares <- tryCatch(link_public_rounds(lapply(tables, function(rows) {
+        split(data.frame(slot = match(key(rows), key(slots)), share = rows$share), rows$game)
+    })), error = function(problem) refuse(paste("its rounds disagree,", conditionMessage(problem))))
+    slots[paste0("round_", 1:6)] <- as.data.frame(shares)
     brackets <- min(vapply(tables, function(rows) min(rows$brackets), numeric(1)))
     # Early percentages from a few entries say little about the field.
     if (brackets < 100000) refuse("too few brackets have been entered")
     list(year = as.integer(year), captured_at = captured_at,
         lock = as.POSIXct(lock / 1000, origin = "1970-01-01", tz = "UTC"), brackets = brackets, slots = slots)
+}
+
+#' Reconcile six rounds of shares through ESPN's own bracket
+#'
+#' ESPN's rounds are read seconds apart while entries arrive, so a team can
+#' appear slightly more often in a later round. Shares may move by at most a
+#' tenth of a point. A larger conflict, such as one round from an old copy,
+#' stops here, before the capture could replace a good one.
+#'
+#' @param rounds For each round, a list of games holding `slot` and `share`.
+#' @return A 64 x 6 matrix of shares by slot and round.
+#' @keywords internal
+link_public_rounds <- function(rounds) {
+    nodes <- unlist(lapply(1:6, function(round) lapply(rounds[[round]], function(game) {
+        list(round = round, slot = game$slot, share = game$share)
+    })), recursive = FALSE)
+    level <- vapply(nodes, `[[`, numeric(1), "round")
+    children <- lapply(nodes, function(node) {
+        if (node$round == 1L) return(c(0L, 0L))
+        fed <- which(level == node$round - 1L)
+        fed <- fed[vapply(nodes[fed], function(child) all(child$slot %in% node$slot), logical(1))]
+        if (length(fed) != 2L) stop("its games do not link into one bracket")
+        fed
+    })
+    games <- list(eligible = lapply(nodes, `[[`, "slot"), left = vapply(children, `[[`, integer(1), 1L),
+        right = vapply(children, `[[`, integer(1), 2L))
+    fitted <- reconcile_public_shares(games, lapply(nodes, `[[`, "share"), 0.001)
+    shares <- matrix(NA_real_, 64L, 6L)
+    for (i in seq_along(nodes)) shares[nodes[[i]]$slot, nodes[[i]]$round] <- fitted[[i]]
+    shares
 }
 
 #' Require ESPN's slots to describe the official field
@@ -136,8 +170,8 @@ live_public_shares <- function(capture, roster, games) {
         if (opening[[g]]) return(1)
         capture$slots[[paste0("round_", match(games$round[[g]], rounds))]][row[games$eligible[[g]]]]
     })
-    # ESPN's rounds are read seconds apart while entries arrive. Allow a tenth of a point.
-    reconcile_public_shares(games, shares, 0.001)
+    check_pick_shares(games, shares)
+    shares
 }
 
 #' Whether the configured entries support the pool strategies

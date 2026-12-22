@@ -122,20 +122,29 @@ run_pool_release <- function(year, config, publish_root = default_publish_root()
     advance <- function() {
         if (file.exists(status_path)) state <<- jsonlite::read_json(status_path)
         official <- jsonlite::read_json(official_path)
-        ready <- identical(official$phase, "ready")
-        if (ready && identical(state$phase, "ready") && identical(state$run_id, official$release$run_id) &&
+        # A delivered pool version is final, even while a later official re-check fails.
+        if (identical(state$phase, "ready") && identical(state$run_id, official$release$run_id) &&
             file.exists(state$bracket)) return(state)
+        ready <- identical(official$phase, "ready")
+        retry <- identical(state$phase, "needs_attention")
         if (is.null(official$deadline)) return(save_status("waiting", "Waiting for the field and the ESPN deadline"))
         deadline <- as.POSIXct(official$deadline, format = "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
         root <- if (ready) project_publish_release_root(official$release$date, publish_root)
         payloads <- if (ready) read_archived_dashboard(dirname(official$bracket))
         picks_page <- if (ready) file.path(root, "picks.html")
-        if (ready && !file.exists(picks_page)) write_picks_page(payloads, picks_page)
+        # The phone page is a convenience, so its failure must not cost the pool strategies.
+        save_page <- function() {
+            state$picks <<- tryCatch(write_picks_page(payloads, picks_page), error = function(problem) {
+                logger::log_warn("Could not write the phone pick list: {conditionMessage(problem)}")
+                NULL
+            })
+        }
+        if (ready && !file.exists(picks_page)) save_page()
         if (clock() >= deadline) return(save_status("missed", "Entries locked before the pool strategies were ready"))
 
         capture_path <- file.path(run_root, "public-picks.rds")
-        capture <- if (file.exists(capture_path)) readRDS(capture_path)
-        if (is.null(capture) || difftime(clock(), capture$captured_at, units = "mins") >= 55) {
+        capture <- if (file.exists(capture_path)) tryCatch(readRDS(capture_path), error = function(problem) NULL)
+        if (is.null(capture) || retry || difftime(clock(), capture$captured_at, units = "mins") >= 55) {
             state$collection_problem <<- NULL
             fresh <- tryCatch({
                 roster <- read_table_file(config$data$team_features_path) %>%
@@ -174,11 +183,45 @@ run_pool_release <- function(year, config, publish_root = default_publish_root()
         if (clock() >= deadline) return(save_status("missed", "Entries locked before the pool strategies were ready"))
         dir.create(file.path(root, "pool"), showWarnings = FALSE)
         bracket <- write_season_results_app(payloads, dirname(official$bracket), file.path(root, "pool", "app"))
-        write_picks_page(payloads, picks_page)
+        save_page()
         state$run_id <<- run_id
         state$bracket <<- bracket
-        state$picks <<- picks_page
         save_status("ready", "Pool strategies for 10, 50 and 500 people are in the Project Vault")
     }
     tryCatch(advance(), error = function(problem) save_status("needs_attention", conditionMessage(problem)))
+}
+
+#' Run the official Selection Week work, then the pool strategies
+#'
+#' Official alerts go out before any pool work starts, and no pool problem can
+#' reach the official result.
+#'
+#' @param year Tournament year.
+#' @param config Project configuration.
+#' @param project_root Checkout containing the built frontend.
+#' @param notify Function of an alert name and its message.
+#' @param now Function providing the current instant.
+#' @return A list with the `official` and `pool` status.
+#' @keywords internal
+deliver_selection_week <- function(year, config, project_root, notify, now = Sys.time) {
+    official <- run_selection_week(year, config, project_root)
+    near_lock <- !is.null(official$deadline) && official$phase != "running" &&
+        difftime(as.POSIXct(official$deadline, format = "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"), now(), units = "hours") <= 2
+    if (official$phase %in% c("deadline_unconfirmed", "missed_deadline")) {
+        notify(official$phase, official$detail)
+    } else if (identical(official$phase, "ready")) {
+        notify("ready", paste(official$detail, official$bracket))
+    } else if (near_lock) {
+        notify("deadline-at-risk", paste("The entry deadline is approaching.", official$detail))
+    }
+    pool <- tryCatch(run_pool_release(year, config),
+        error = function(problem) list(phase = "needs_attention", detail = conditionMessage(problem)))
+    failing <- pool$phase %in% c("no_picks", "needs_attention")
+    if (identical(pool$phase, "ready")) {
+        notify("pool-ready", paste(c(pool$detail, pool$picks), collapse = " "))
+    } else if ((near_lock && !pool$phase %in% c("inactive", "running")) ||
+        (failing && identical(official$phase, "ready"))) {
+        notify("pool-at-risk", paste("Pool strategies are not ready. Your official brackets are separate.", pool$detail))
+    }
+    list(official = official, pool = pool)
 }
